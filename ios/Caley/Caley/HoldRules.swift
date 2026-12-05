@@ -3,6 +3,13 @@ import Foundation
 /// The Diary's rules, a port of the web's `src/lib/holds.ts` (which the server also runs):
 /// which pencils clash, who moves up when a 1st is released, and how a run of dates reads.
 /// `HoldRulesTests` holds them to the same cases as `holds.test.ts`.
+enum HoldFollowUp: Equatable {
+    /// Pencilled and never confirmed: it happened (invoice it) or it didn't (release it)
+    case passedUnconfirmed
+    /// Confirmed, the job is over, and its invoice is still a draft
+    case finishedUnsent
+}
+
 enum HoldRules {
     private static func overlaps(_ a: Hold, _ b: Hold) -> Bool { !Set(a.dates).isDisjoint(with: b.dates) }
 
@@ -21,6 +28,19 @@ enum HoldRules {
     static func promoted(byReleasing released: Hold, in holds: [Hold]) -> [Hold] {
         guard released.isPencilled, released.rank == 1 else { return [] }
         return holds.filter { $0.id != released.id && $0.isPencilled && $0.rank == 2 && overlaps($0, released) }
+    }
+
+    /// What a job still needs once it's over: a pencil settling, or a confirmed job's draft sending.
+    /// An invoice that has left draft is the invoice's business, not the Diary's.
+    static func needs(_ hold: Hold, invoiceStatus: InvoiceStatus?) -> HoldFollowUp? {
+        if hold.isPencilled { return .passedUnconfirmed }
+        return invoiceStatus == .draft ? .finishedUnsent : nil
+    }
+
+    /// The web's `followUpOf`: a job is over the day after its last date, and owes nothing before
+    static func followUp(_ hold: Hold, invoiceStatus: InvoiceStatus?, today: String) -> HoldFollowUp? {
+        guard let last = hold.dates.max(), last < today else { return nil }
+        return needs(hold, invoiceStatus: invoiceStatus)
     }
 
     private static let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]

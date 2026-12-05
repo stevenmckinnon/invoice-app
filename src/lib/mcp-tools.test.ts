@@ -194,11 +194,19 @@ describe(
         const own = await mod.prisma.invoice.findFirstOrThrow({
           where: { userId: mine },
         });
-        const { isError, text } = await callTool(mod, mine, "get_invoice_pdf_link", {
-          invoiceNumber: own.invoiceNumber,
-        });
+        const { isError, text } = await callTool(
+          mod,
+          mine,
+          "get_invoice_pdf_link",
+          {
+            invoiceNumber: own.invoiceNumber,
+          },
+        );
         assert.equal(isError, false);
-        const link = JSON.parse(text) as { url: string; expiresInMinutes: number };
+        const link = JSON.parse(text) as {
+          url: string;
+          expiresInMinutes: number;
+        };
         const url = new URL(link.url);
         assert.match(url.pathname, new RegExp(`/api/invoices/${own.id}/pdf$`));
         const { verifyPdfLink } = await import("@/lib/signed-link");
@@ -217,7 +225,9 @@ describe(
         const other = await mod.prisma.invoice.findFirstOrThrow({
           where: { userId: theirs },
         });
-        const byId = await callTool(mod, mine, "get_invoice_pdf_link", { id: other.id });
+        const byId = await callTool(mod, mine, "get_invoice_pdf_link", {
+          id: other.id,
+        });
         const byNumber = await callTool(mod, mine, "get_invoice_pdf_link", {
           invoiceNumber: other.invoiceNumber,
         });
@@ -391,6 +401,104 @@ describe(
           write,
         );
         assert.equal(isError, true);
+      });
+    });
+
+    describe("pencils", () => {
+      const write = ["invoices:read", "invoices:write"];
+      let clientId: string;
+
+      before(async () => {
+        clientId = (
+          await mod.prisma.client.create({
+            data: { userId: mine, name: "Mallard", dayRate: 500 },
+          })
+        ).id;
+      });
+
+      const pencilIt = (userId = mine, scopes = write, client = clientId) =>
+        callTool(
+          mod,
+          userId,
+          "create_pencil",
+          {
+            clientId: client,
+            showName: "Harbour Lights",
+            dates: ["2027-01-13", "2027-01-12"],
+          },
+          scopes,
+        );
+
+      it("won't pencil anything on a read-only connection", async () => {
+        const { isError, text } = await pencilIt(mine, ["invoices:read"]);
+        assert.equal(isError, true);
+        assert.match(text, /connect it again/);
+        assert.equal(
+          await mod.prisma.hold.count({ where: { userId: mine } }),
+          0,
+        );
+      });
+
+      it("won't pencil on another user's client", async () => {
+        const { isError } = await pencilIt(theirs);
+        assert.equal(isError, true);
+        assert.equal(
+          await mod.prisma.hold.count({ where: { userId: theirs } }),
+          0,
+        );
+      });
+
+      it("pencils, lists and releases within the token's own Diary", async () => {
+        const made = await pencilIt();
+        assert.equal(made.isError, false);
+        const { pencil, open } = JSON.parse(made.text) as {
+          pencil: { id: string; when: string; rank: string };
+          open: string;
+        };
+        assert.equal(pencil.when, "12–13 Jan 2027");
+        assert.equal(pencil.rank, "1st");
+        assert.match(open, /\/invoices\/diary$/);
+
+        // Reading needs no write scope, and shows nobody else's
+        const listed = await callTool(mod, mine, "list_pencils", {});
+        assert.match(listed.text, /Harbour Lights/);
+        const elsewhere = await callTool(mod, theirs, "list_pencils", {});
+        assert.doesNotMatch(elsewhere.text, /Harbour Lights/);
+
+        const stolen = await callTool(
+          mod,
+          theirs,
+          "release_pencil",
+          { id: pencil.id, confirmed: true },
+          write,
+        );
+        assert.equal(stolen.isError, true);
+
+        const asked = await callTool(
+          mod,
+          mine,
+          "release_pencil",
+          { id: pencil.id },
+          write,
+        );
+        assert.match(asked.text, /needsConfirmation/);
+        assert.equal(
+          await mod.prisma.hold.count({ where: { userId: mine } }),
+          1,
+        );
+
+        const released = await callTool(
+          mod,
+          mine,
+          "release_pencil",
+          { id: pencil.id, confirmed: true },
+          write,
+        );
+        assert.equal(released.isError, false);
+        assert.equal(
+          await mod.prisma.hold.count({ where: { userId: mine } }),
+          0,
+        );
       });
     });
 

@@ -164,6 +164,7 @@ struct DiaryView: View {
             holds = try await auth.api.holds()
             error = nil
             loaded = true
+            if !Connectivity.shared.showingSavedCopy { Reminders.syncHolds(holds) }
         } catch APIError.unauthorized {
             auth.sessionExpired()
         } catch {

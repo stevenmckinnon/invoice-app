@@ -9,6 +9,7 @@ struct AccountView: View {
     @Environment(\.openURL) private var openURL
     @State private var remindersOn = Reminders.isEnabled
     @State private var remindersRefused = false
+    @State private var wrapUpsOn = Reminders.wrapUpsEnabled
 
     /// "1.0 (12)": the build is what tells two TestFlight installs of the same version apart
     private static var versionText: String {
@@ -78,6 +79,24 @@ struct AccountView: View {
                     Text("A reminder 30 days after an invoice's date while it's still unpaid, then every Monday. Tap one to open the invoice.")
                 }
                 Section {
+                    Toggle("Finished job reminders", isOn: Binding(
+                        get: { wrapUpsOn },
+                        set: { on in
+                            Task {
+                                if on {
+                                    wrapUpsOn = await Reminders.enableWrapUps()
+                                    remindersRefused = !wrapUpsOn
+                                    if wrapUpsOn, let holds = try? await auth.api.holds() { Reminders.syncHolds(holds) }
+                                } else {
+                                    wrapUpsOn = false
+                                    await Reminders.disableWrapUps()
+                                }
+                            }
+                        }))
+                } footer: {
+                    Text("At 9am the day after a job in your Diary ends: a nudge to add overtime and expenses and send its invoice, or to settle a pencil that was never confirmed.")
+                }
+                Section {
                     LabeledContent("Version", value: Self.versionText)
                 } footer: {
                     Text("The build number tells you which TestFlight build is on this device.")
@@ -106,7 +125,7 @@ struct AccountView: View {
                 }
                 Button("Not now", role: .cancel) {}
             } message: {
-                Text("Allow notifications for Caley in Settings to get chase-up reminders.")
+                Text("Allow notifications for Caley in Settings to get reminders.")
             }
             .navigationDestination(for: AccountRoute.self) { route in
                 switch route {

@@ -22,6 +22,10 @@ import {
   isInvoiceToolPart,
 } from "@/components/ai/InvoiceToolProgress";
 import {
+  isPencilToolPart,
+  PencilToolCard,
+} from "@/components/ai/PencilToolCard";
+import {
   Conversation,
   ConversationContent,
   ConversationScrollButton,
@@ -307,7 +311,24 @@ export const ChatContent = ({
                         // A lookup, not something to show: the thinking
                         // indicator covers the wait, and the reply gives the
                         // figures in its own words
-                        if (toolPart.type === "tool-invoiceTotals") return null;
+                        if (
+                          toolPart.type === "tool-invoiceTotals" ||
+                          toolPart.type === "tool-listPencils"
+                        )
+                          return null;
+                        if (isPencilToolPart(toolPart)) {
+                          return (
+                            <PencilToolCard
+                              key={i}
+                              part={toolPart}
+                              className={
+                                onCanvas
+                                  ? "bg-card shadow-sm dark:border"
+                                  : "bg-muted/50"
+                              }
+                            />
+                          );
+                        }
                         if (isInvoiceToolPart(toolPart)) {
                           return (
                             <InvoiceToolProgress

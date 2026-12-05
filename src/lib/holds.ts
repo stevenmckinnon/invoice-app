@@ -98,6 +98,31 @@ export const promotedByRelease = (holds: HoldLike[], released: HoldLike) => {
     .map((hold) => hold.id);
 };
 
+/** What a job whose dates have gone by still needs from you */
+export type HoldFollowUp =
+  /** Pencilled and never confirmed: it happened (invoice it) or it didn't (release it) */
+  | "passed-unconfirmed"
+  /** Confirmed, the job is over, and its invoice is still a draft */
+  | "finished-unsent";
+
+/**
+ * A job is over the day after its last date. Until then nothing is owed to
+ * it; after that a pencil needs settling one way or the other, and a
+ * confirmed job needs its invoice sent. An invoice that has left draft (or
+ * been voided) is the invoice's business, not the Diary's.
+ */
+export const followUpOf = (
+  hold: { dates: string[]; invoiceId: string | null },
+  invoiceStatus: string | null,
+  /** yyyy-mm-dd */
+  today: string,
+): HoldFollowUp | null => {
+  const last = [...hold.dates].sort().at(-1);
+  if (!last || last >= today) return null;
+  if (hold.invoiceId === null) return "passed-unconfirmed";
+  return invoiceStatus === "draft" ? "finished-unsent" : null;
+};
+
 const MONTHS = [
   "Jan", "Feb", "Mar", "Apr", "May", "Jun",
   "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
