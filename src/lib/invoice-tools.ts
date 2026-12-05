@@ -1,6 +1,7 @@
 import { tool } from "ai";
 import { z } from "zod";
 
+import type { Prisma } from "@/generated/prisma/client";
 import {
   type BillableDay,
   BillingError,
@@ -140,6 +141,12 @@ export const createInvoiceDraftInput = z.object({
       "Anything the user paid for (taxis, fuel, kit hire) and any fixed fees",
     ),
   notes: z.string().optional(),
+  holdId: z
+    .string()
+    .optional()
+    .describe(
+      "ID of the pencil this invoice confirms (from the Diary). The job becomes confirmed and is linked to this draft. Its client is used, so clientId can be left out.",
+    ),
 });
 
 export const updateInvoiceDraftInput = z.object({
@@ -177,6 +184,9 @@ const normaliseDays = (days: z.infer<typeof daySchema>[]): BillableDay[] =>
       ? { ...day, ...(alsoTravel && { direction: alsoTravel }) }
       : { ...day, ...(alsoTravel && { alsoTravel }) },
   );
+
+/** The pencil was confirmed or released between the check and the insert */
+class PencilTaken extends Error {}
 
 /** "4 travel, 2 work, 1 dark, 2h overtime", for the model to confirm back */
 const describeDays = (days: BillableDay[]) => {
@@ -227,6 +237,7 @@ export const buildInvoiceTools = ({
       days,
       expenses,
       notes,
+      holdId,
     }) => {
       if (!profileComplete) {
         return {
@@ -234,6 +245,29 @@ export const buildInvoiceTools = ({
             "User profile is incomplete. Please visit /profile to add your address and banking details before creating invoices.",
         };
       }
+
+      // A pencil being confirmed brings its client with it
+      const hold = holdId
+        ? await prisma.hold.findFirst({
+            where: { id: holdId, userId },
+            select: { id: true, invoiceId: true, clientId: true },
+          })
+        : null;
+      if (holdId && !hold) {
+        return { error: `No pencil with id "${holdId}".` };
+      }
+      if (hold?.invoiceId) {
+        return {
+          error: "This pencil is already confirmed: it has an invoice.",
+        };
+      }
+      if (hold && clientId && clientId !== hold.clientId) {
+        return {
+          error:
+            "That pencil is for a different client. Leave clientId out to use the pencil's client, or change the pencil first.",
+        };
+      }
+      clientId = clientId ?? hold?.clientId;
 
       const client = clientId
         ? await prisma.client.findFirst({ where: { id: clientId, userId } })
@@ -278,48 +312,62 @@ export const buildInvoiceTools = ({
         throw err;
       }
 
+      const draftData = (invoiceNumber: string) =>
+        ({
+          userId,
+          clientId: client?.id ?? null,
+          invoiceNumber,
+          invoiceDate: new Date(invoiceDate),
+          showName,
+          fullName: user!.fullName ?? user!.name ?? "",
+          email,
+          addressLine1: user!.addressLine1!,
+          addressLine2: user?.addressLine2 ?? undefined,
+          city: user!.city!,
+          state: user?.state ?? undefined,
+          postalCode: user!.postalCode!,
+          country: user!.country!,
+          clientName: client?.name ?? clientName ?? undefined,
+          clientAddress1: client?.addressLine1 ?? clientAddress1 ?? undefined,
+          clientAddress2: client?.addressLine2 ?? undefined,
+          clientCity: client?.city ?? clientCity ?? undefined,
+          clientState: client?.state ?? undefined,
+          clientPostalCode: client?.postalCode ?? clientPostalCode ?? undefined,
+          clientCountry: client?.country ?? clientCountry ?? undefined,
+          attentionTo: attentionTo ?? client?.attentionTo ?? undefined,
+          // Either bank pair may be empty: isProfileComplete checked one is whole
+          iban: user?.iban ?? "",
+          swiftBic: user?.swiftBic ?? "",
+          accountNumber: user?.accountNumber ?? undefined,
+          sortCode: user?.sortCode ?? undefined,
+          bankAddress: user?.bankAddress ?? undefined,
+          currency,
+          // Legacy columns the schema still requires; nothing reads them
+          regularRate: 0,
+          overtimeRate: 0,
+          perDiemRate: 0,
+          travelDayRate: 0,
+          status: "draft",
+          notes: notes ?? undefined,
+          ...billing,
+        }) satisfies Prisma.InvoiceUncheckedCreateInput;
+
+      // With a pencil, the draft and the link are one step: a pencil confirmed
+      // by something else in the meantime takes the draft back with it
       const createDraft = (invoiceNumber: string) =>
-        prisma.invoice.create({
-          data: {
-            userId,
-            clientId: client?.id ?? null,
-            invoiceNumber,
-            invoiceDate: new Date(invoiceDate),
-            showName,
-            fullName: user!.fullName ?? user!.name ?? "",
-            email,
-            addressLine1: user!.addressLine1!,
-            addressLine2: user?.addressLine2 ?? undefined,
-            city: user!.city!,
-            state: user?.state ?? undefined,
-            postalCode: user!.postalCode!,
-            country: user!.country!,
-            clientName: client?.name ?? clientName ?? undefined,
-            clientAddress1: client?.addressLine1 ?? clientAddress1 ?? undefined,
-            clientAddress2: client?.addressLine2 ?? undefined,
-            clientCity: client?.city ?? clientCity ?? undefined,
-            clientState: client?.state ?? undefined,
-            clientPostalCode:
-              client?.postalCode ?? clientPostalCode ?? undefined,
-            clientCountry: client?.country ?? clientCountry ?? undefined,
-            attentionTo: attentionTo ?? client?.attentionTo ?? undefined,
-            // Either bank pair may be empty: isProfileComplete checked one is whole
-            iban: user?.iban ?? "",
-            swiftBic: user?.swiftBic ?? "",
-            accountNumber: user?.accountNumber ?? undefined,
-            sortCode: user?.sortCode ?? undefined,
-            bankAddress: user?.bankAddress ?? undefined,
-            currency,
-            // Legacy columns the schema still requires; nothing reads them
-            regularRate: 0,
-            overtimeRate: 0,
-            perDiemRate: 0,
-            travelDayRate: 0,
-            status: "draft",
-            notes: notes ?? undefined,
-            ...billing,
-          },
-          select: { id: true, invoiceNumber: true, totalAmount: true },
+        prisma.$transaction(async (tx) => {
+          const draft = await tx.invoice.create({
+            data: draftData(invoiceNumber),
+            select: { id: true, invoiceNumber: true, totalAmount: true },
+          });
+          if (hold) {
+            const linked = await tx.hold.updateMany({
+              where: { id: hold.id, userId, invoiceId: null },
+              data: { invoiceId: draft.id },
+            });
+            if (linked.count === 0) throw new PencilTaken();
+          }
+          return draft;
         });
 
       // The next number is picked before the insert, so another draft created
@@ -329,6 +377,9 @@ export const buildInvoiceTools = ({
         try {
           invoice = await createDraft(await generateNextInvoiceNumber(userId));
         } catch (err) {
+          if (err instanceof PencilTaken) {
+            return { error: "This pencil was confirmed or released just now." };
+          }
           if (!isDuplicateInvoiceNumberError(err) || attempt >= 2) throw err;
         }
       }
@@ -339,6 +390,7 @@ export const buildInvoiceTools = ({
         invoiceNumber: invoice.invoiceNumber,
         days: describeDays(days),
         total: formatCurrency(Number(invoice.totalAmount), currency),
+        ...(hold && { confirmedPencil: true }),
       };
     },
   }),

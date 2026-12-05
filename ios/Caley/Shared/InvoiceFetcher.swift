@@ -12,7 +12,25 @@ enum InvoiceFetcher {
     }
 
     static func fetch(token: String) async -> Outcome {
-        var request = URLRequest(url: (SharedStore.serverURL ?? Config.production).appending(path: "api/invoices"))
+        switch await get("api/invoices", token: token) {
+        case .success(let data):
+            guard let invoices = try? JSONDecoder().decode([InvoiceListItem].self, from: data) else { return .failed }
+            return .success(invoices)
+        case .signedOut: return .signedOut
+        case .failed: return .failed
+        }
+    }
+
+    /// The Diary, for the finished-job reminders' background refresh; nil when there's no answer
+    static func holds(token: String) async -> [Hold]? {
+        guard case .success(let data) = await get("api/holds", token: token) else { return nil }
+        return try? JSONDecoder().decode([Hold].self, from: data)
+    }
+
+    private enum Reply { case success(Data), signedOut, failed }
+
+    private static func get(_ path: String, token: String) async -> Reply {
+        var request = URLRequest(url: (SharedStore.serverURL ?? Config.production).appending(path: path))
         request.timeoutInterval = 15
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         let config = URLSessionConfiguration.ephemeral
@@ -23,7 +41,7 @@ enum InvoiceFetcher {
             guard let http = response as? HTTPURLResponse else { return .failed }
             if http.statusCode == 401 { return .signedOut }
             guard (200..<300).contains(http.statusCode) else { return .failed }
-            return .success(try JSONDecoder().decode([InvoiceListItem].self, from: data))
+            return .success(data)
         } catch {
             return .failed
         }

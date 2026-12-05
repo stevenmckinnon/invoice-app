@@ -21,6 +21,11 @@ import {
   editorEditSchema,
   parseEditorSnapshot,
 } from "@/lib/editor-edits";
+import {
+  buildHoldTools,
+  pencilsNeedingFollowUp,
+  ukToday,
+} from "@/lib/hold-tools";
 import { buildInvoiceTools, isProfileComplete } from "@/lib/invoice-tools";
 import { buildInvoiceTotalsTool } from "@/lib/invoice-totals-tool";
 import { clientOvertimeRule } from "@/lib/overtime";
@@ -32,13 +37,6 @@ const CHAT_RATE_LIMITS: RateLimitWindow[] = [
   { name: "chat:burst", limit: 20, windowMs: 10 * 60 * 1000 },
   { name: "chat:day", limit: 200, windowMs: 24 * 60 * 60 * 1000 },
 ];
-
-/** Today in the UK, as yyyy-mm-dd. The server runs on UTC, which during
- *  British Summer Time is still yesterday until 1am. */
-const ukToday = () =>
-  new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London" }).format(
-    new Date(),
-  );
 
 export const POST = async (req: Request) => {
   const session = await auth.api.getSession({ headers: await headers() });
@@ -87,7 +85,9 @@ export const POST = async (req: Request) => {
       }));
   const userId = session.user.id;
 
-  const [user, clients, invoices, totalsByStatus] = await Promise.all([
+  const today = ukToday();
+
+  const [user, clients, invoices, totalsByStatus, wrapUps] = await Promise.all([
     prisma.user.findUnique({
       where: { id: userId },
       select: {
@@ -152,6 +152,9 @@ export const POST = async (req: Request) => {
       _sum: { totalAmount: true },
       _count: { _all: true },
     }),
+    // Jobs whose dates have gone by and still need settling or sending, so
+    // the assistant can bring them up rather than wait to be asked
+    pencilsNeedingFollowUp(userId, today),
   ]);
 
   const currency = user?.currency ?? "GBP";
@@ -195,7 +198,6 @@ export const POST = async (req: Request) => {
 
   const profileComplete = isProfileComplete(user);
 
-  const today = ukToday();
   const fyStart = getFyStart(new Date(`${today}T00:00:00`));
   const taxYear = `${formatFy(fyStart)}, 6 April ${fyStart} to 5 April ${fyStart + 1}`;
 
@@ -255,6 +257,18 @@ ${clientsList}
 ## Recent Invoices
 ${recentInvoices}
 
+## Finished jobs that need something
+${
+  wrapUps.length > 0
+    ? wrapUps
+        .map(
+          (f) =>
+            `- ${f.job} (${f.client}), ${f.when} (pencil ID: ${f.id}${f.invoice ? `, draft ${f.invoice.number}, invoice ID: ${f.invoice.id}` : ""}): ${f.needs}`,
+        )
+        .join("\n")
+    : "None."
+}
+
 ## Guidelines
 - Be concise and friendly.
 - For invoice creation, use the user's saved profile details automatically for their personal/banking info. Only ask for what's specific to this invoice: project name, date, client, and the work done.
@@ -269,6 +283,10 @@ ${recentInvoices}
 - Per diems are added automatically from the days; never list them. Expenses and fixed fees (taxis, fuel, kit hire) go in expenses[].
 - Always pass clientId for a saved client, so their address and rates apply. For a client who isn't saved, pass clientName and the rates the user gives you; never guess a rate. If a saved client has no day rate, ask for it.
 - When correcting a draft, updateInvoiceDraft replaces days or expenses as a whole: send the full list, not only the change.
+- Pencils are dates held for a job before it's confirmed; the Diary (/invoices/diary) shows them. A 1st pencil is first refusal, a 2nd is next in line. They are never money: don't count them in any total. Use listPencils for what's held or whether dates are free, and createPencil when the user is asked to hold dates (1st unless they say 2nd). If a new pencil clashes with another hold, say with which; never release the other one on your own.
+- Releasing a pencil: call releasePencil without confirmed, tell the user what it would do (including who moves up to 1st), and release only after they say yes.
+- When a pencilled job is confirmed or has happened, create its invoice with createInvoiceDraft and the pencil's holdId, with the pencil's dates as work days plus whatever travel, overtime and expenses the user tells you. That confirms the pencil.
+- If "Finished jobs that need something" lists any, mention them briefly in your first reply of a conversation (one line each, after answering what was asked) and offer to sort them out: ask about overtime and expenses for a finished draft, and whether a passed pencil happened. Don't repeat it later in the same conversation unless asked.
 - If a tool returns an error, read it and fix the call, or ask the user for what's missing. Don't retry the same arguments.${editor ? `\n\n${describeOpenEditor(editor)}` : ""}`;
 
   const result = streamText({
@@ -304,6 +322,7 @@ ${recentInvoices}
         sym,
       }),
       ...buildInvoiceTotalsTool({ userId }),
+      ...buildHoldTools({ userId }),
       // No execute: the browser applies it to the editor and sends the result
       // back, so nothing here touches the database
       ...(editor && {
