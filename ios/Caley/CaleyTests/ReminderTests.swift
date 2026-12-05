@@ -67,6 +67,69 @@ final class ReminderTests: XCTestCase {
 
     func testEachReminderKnowsItsInvoice() throws {
         let result = plan([try invoice("abc", date: "2026-10-01", status: "sent")], now: at("2026-10-05"))
-        XCTAssertTrue(result.allSatisfy { $0.invoiceID == "abc" && $0.id.hasPrefix("chase-abc-") })
+        XCTAssertTrue(result.allSatisfy { $0.link == "caley://invoice/abc" && $0.id.hasPrefix("chase-abc-") })
+    }
+
+    // MARK: Finished jobs
+
+    private func hold(_ id: String, _ dates: [String], invoice: (id: String, status: String)? = nil) throws -> Hold {
+        let ref = invoice.map { #"{"id":"\#($0.id)","invoiceNumber":"INV-9","status":"\#($0.status)"}"# } ?? "null"
+        let json = """
+        {"id":"\(id)","showName":"Harbour Lights","dates":\(dates),"rank":1,
+         "invoiceId":\(invoice.map { "\"\($0.id)\"" } ?? "null"),
+         "client":{"id":"c","name":"Mallard"},"invoice":\(ref)}
+        """
+        return try JSONDecoder().decode(Hold.self, from: Data(json.utf8))
+    }
+
+    private func wrapUps(_ holds: [Hold], invoices: [InvoiceListItem] = [], now: Date) -> [PlannedReminder] {
+        WrapUpPlanner.plan(holds, invoices: invoices, now: now, calendar: calendar)
+    }
+
+    func testConfirmedJobAsksForItsInvoiceTheMorningAfterItsLastDate() throws {
+        let job = try hold("h", ["2026-12-10", "2026-12-12", "2026-12-11"], invoice: ("inv", "draft"))
+        let result = wrapUps([job], now: at("2026-12-05"))
+        XCTAssertEqual(result.count, 1)
+        XCTAssertEqual(result[0].fireAt, at("2026-12-13", 9))
+        XCTAssertEqual(result[0].id, "wrapup-h")
+        XCTAssertEqual(result[0].link, "caley://invoice/inv")
+        XCTAssertEqual(result[0].title, "Harbour Lights · Mallard")
+        XCTAssertTrue(result[0].body.contains("Finished yesterday"))
+        XCTAssertTrue(result[0].body.contains("INV-9"))
+    }
+
+    func testPassedPencilAsksToBeSettledAndOpensTheDiary() throws {
+        let result = wrapUps([try hold("p", ["2026-12-10", "2026-12-11"])], now: at("2026-12-05"))
+        XCTAssertEqual(result.map(\.fireAt), [at("2026-12-12", 9)])
+        XCTAssertEqual(result[0].link, "caley://diary")
+        XCTAssertTrue(result[0].body.contains("10–11 Dec"))
+        XCTAssertTrue(result[0].body.contains("never confirmed"))
+    }
+
+    func testAJobWhoseInvoiceHasGoneOutAsksNothing() throws {
+        for status in ["sent", "overdue", "paid", "void"] {
+            XCTAssertTrue(wrapUps([try hold("h", ["2026-12-10"], invoice: ("inv", status))], now: at("2026-12-05")).isEmpty)
+        }
+    }
+
+    func testTheInvoiceListOutranksTheHoldsOwnCopyOfTheStatus() throws {
+        // Marked sent in the app a moment ago; the Diary hasn't been fetched again
+        let job = try hold("h", ["2026-12-10"], invoice: ("inv", "draft"))
+        let sent = try invoice("inv", date: "2026-12-11", status: "sent")
+        XCTAssertTrue(wrapUps([job], invoices: [sent], now: at("2026-12-05")).isEmpty)
+    }
+
+    func testALateOneNudgesOnTheNextMondayNotInThePast() throws {
+        // The job ended on 1 Dec; it's Saturday 5 Dec, so the next Monday is 7 Dec
+        let job = try hold("h", ["2026-12-01"], invoice: ("inv", "draft"))
+        let result = wrapUps([job], now: at("2026-12-05"))
+        XCTAssertEqual(result.map(\.fireAt), [at("2026-12-07", 9)])
+        XCTAssertFalse(result[0].body.contains("yesterday"))
+        XCTAssertTrue(result[0].body.contains("still a draft"))
+    }
+
+    func testTheMorningAfterIsStillOnTimeBeforeNine() throws {
+        let job = try hold("h", ["2026-12-04"], invoice: ("inv", "draft"))
+        XCTAssertEqual(wrapUps([job], now: at("2026-12-05", 8)).map(\.fireAt), [at("2026-12-05", 9)])
     }
 }

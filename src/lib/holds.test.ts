@@ -7,6 +7,7 @@ import { describe, it } from "node:test";
 
 import {
   clashesOf,
+  followUpOf,
   holdDatesSchema,
   holdRangeLabel,
   promotedByRelease,
@@ -86,5 +87,33 @@ describe("holdDatesSchema", () => {
     assert.deepEqual(holdDatesSchema.parse(["2026-12-11", "2026-12-10", "2026-12-11"]), ["2026-12-10", "2026-12-11"]);
     assert.equal(holdDatesSchema.safeParse(["2026-02-30"]).success, false);
     assert.equal(holdDatesSchema.safeParse([]).success, false);
+  });
+});
+
+describe("followUpOf", () => {
+  const today = "2026-12-05";
+  const dates = ["2026-12-03", "2026-12-04"];
+
+  it("asks nothing of a job until the day after its last date", () => {
+    assert.equal(followUpOf(hold("p", ["2026-12-04", "2026-12-05"]), null, today), null);
+    assert.equal(followUpOf(hold("p", ["2026-12-06"]), null, today), null);
+    assert.equal(followUpOf(hold("c", ["2026-12-05"], 1, "inv"), "draft", today), null);
+  });
+
+  it("wants a passed pencil settled one way or the other", () => {
+    assert.equal(followUpOf(hold("p", dates), null, today), "passed-unconfirmed");
+    // Whatever order the dates are in
+    assert.equal(
+      followUpOf(hold("p", ["2026-12-04", "2026-11-30"]), null, today),
+      "passed-unconfirmed",
+    );
+  });
+
+  it("wants a finished job's draft sent, and nothing once it has gone", () => {
+    const confirmed = hold("c", dates, 1, "inv");
+    assert.equal(followUpOf(confirmed, "draft", today), "finished-unsent");
+    for (const status of ["sent", "overdue", "paid", "void"]) {
+      assert.equal(followUpOf(confirmed, status, today), null);
+    }
   });
 });

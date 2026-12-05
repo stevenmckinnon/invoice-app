@@ -5,7 +5,8 @@ import BackgroundTasks
 /// One local notification the app wants scheduled
 struct PlannedReminder: Equatable {
     let id: String
-    let invoiceID: String
+    /// The `caley://` link a tap opens
+    let link: String
     let fireAt: Date
     let title: String
     let body: String
@@ -41,7 +42,7 @@ enum ReminderPlanner {
                 let amount = hideAmounts ? nil : invoice.totalAmount.money(invoice.currencyCode)
                 planned.append(PlannedReminder(
                     id: "chase-\(invoice.id)-\(index)",
-                    invoiceID: invoice.id,
+                    link: "caley://invoice/\(invoice.id)",
                     fireAt: time,
                     title: "\(invoice.invoiceNumber) · \(who)",
                     body: amount.map { "\($0) has been outstanding for \(age) days." } ?? "Still outstanding after \(age) days."))
@@ -51,10 +52,56 @@ enum ReminderPlanner {
     }
 
     /// An invoice date is a calendar date; read it as that same date on the phone's calendar
-    private static func localDay(_ iso: String, _ calendar: Calendar) -> Date? {
+    fileprivate static func localDay(_ iso: String, _ calendar: Calendar) -> Date? {
         guard let date = DateOnly.parse(iso) else { return nil }
         let c = DateOnly.calendar.dateComponents([.year, .month, .day], from: date)
         return calendar.date(from: c)
+    }
+}
+
+/// Decides the finished-job reminders: at 9am the day after a job's last date, a confirmed job whose
+/// invoice is still a draft asks for its overtime and expenses, and a pencil that was never confirmed
+/// asks to be settled. They are planned ahead, so they fire without the app being opened. One that is
+/// already late (the job ended before the phone knew) nudges once on the next Monday instead, and
+/// again each week while it stays unsettled, since the plan is rebuilt on every load. Sending the
+/// invoice, or releasing the pencil, ends it. No amounts, so the Face ID lock changes nothing here.
+enum WrapUpPlanner {
+    static func plan(_ holds: [Hold], invoices: [InvoiceListItem], now: Date = .now, calendar: Calendar = .current) -> [PlannedReminder] {
+        // The invoice list is fresher than the hold's own copy after a status change in the app
+        let statuses = Dictionary(invoices.map { ($0.id, $0.status) }, uniquingKeysWith: { first, _ in first })
+        var planned: [PlannedReminder] = []
+        for hold in holds {
+            let status = hold.invoiceId.flatMap { statuses[$0] } ?? hold.invoice?.status
+            guard let need = HoldRules.needs(hold, invoiceStatus: status),
+                  let last = hold.dates.max(), let lastDay = ReminderPlanner.localDay(last, calendar),
+                  let dayAfter = calendar.date(byAdding: .day, value: 1, to: lastDay),
+                  let onTime = calendar.date(bySettingHour: ReminderPlanner.hour, minute: 0, second: 0, of: dayAfter)
+            else { continue }
+
+            let late = onTime <= now
+            let monday = calendar.nextDate(
+                after: now, matching: DateComponents(hour: ReminderPlanner.hour, minute: 0, weekday: 2), matchingPolicy: .nextTime)
+            guard let fireAt = late ? monday : onTime else { continue }
+
+            let when = HoldRules.rangeLabel(hold.dates, currentYear: calendar.component(.year, from: fireAt))
+            let body: String
+            let link: String
+            switch need {
+            case .finishedUnsent:
+                let number = hold.invoice?.invoiceNumber ?? "the invoice"
+                body = late
+                    ? "Finished \(when), and \(number) is still a draft."
+                    : "Finished yesterday. Add any overtime or expenses, then send \(number)."
+                link = "caley://invoice/\(hold.invoiceId ?? "")"
+            case .passedUnconfirmed:
+                body = "Pencilled for \(when) and never confirmed. If it happened, invoice it; if not, release the dates."
+                link = "caley://diary"
+            }
+            planned.append(PlannedReminder(
+                id: "wrapup-\(hold.id)", link: link, fireAt: fireAt,
+                title: "\(hold.showName) · \(hold.client.name)", body: body))
+        }
+        return planned.sorted { $0.fireAt < $1.fireAt }
     }
 }
 
@@ -65,10 +112,16 @@ enum ReminderPlanner {
 @MainActor
 enum Reminders {
     private static let key = "remindersEnabled"
-    private static let prefix = "chase-"
+    private static let wrapUpKey = "wrapUpRemindersEnabled"
+    private static let prefixes = ["chase-", "wrapup-"]
     private static var latest: [InvoiceListItem] = []
+    private static var latestHolds: [Hold] = []
 
+    /// Chase-up reminders for unpaid invoices
     static var isEnabled: Bool { UserDefaults.standard.bool(forKey: key) }
+    /// Finished-job reminders, from the Diary
+    static var wrapUpsEnabled: Bool { UserDefaults.standard.bool(forKey: wrapUpKey) }
+    static var anyEnabled: Bool { isEnabled || wrapUpsEnabled }
 
     /// Call at launch so a tap on a notification is routed even on a cold start
     static func install() {
@@ -88,8 +141,36 @@ enum Reminders {
 
     static func disable() async {
         UserDefaults.standard.set(false, forKey: key)
-        BackgroundRefresh.cancel()
-        await removeOurs()
+        if !anyEnabled { BackgroundRefresh.cancel() }
+        await rebuild()
+    }
+
+    /// The same pair for the finished-job reminders. The caller hands over the Diary afterwards
+    /// (`syncHolds`), since nothing else has loaded it yet.
+    static func enableWrapUps() async -> Bool {
+        let granted = await Self.authorize()
+        UserDefaults.standard.set(granted, forKey: wrapUpKey)
+        if granted {
+            await rebuild()
+            BackgroundRefresh.schedule()
+        }
+        return granted
+    }
+
+    static func disableWrapUps() async {
+        UserDefaults.standard.set(false, forKey: wrapUpKey)
+        if !anyEnabled { BackgroundRefresh.cancel() }
+        await rebuild()
+    }
+
+    /// The Diary changed (a load, a pencil, a release, a job confirmed)
+    static func syncHolds(_ holds: [Hold]) {
+        Task { await applyHolds(holds) }
+    }
+
+    static func applyHolds(_ holds: [Hold]) async {
+        latestHolds = holds
+        await rebuild()
     }
 
     /// The invoices changed (a load, a status change, a delete)
@@ -109,20 +190,24 @@ enum Reminders {
     /// Signing out: the next person must not get this one's reminders
     static func clear() {
         latest = []
+        latestHolds = []
         BackgroundRefresh.cancel()
         Task { await removeOurs() }
     }
 
     private static func rebuild() async {
         await removeOurs()
-        guard isEnabled, await Self.allowed() else { return }
+        guard anyEnabled, await Self.allowed() else { return }
         let center = UNUserNotificationCenter.current()
-        for reminder in ReminderPlanner.plan(latest, hideAmounts: SharedStore.hideAmounts) {
+        // Finished jobs first: there are few of them, and the cap must not push them out
+        let wrapUps = wrapUpsEnabled ? WrapUpPlanner.plan(latestHolds, invoices: latest) : []
+        let chases = isEnabled ? ReminderPlanner.plan(latest, hideAmounts: SharedStore.hideAmounts) : []
+        for reminder in (wrapUps + chases).prefix(ReminderPlanner.limit) {
             let content = UNMutableNotificationContent()
             content.title = reminder.title
             content.body = reminder.body
             content.sound = .default
-            content.userInfo = ["url": "caley://invoice/\(reminder.invoiceID)"]
+            content.userInfo = ["url": reminder.link]
             let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: reminder.fireAt)
             let trigger = UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
             center.add(UNNotificationRequest(identifier: reminder.id, content: content, trigger: trigger)) { _ in }
@@ -131,7 +216,7 @@ enum Reminders {
 
     private static func removeOurs() async {
         let center = UNUserNotificationCenter.current()
-        let ids = await Self.pendingIDs().filter { $0.hasPrefix(prefix) }
+        let ids = await Self.pendingIDs().filter { id in prefixes.contains { id.hasPrefix($0) } }
         center.removePendingNotificationRequests(withIdentifiers: ids)
     }
 
@@ -163,7 +248,7 @@ enum Reminders {
     }
 }
 
-/// Shows reminders while the app is open, and opens the invoice when one is tapped
+/// Shows reminders while the app is open, and opens the invoice (or the Diary) when one is tapped
 final class NotificationRouter: NSObject, UNUserNotificationCenterDelegate {
     static let shared = NotificationRouter()
 
@@ -197,7 +282,7 @@ enum BackgroundRefresh {
 
     @MainActor
     static func schedule() {
-        guard Reminders.isEnabled else { return }
+        guard Reminders.anyEnabled else { return }
         let request = BGAppRefreshTaskRequest(identifier: identifier)
         request.earliestBeginDate = Date(timeIntervalSinceNow: gap)
         try? BGTaskScheduler.shared.submit(request)
@@ -211,9 +296,13 @@ enum BackgroundRefresh {
         let work = Task { @MainActor in
             schedule()
             var ok = true
-            if Reminders.isEnabled, let token = Keychain.read() {
+            if Reminders.anyEnabled, let token = Keychain.read() {
                 switch await InvoiceFetcher.fetch(token: token) {
                 case .success(let invoices):
+                    // The Diary too, so a job confirmed or released elsewhere stops its reminder
+                    if Reminders.wrapUpsEnabled, let holds = await InvoiceFetcher.holds(token: token) {
+                        await Reminders.applyHolds(holds)
+                    }
                     await Reminders.apply(invoices)
                     WidgetSync.publish(invoices)
                 case .signedOut: break

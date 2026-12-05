@@ -70,4 +70,21 @@ final class HoldRulesTests: XCTestCase {
         XCTAssertEqual(model.painted.keys.sorted(), ["2026-12-11", "2026-12-12"])
         XCTAssertTrue(model.painted.values.allSatisfy { $0.kind == .work })
     }
+
+    func testAJobOwesNothingUntilTheDayAfterItsLastDate() throws {
+        let today = "2026-12-05"
+        XCTAssertNil(HoldRules.followUp(try hold("p", ["2026-12-04", "2026-12-05"]), invoiceStatus: nil, today: today))
+        XCTAssertNil(HoldRules.followUp(try hold("p", ["2026-12-06"]), invoiceStatus: nil, today: today))
+        XCTAssertNil(HoldRules.followUp(try hold("c", ["2026-12-05"], invoiceId: "inv"), invoiceStatus: .draft, today: today))
+    }
+
+    func testAPassedPencilNeedsSettlingAndAFinishedDraftNeedsSending() throws {
+        let today = "2026-12-05"
+        XCTAssertEqual(HoldRules.followUp(try hold("p", ["2026-12-04", "2026-11-30"]), invoiceStatus: nil, today: today), .passedUnconfirmed)
+        let confirmed = try hold("c", ["2026-12-03", "2026-12-04"], invoiceId: "inv")
+        XCTAssertEqual(HoldRules.followUp(confirmed, invoiceStatus: .draft, today: today), .finishedUnsent)
+        for status in [InvoiceStatus.sent, .overdue, .paid, .void] {
+            XCTAssertNil(HoldRules.followUp(confirmed, invoiceStatus: status, today: today))
+        }
+    }
 }

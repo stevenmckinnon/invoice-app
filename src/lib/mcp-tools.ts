@@ -1,6 +1,7 @@
 /**
  * The tools an MCP client (Claude on the phone or laptop) can call. Reading
- * needs `invoices:read`; making and correcting drafts needs `invoices:write`.
+ * needs `invoices:read`; making and correcting drafts, and pencilling or
+ * releasing dates in the Diary, needs `invoices:write`.
  * Nothing here can send, mark paid or delete an invoice. Every query is scoped
  * to the user the access token was issued to, exactly as the route handlers
  * scope theirs by the session.
@@ -10,6 +11,16 @@ import * as z from "zod";
 
 import { APP_URL } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import {
+  createPencil,
+  createPencilInput,
+  listPencils,
+  listPencilsInput,
+  releasePencil,
+  releasePencilInput,
+  updatePencil,
+  updatePencilInput,
+} from "@/lib/hold-tools";
 import { INVOICE_STATUS_VALUES } from "@/lib/invoice-lifecycle";
 import {
   buildInvoiceTools,
@@ -20,9 +31,7 @@ import {
 import { signPdfLink, PDF_LINK_TTL_SECONDS } from "@/lib/signed-link";
 
 const text = (value: unknown) => ({
-  content: [
-    { type: "text" as const, text: JSON.stringify(value, null, 2) },
-  ],
+  content: [{ type: "text" as const, text: JSON.stringify(value, null, 2) }],
 });
 
 const failure = (message: string) => ({
@@ -45,7 +54,7 @@ export const createCaleyMcpServer = (
   const server = new McpServer({ name: "caley", version: "1.0.0" });
   const canWrite = scopes.includes("invoices:write");
   const needsWrite = failure(
-    "This connection can read invoices but not create them. In Claude, disconnect the Caley connector and connect it again, and allow it to create drafts.",
+    "This connection can read but not change anything. In Claude, disconnect the Caley connector and connect it again, and allow it to create drafts and pencils.",
   );
 
   /** The chat tools, with the user's profile loaded as the chat route does */
@@ -91,6 +100,12 @@ export const createCaleyMcpServer = (
             open: `${APP_URL}/invoices/${result.invoiceId}`,
           }),
         });
+
+  /** A pencil tool's answer, with where to see it */
+  const pencilAnswer = (result: DraftResult) =>
+    result.error
+      ? failure(result.error)
+      : text({ ...result, open: `${APP_URL}/invoices/diary` });
 
   server.registerTool(
     "list_clients",
@@ -261,7 +276,9 @@ export const createCaleyMcpServer = (
         return failure(`${invoice.invoiceNumber} is void, so it has no PDF.`);
       }
 
-      const params = new URLSearchParams({ ...signPdfLink(invoice.id, userId) });
+      const params = new URLSearchParams({
+        ...signPdfLink(invoice.id, userId),
+      });
       return text({
         invoiceNumber: invoice.invoiceNumber,
         url: `${APP_URL}/api/invoices/${invoice.id}/pdf?${params}`,
@@ -318,6 +335,53 @@ export const createCaleyMcpServer = (
       } as never)) as DraftResult;
       return draftAnswer(result);
     },
+  );
+
+  server.registerTool(
+    "list_pencils",
+    {
+      description:
+        "The Diary: dates held (pencilled) for jobs and jobs that are confirmed, in date order, with clashes and anything a finished job still needs (a passed pencil to settle, a draft to send). Pencils are holds, never money.",
+      inputSchema: listPencilsInput,
+      annotations: readOnly,
+    },
+    async (input) => text(await listPencils(userId, input)),
+  );
+
+  server.registerTool(
+    "create_pencil",
+    {
+      description:
+        "Pencil a job: hold dates for a saved client (use list_clients for the id) before the job is confirmed. A 1st pencil is first refusal, a 2nd is next in line. Not an invoice. The answer says if it clashes with another hold.",
+      inputSchema: createPencilInput,
+      annotations: { readOnlyHint: false, destructiveHint: false },
+    },
+    async (input) =>
+      canWrite ? pencilAnswer(await createPencil(userId, input)) : needsWrite,
+  );
+
+  server.registerTool(
+    "update_pencil",
+    {
+      description:
+        "Change a pencil's job name, client, dates or rank. Dates replace what's held, so send all of them. A confirmed job can't be changed here: its invoice holds its days.",
+      inputSchema: updatePencilInput,
+      annotations: { readOnlyHint: false, destructiveHint: false },
+    },
+    async (input) =>
+      canWrite ? pencilAnswer(await updatePencil(userId, input)) : needsWrite,
+  );
+
+  server.registerTool(
+    "release_pencil",
+    {
+      description:
+        "Release a pencil: the dates are no longer held, and 2nd pencils on a released 1st's dates move up to 1st. Call it without confirmed first to learn what it would do, tell the person, and call it with confirmed: true only after they agree. An invoice is never deleted by this.",
+      inputSchema: releasePencilInput,
+      annotations: { readOnlyHint: false, destructiveHint: true },
+    },
+    async (input) =>
+      canWrite ? pencilAnswer(await releasePencil(userId, input)) : needsWrite,
   );
 
   return server;

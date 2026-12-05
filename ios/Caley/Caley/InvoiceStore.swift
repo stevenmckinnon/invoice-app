@@ -29,6 +29,11 @@ final class InvoiceStore {
                 WidgetSync.publish(invoices)
                 Reminders.sync(invoices)
                 Spotlight.sync(invoices)
+                // The finished-job reminders need the Diary, which no other screen may have opened
+                if Reminders.wrapUpsEnabled {
+                    let api = auth.api
+                    Task { if let holds = try? await api.holds() { Reminders.syncHolds(holds) } }
+                }
             }
             // Only from a live answer: a saved list would just re-fetch what is already saved
             if !Connectivity.shared.showingSavedCopy { prefetchRecent(auth: auth) }

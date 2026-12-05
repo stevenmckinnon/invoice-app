@@ -65,7 +65,8 @@ export const authIssuer = `${baseURL}/api/auth`;
 /** The MCP endpoint: what a connector's access tokens are issued for */
 export const MCP_RESOURCE = `${baseURL}/api/mcp`;
 
-/** invoices:write is for drafts only: the tools can't send, mark paid or delete */
+/** invoices:write is for drafts and pencils only: the tools can't send, mark
+ *  paid or delete an invoice */
 export const MCP_SCOPES = [
   "openid",
   "profile",

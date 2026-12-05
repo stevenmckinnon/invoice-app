@@ -22,6 +22,10 @@ import {
   isInvoiceToolPart,
 } from "@/components/ai/InvoiceToolProgress";
 import {
+  isPencilToolPart,
+  PencilToolCard,
+} from "@/components/ai/PencilToolCard";
+import {
   Conversation,
   ConversationContent,
   ConversationScrollButton,
@@ -88,6 +92,11 @@ const getMessageText = (message: UIMessage): string =>
     .filter(isTextUIPart)
     .map((p) => p.text)
     .join("");
+
+/** The model declined the request (a refusal), per the route's metadata */
+const wasDeclined = (message: UIMessage): boolean =>
+  (message.metadata as { finishReason?: string } | undefined)?.finishReason ===
+  "content-filter";
 
 /** Mounts fresh for each pending turn, so the cycle always starts at the top */
 const ThinkingIndicator = () => {
@@ -299,6 +308,27 @@ export const ChatContent = ({
                             />
                           );
                         }
+                        // A lookup, not something to show: the thinking
+                        // indicator covers the wait, and the reply gives the
+                        // figures in its own words
+                        if (
+                          toolPart.type === "tool-invoiceTotals" ||
+                          toolPart.type === "tool-listPencils"
+                        )
+                          return null;
+                        if (isPencilToolPart(toolPart)) {
+                          return (
+                            <PencilToolCard
+                              key={i}
+                              part={toolPart}
+                              className={
+                                onCanvas
+                                  ? "bg-card shadow-sm dark:border"
+                                  : "bg-muted/50"
+                              }
+                            />
+                          );
+                        }
                         if (isInvoiceToolPart(toolPart)) {
                           return (
                             <InvoiceToolProgress
@@ -334,6 +364,16 @@ export const ChatContent = ({
                       }
                       return null;
                     })}
+                    {!isGenerating &&
+                      !getMessageText(message) &&
+                      wasDeclined(message) && (
+                        <MessageContent>
+                          <p className="text-muted-foreground text-sm">
+                            The assistant couldn&apos;t help with that request.
+                            Try rephrasing it.
+                          </p>
+                        </MessageContent>
+                      )}
                     {/* Streaming text is incomplete and not worth copying, and
                       retrying mid-stream would abandon output still arriving */}
                     {!isGenerating && getMessageText(message) && (
