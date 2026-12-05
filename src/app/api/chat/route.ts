@@ -1,4 +1,7 @@
-import { anthropic } from "@ai-sdk/anthropic";
+import {
+  anthropic,
+  type AnthropicLanguageModelOptions,
+} from "@ai-sdk/anthropic";
 import {
   convertToModelMessages,
   createUIMessageStreamResponse,
@@ -19,15 +22,16 @@ import {
   parseEditorSnapshot,
 } from "@/lib/editor-edits";
 import { buildInvoiceTools, isProfileComplete } from "@/lib/invoice-tools";
+import { buildInvoiceTotalsTool } from "@/lib/invoice-totals-tool";
 import { clientOvertimeRule } from "@/lib/overtime";
 import { checkRateLimit, type RateLimitWindow } from "@/lib/rate-limit";
+import { formatFy, getFyStart } from "@/lib/tax-year";
 import { formatCurrency } from "@/lib/utils";
 
 const CHAT_RATE_LIMITS: RateLimitWindow[] = [
   { name: "chat:burst", limit: 20, windowMs: 10 * 60 * 1000 },
   { name: "chat:day", limit: 200, windowMs: 24 * 60 * 60 * 1000 },
 ];
-
 
 /** Today in the UK, as yyyy-mm-dd. The server runs on UTC, which during
  *  British Summer Time is still yesterday until 1am. */
@@ -184,10 +188,16 @@ export const POST = async (req: Request) => {
     (r) => r.status === "sent" || r.status === "overdue",
   );
   const draftRows = totalsByStatus.filter((r) => r.status === "draft");
+  // Everything that has gone out; a draft hasn't, so it isn't revenue
+  const issuedRows = totalsByStatus.filter((r) => r.status !== "draft");
   const statusCount = (status: string) =>
     countOf(totalsByStatus.filter((r) => r.status === status));
 
   const profileComplete = isProfileComplete(user);
+
+  const today = ukToday();
+  const fyStart = getFyStart(new Date(`${today}T00:00:00`));
+  const taxYear = `${formatFy(fyStart)}, 6 April ${fyStart} to 5 April ${fyStart + 1}`;
 
   const clientsList =
     clients.length > 0
@@ -233,9 +243,9 @@ export const POST = async (req: Request) => {
 ## Saved Clients
 ${clientsList}
 
-## Invoice Summary
+## Invoice Summary (all time, not one year)
 - Total invoices: ${countOf(totalsByStatus)}
-- Total revenue: ${formatTotals(totalsByStatus)}
+- Invoiced (sent, overdue or paid): ${formatTotals(issuedRows)} (${countOf(issuedRows)} invoices)
 - Paid: ${formatTotals(paidRows)} (${countOf(paidRows)} invoices)
 - Outstanding: ${formatTotals(unpaidRows)} (${countOf(unpaidRows)} invoices)
 - Drafts (not yet sent, so not owed): ${formatTotals(draftRows)} (${countOf(draftRows)} invoices)
@@ -250,7 +260,8 @@ ${recentInvoices}
 - For invoice creation, use the user's saved profile details automatically for their personal/banking info. Only ask for what's specific to this invoice: project name, date, client, and the work done.
 - If a client ID matches a saved client, use that client's saved details.
 - Invoices are built from the dates of the job. Call createInvoiceDraft once you have a project name, a client and the days. Don't wait for every detail — the user can edit it afterwards. Let them know the draft is saved and they can open it in the editor.
-- For revenue/stats questions, calculate from the data above. Today's date: ${ukToday()}.
+- Today's date: ${today}. The current UK tax year is ${taxYear}.
+- The summary above covers all time. For any period or one client, call invoiceTotals rather than estimating. "This year" on its own means the tax year, as on the dashboard; say which period you used, and give the calendar year too if the user asks for it. To compare periods, cut both at the same point (this tax year so far against last tax year up to the same date), never a part year against a whole one.
 - When correcting an existing draft, use updateInvoiceDraft with the invoice ID.
 - Send one entry per date in days[]. Work out real dates from what the user says ("flew out Monday, worked Tuesday to Friday" is a travel day then four work days), using today's date for the year. A day off is simply left out.
 - Day types: work (a shoot or show day), travel, dark (a paid day with no work). When the user travelled and worked on the same day, it's a work day with alsoTravel "out" (flew in) or "home" (flew home after wrap); never add a separate travel day for it.
@@ -261,10 +272,28 @@ ${recentInvoices}
 - If a tool returns an error, read it and fix the call, or ask the user for what's missing. Don't retry the same arguments.${editor ? `\n\n${describeOpenEditor(editor)}` : ""}`;
 
   const result = streamText({
-    model: anthropic("claude-haiku-4-5"),
+    model: anthropic("claude-haiku-5-5"),
     instructions: systemPrompt,
     messages: await convertToModelMessages(messages),
     stopWhen: isStepCount(5),
+    providerOptions: {
+      anthropic: {
+        // Haiku 5.5 thinks by default and its thinking blocks are only valid
+        // while everything sent before them is unchanged. This route rebuilds
+        // the instructions every request (totals, today's date, the open
+        // editor) and offers editOpenInvoice only while the editor is open,
+        // so an earlier turn's thinking can go stale. drop_block makes the API
+        // drop those blocks instead of possibly answering 400; the steps of
+        // the current reply share one prefix, so their thinking is kept.
+        thinking: {
+          type: "adaptive",
+          blockBinding: { prefixMismatchBehavior: "drop_block" },
+        },
+        // The model's default, set explicitly so it's visible and tunable.
+        // Not yet measured on this route: try "low" against "medium".
+        effort: "medium",
+      } satisfies AnthropicLanguageModelOptions,
+    },
     tools: {
       ...buildInvoiceTools({
         userId,
@@ -274,6 +303,7 @@ ${recentInvoices}
         currency,
         sym,
       }),
+      ...buildInvoiceTotalsTool({ userId }),
       // No execute: the browser applies it to the editor and sends the result
       // back, so nothing here touches the database
       ...(editor && {
@@ -287,6 +317,15 @@ ${recentInvoices}
   });
 
   return createUIMessageStreamResponse({
-    stream: toUIMessageStream({ stream: result.stream }),
+    stream: toUIMessageStream({
+      stream: result.stream,
+      // Haiku 5.5 can decline a request (finish reason "content-filter"),
+      // which ends the reply with no text. Passed on so the chat can say so
+      // instead of showing nothing.
+      messageMetadata: ({ part }) =>
+        part.type === "finish"
+          ? { finishReason: part.finishReason }
+          : undefined,
+    }),
   });
 };

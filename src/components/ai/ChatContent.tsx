@@ -89,6 +89,11 @@ const getMessageText = (message: UIMessage): string =>
     .map((p) => p.text)
     .join("");
 
+/** The model declined the request (a refusal), per the route's metadata */
+const wasDeclined = (message: UIMessage): boolean =>
+  (message.metadata as { finishReason?: string } | undefined)?.finishReason ===
+  "content-filter";
+
 /** Mounts fresh for each pending turn, so the cycle always starts at the top */
 const ThinkingIndicator = () => {
   // Elapsed tenths of a second; the label advances every 25 of them (2.5s).
@@ -299,6 +304,10 @@ export const ChatContent = ({
                             />
                           );
                         }
+                        // A lookup, not something to show: the thinking
+                        // indicator covers the wait, and the reply gives the
+                        // figures in its own words
+                        if (toolPart.type === "tool-invoiceTotals") return null;
                         if (isInvoiceToolPart(toolPart)) {
                           return (
                             <InvoiceToolProgress
@@ -334,6 +343,16 @@ export const ChatContent = ({
                       }
                       return null;
                     })}
+                    {!isGenerating &&
+                      !getMessageText(message) &&
+                      wasDeclined(message) && (
+                        <MessageContent>
+                          <p className="text-muted-foreground text-sm">
+                            The assistant couldn&apos;t help with that request.
+                            Try rephrasing it.
+                          </p>
+                        </MessageContent>
+                      )}
                     {/* Streaming text is incomplete and not worth copying, and
                       retrying mid-stream would abandon output still arriving */}
                     {!isGenerating && getMessageText(message) && (
