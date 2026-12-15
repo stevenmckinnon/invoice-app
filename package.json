@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "predev": "prisma generate",
-    "dev": "next dev -H 0.0.0.0",
+    "dev": "next dev -H localhost",
     "prebuild": "prisma generate",
     "build": "next build",
     "start": "next start",
