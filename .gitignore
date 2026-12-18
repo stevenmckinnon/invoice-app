@@ -12,6 +12,10 @@
 
 # testing
 /coverage
+# Playwright: the saved session, traces and the HTML report
+/e2e/.auth
+/e2e/.results
+/e2e/.report
 
 # next.js
 /.next/

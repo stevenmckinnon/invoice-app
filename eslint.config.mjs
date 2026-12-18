@@ -13,6 +13,9 @@ const config = [
       "build/**",
       "next-env.d.ts",
       "src/generated/**",
+      // Playwright's traces and HTML report
+      "e2e/.results/**",
+      "e2e/.report/**",
       // The Stageshow kit is vendored as shipped; the demo that uses it is linted
       "src/components/stageshow/kit/**",
       "prisma/migrations/**/migration.sql",
