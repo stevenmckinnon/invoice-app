@@ -1,0 +1,34 @@
+name: Task for the factory
+description: A piece of work specified well enough for an agent to build and open a pull request.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Adding the `ready-for-agent` label is the approval to build this. See `docs/agents/factory.md` for what the factory will and won't take.
+  - type: textarea
+    id: what
+    attributes:
+      label: What's wrong, or what's wanted
+      description: The behaviour now, and the behaviour you want. Name files or routes if you know them.
+    validations:
+      required: true
+  - type: textarea
+    id: criteria
+    attributes:
+      label: Acceptance criteria
+      description: A checklist the result can be held to. Each line should be something a test or a look at the page can confirm.
+      placeholder: |
+        - [ ] ...
+        - [ ] ...
+    validations:
+      required: true
+  - type: textarea
+    id: out-of-scope
+    attributes:
+      label: Out of scope
+      description: What this should not change.
+  - type: textarea
+    id: verify
+    attributes:
+      label: How to check it by hand
+      description: Optional. A page to open or steps to follow on the preview.
