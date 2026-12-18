@@ -49,6 +49,10 @@ interface ClientSelectorProps {
   onSelect: (clientId: string | null) => void;
   onClientData?: (client: Client | null) => void;
   onCreateNew?: () => void;
+  /** Marks the picker invalid, for a form that needs a client and has none */
+  invalid?: boolean;
+  /** The id of the message that says what's wrong */
+  describedBy?: string;
 }
 
 export const ClientSelector = ({
@@ -56,6 +60,8 @@ export const ClientSelector = ({
   onSelect,
   onClientData,
   onCreateNew,
+  invalid,
+  describedBy,
 }: ClientSelectorProps) => {
   const [open, setOpen] = useState(false);
   const { data: clients = [] } = useClients();
@@ -70,6 +76,8 @@ export const ClientSelector = ({
             variant="outline"
             role="combobox"
             aria-expanded={open}
+            aria-invalid={invalid ? true : undefined}
+            aria-describedby={describedBy}
             // bg-transparent overrides the outline variant's bg-background: this
             // is a form control and must match the inputs beside it, which let
             // the card show through. --background is the cream canvas, not white.

@@ -642,9 +642,13 @@ export const InvoiceEditor = ({
                   setAttentionTo(undefined);
                 }}
                 onCreateNew={() => setShowCreateClient(true)}
+                invalid={attempted && !clientId}
+                describedBy={
+                  attempted && !clientId ? "client-error" : undefined
+                }
               />
               {attempted && !clientId && (
-                <p className="text-destructive mt-1.5 text-xs">
+                <p id="client-error" className="text-destructive mt-1.5 text-xs">
                   Pick a client.
                 </p>
               )}
