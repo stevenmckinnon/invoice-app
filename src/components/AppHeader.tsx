@@ -85,7 +85,9 @@ export const AppHeader = ({ className }: { className?: string }) => {
         {/* Logo */}
         <Link
           href={session?.user ? "/dashboard" : "/"}
-          className="flex items-center gap-2 transition-opacity hover:opacity-80"
+          // The mark's ink starts ~4px inside its box: pull it out so the logo
+          // sits as far from the left edge as the last button does from the right
+          className="-ml-1 flex items-center gap-2 transition-opacity hover:opacity-80"
         >
           <CaleyLogo className="h-8 w-8" />
           <span

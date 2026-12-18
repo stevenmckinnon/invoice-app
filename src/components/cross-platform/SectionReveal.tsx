@@ -28,7 +28,10 @@ const SectionReveal: React.FC<SectionRevealProps> = ({
     <motion.div
       initial={reduceMotion ? false : { opacity: 0, y }}
       whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once, amount: 0.2 }}
+      // Any pixel in view starts it. A share of the element (0.2 was here)
+      // never arrives in time for a tall section on a phone: the first
+      // screenful of it stays blank while you scroll into it.
+      viewport={{ once, amount: "some" }}
       transition={
         reduceMotion
           ? { duration: 0 }

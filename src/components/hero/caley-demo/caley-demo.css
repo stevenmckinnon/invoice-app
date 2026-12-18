@@ -181,6 +181,22 @@
   color: oklch(0.2 0.04 75);
 }
 
+/* Overtime detail. The column's gap would sit on both sides of the closed
+   collapse, doubling the space between the calendar and the next card; the
+   wrapper takes one gap back and the card carries it, only while open. */
+.cd .cd-detail-wrap {
+  margin-top: -12px;
+}
+.cd .cd-detail-wrap .cd-detail {
+  margin-top: 12px;
+}
+.cd .cd-mask[data-compact] .cd-detail-wrap {
+  margin-top: -10px;
+}
+.cd .cd-mask[data-compact] .cd-detail-wrap .cd-detail {
+  margin-top: 10px;
+}
+
 /* Overtime detail */
 .cd .cd-detail__date {
   margin: 0 0 8px;
@@ -342,6 +358,8 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
+  /* Same inset as the paper above, so the stacked cards share a left edge */
+  padding-inline: 18px;
 }
 .cd .cd-notes__title {
   margin: 0 0 4px;

@@ -277,7 +277,7 @@ export function CaleyDemo() {
                     </div>
                   </section>
 
-                  <Collapse open={selectedKind === "work"} reveal="drop">
+                  <Collapse open={selectedKind === "work"} reveal="drop" className="cd-detail-wrap">
                     <section className="cd-card cd-detail">
                       <p className="cd-detail__date">Thursday 15 October</p>
                       <div className="cd-detail__row">

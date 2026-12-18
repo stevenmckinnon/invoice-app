@@ -30,7 +30,8 @@ export default function Home() {
       <Hero />
 
       {/* Section rhythm: canvas sections are `py-24`, the two full-bleed ink
-          bands are `py-32`. The extra 32px is what makes them read as moments
+          bands are `py-32` (`py-16` and `py-20` on a phone, where two stacked
+          paddings left a third of the screen empty between sections). The extra 32px is what makes them read as moments
           rather than just another section — it is the only reason to deviate. */}
 
       {/* Problem Section — names the friction before the walkthrough proves
@@ -38,7 +39,7 @@ export default function Home() {
           the dark card is just an accent, not the only one with content —
           a collapsed-vs-expanded carousel only earns its place when hovering
           or clicking actually reveals something, which a static page can't do. */}
-      <section className="py-24">
+      <section className="py-16 md:py-24">
         <SectionReveal className="mx-auto max-w-7xl px-6">
           <div className="mb-16 max-w-2xl">
             <div className="border-border text-muted-foreground mb-6 inline-flex items-center rounded-full border px-4 py-1.5 text-sm font-medium">
@@ -122,10 +123,10 @@ export default function Home() {
       </section>
 
       {/* Walkthrough — one real invoice, start to finish */}
-      <section className="py-24">
+      <section className="py-16 md:py-24">
         <SectionReveal className="mx-auto max-w-7xl px-6">
           <div className="mb-16 max-w-2xl">
-            <h2 className="mb-4 text-4xl font-bold tracking-tight sm:text-5xl">
+            <h2 className="mb-4 text-4xl font-bold tracking-tight text-balance sm:text-5xl">
               Built for how crew actually get paid.
             </h2>
             <p className="text-muted-foreground text-lg">
@@ -270,7 +271,7 @@ export default function Home() {
       </section>
 
       {/* Features Section - Bento Grid */}
-      <section className="relative overflow-hidden py-24" id="features">
+      <section className="relative overflow-hidden py-16 md:py-24" id="features">
         <SectionReveal className="mx-auto max-w-7xl px-6">
           <div className="mb-16">
             <h2 className="mb-4 text-4xl font-bold tracking-tight sm:text-5xl">
@@ -286,11 +287,11 @@ export default function Home() {
               changes rows, the column edge does not. */}
           <div className="grid grid-cols-1 gap-5 md:grid-cols-6">
             {/* Dark hero card — Professional PDFs */}
-            <div className="group bg-ink dark:border-border relative col-span-1 overflow-hidden rounded-2xl border border-transparent p-8 shadow-md md:col-span-4 md:row-span-2 lg:p-12">
+            <div className="group bg-ink dark:border-border relative col-span-1 overflow-hidden rounded-2xl border border-transparent p-6 shadow-md md:col-span-4 md:row-span-2 lg:p-12 xl:grid xl:grid-cols-[16rem_minmax(0,1fr)] xl:gap-10">
               {/* Blue ambient glow */}
               <div className="from-primary/25 pointer-events-none absolute top-0 right-[-10%] h-[120%] w-[80%] bg-gradient-to-l to-transparent blur-3xl" />
 
-              <div className="relative z-10 mb-8 max-w-sm">
+              <div className="relative z-10 mb-8 max-w-sm xl:mb-0 xl:self-start">
                 <h3 className="text-ink-foreground mb-3 text-3xl font-bold">
                   Professional PDFs
                 </h3>
@@ -317,29 +318,34 @@ export default function Home() {
               {/* The real thing: rendered by src/lib/pdf.tsx from the same
                   invoice the walkthrough section above describes, so the
                   figures on this page and the app's output cannot drift. */}
-              <div className="relative z-10 -mb-12 w-full max-w-md transition-transform duration-300 ease-out group-hover:-translate-y-2 lg:-mb-16">
+              {/* Sits on the card's bottom edge (the bleed equals the padding), so the
+                  whole sheet shows down to the Total and nothing is sliced.
+                  From xl the copy takes a column and the sheet fills the rest,
+                  running out of the bottom-right corner, so the wide card has
+                  no empty band beside a narrow sheet. */}
+              <div className="relative z-10 -mb-6 w-full max-w-md transition-transform duration-300 ease-out group-hover:-translate-y-2 lg:-mb-12 xl:-mr-12 xl:w-auto xl:max-w-none xl:self-end">
                 <Image
                   src="/invoice-pdf-preview.png"
                   alt="A Caley invoice PDF for The Crown Season 6, billed to Netflix Studios, itemising six work days, per diems, overtime and expenses, totalling £3,741.40."
                   width={1000}
                   height={1012}
-                  className="rounded-t-lg border border-white/10 bg-white shadow-[0_-20px_40px_rgba(0,0,0,0.4)]"
+                  className="rounded-t-lg border border-white/10 bg-white shadow-[0_-20px_40px_rgba(0,0,0,0.4)] xl:rounded-tr-none xl:border-r-0"
                   priority={false}
                 />
               </div>
             </div>
 
             {/* Overtime Tracking */}
-            <div className="bg-card dark:border-border relative overflow-hidden rounded-2xl border border-transparent p-6 shadow-sm transition-[translate,box-shadow] duration-200 ease-out hover:-translate-y-1 hover:shadow-lg md:col-span-2">
+            <div className="bg-card dark:border-border relative flex flex-col overflow-hidden rounded-2xl border border-transparent p-6 shadow-sm transition-[translate,box-shadow] duration-200 ease-out hover:-translate-y-1 hover:shadow-lg md:col-span-2">
               <div className="bg-primary/10 text-primary mb-3 w-fit rounded-lg p-3">
                 <HugeiconsIcon icon={Clock01Icon} className="h-5 w-5" />
               </div>
               <h3 className="mb-2 text-xl font-bold">Overtime</h3>
-              <p className="text-muted-foreground text-sm leading-relaxed">
+              <p className="text-muted-foreground mb-5 text-sm leading-relaxed">
                 Log the hours and the date. Caley applies the 1.5× or 2× rate
                 and adds it to the invoice.
               </p>
-              <div className="bg-muted mt-5 flex items-center justify-between rounded-md p-3">
+              <div className="bg-muted mt-auto flex items-center justify-between rounded-md p-3">
                 <span className="font-mono text-xs tabular-nums">
                   3h at 1.5×
                 </span>
@@ -350,7 +356,7 @@ export default function Home() {
             </div>
 
             {/* Revenue Analytics */}
-            <div className="bg-card dark:border-border relative overflow-hidden rounded-2xl border border-transparent p-6 shadow-sm transition-[translate,box-shadow] duration-200 ease-out hover:-translate-y-1 hover:shadow-lg md:col-span-2">
+            <div className="bg-card dark:border-border relative flex flex-col overflow-hidden rounded-2xl border border-transparent p-6 shadow-sm transition-[translate,box-shadow] duration-200 ease-out hover:-translate-y-1 hover:shadow-lg md:col-span-2">
               <div className="bg-primary/10 text-primary mb-3 w-fit rounded-lg p-3">
                 <HugeiconsIcon icon={AnalyticsUpIcon} className="h-5 w-5" />
               </div>
@@ -359,16 +365,16 @@ export default function Home() {
                 Billed, paid, and outstanding across every show, on the
                 dashboard.
               </p>
-              <dl className="divide-border/60 bg-muted divide-y rounded-md">
+              <dl className="divide-border/60 bg-muted mt-auto divide-y rounded-md">
                 {[
                   ["Outstanding", "£4,120.00"],
                   ["Paid this month", "£8,450.00"],
                 ].map(([label, amount]) => (
                   <div
                     key={label}
-                    className="flex items-center justify-between px-3 py-2"
+                    className="flex items-center justify-between gap-3 px-3 py-2"
                   >
-                    <dt className="text-muted-foreground font-mono text-xs">
+                    <dt className="text-muted-foreground text-xs whitespace-nowrap">
                       {label}
                     </dt>
                     <dd className="font-mono text-xs font-medium tabular-nums">
@@ -380,16 +386,16 @@ export default function Home() {
             </div>
 
             {/* Client Management */}
-            <div className="bg-card dark:border-border relative overflow-hidden rounded-2xl border border-transparent p-6 shadow-sm transition-[translate,box-shadow] duration-200 ease-out hover:-translate-y-1 hover:shadow-lg md:col-span-4">
+            <div className="bg-card dark:border-border relative flex flex-col overflow-hidden rounded-2xl border border-transparent p-6 shadow-sm transition-[translate,box-shadow] duration-200 ease-out hover:-translate-y-1 hover:shadow-lg md:col-span-4">
               <div className="bg-primary/10 text-primary mb-3 w-fit rounded-lg p-3">
                 <HugeiconsIcon icon={UserGroupIcon} className="h-5 w-5" />
               </div>
               <h3 className="mb-2 text-xl font-bold">Clients and rates</h3>
-              <p className="text-muted-foreground mb-5 text-sm">
+              <p className="text-muted-foreground mb-5 text-sm leading-relaxed">
                 Save each production company with its own day rate and per
                 diems. Bill in GBP, USD, EUR, CAD, or AUD.
               </p>
-              <dl className="divide-border/60 bg-muted divide-y rounded-md sm:grid sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+              <dl className="divide-border/60 bg-muted mt-auto divide-y rounded-md sm:grid sm:grid-cols-2 sm:divide-x sm:divide-y-0">
                 {[
                   ["Netflix Studios", "£500 / day"],
                   ["Kelvin Row Films", "£475 / day"],
@@ -408,16 +414,16 @@ export default function Home() {
             </div>
 
             {/* Custom Expenses */}
-            <div className="bg-card dark:border-border relative overflow-hidden rounded-2xl border border-transparent p-6 shadow-sm transition-[translate,box-shadow] duration-200 ease-out hover:-translate-y-1 hover:shadow-lg md:col-span-2">
+            <div className="bg-card dark:border-border relative flex flex-col overflow-hidden rounded-2xl border border-transparent p-6 shadow-sm transition-[translate,box-shadow] duration-200 ease-out hover:-translate-y-1 hover:shadow-lg md:col-span-2">
               <div className="bg-primary/10 text-primary mb-3 w-fit rounded-lg p-3">
                 <HugeiconsIcon icon={DollarSignIcon} className="h-5 w-5" />
               </div>
               <h3 className="mb-2 text-xl font-bold">Expenses</h3>
-              <p className="text-muted-foreground text-sm leading-relaxed">
+              <p className="text-muted-foreground mb-5 text-sm leading-relaxed">
                 Add travel, kit hire, parking, and anything else you fronted, as
                 its own line on the invoice.
               </p>
-              <div className="bg-muted mt-5 flex items-center justify-between rounded-md p-3">
+              <div className="bg-muted mt-auto flex items-center justify-between rounded-md p-3">
                 <span className="font-mono text-xs">Train, parking</span>
                 <span className="text-primary font-mono text-xs font-bold tabular-nums">
                   £86.40
@@ -431,7 +437,7 @@ export default function Home() {
       {/* AI Assistant Section — the assistant's own dark, full-bleed moment,
           echoing the closing CTA section rather than sharing a light section
           with the pitch copy above it */}
-      <section className="bg-ink text-ink-foreground relative overflow-hidden py-32">
+      <section className="bg-ink text-ink-foreground relative overflow-hidden py-20 md:py-32">
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(74,143,231,0.18)_0,transparent_70%)]" />
 
         <SectionReveal className="relative mx-auto max-w-7xl px-6">
@@ -617,7 +623,7 @@ export default function Home() {
           full-bleed band it measured CIE L* 16.6 against a 4.3 canvas in dark
           mode, making the FAQ the brightest thing on the page while the two ink
           sections either side of it sat 1.5 L* below the canvas. */}
-      <section className="py-24" id="faq">
+      <section className="py-16 md:py-24" id="faq">
         <SectionReveal className="mx-auto max-w-4xl px-6">
           <div className="mb-16 max-w-2xl">
             <h2 className="text-4xl font-bold tracking-tight sm:text-5xl">
@@ -666,7 +672,7 @@ export default function Home() {
       </section>
 
       {/* CTA Section — Dark */}
-      <section className="bg-ink text-ink-foreground relative overflow-hidden py-32 text-center">
+      <section className="bg-ink text-ink-foreground relative overflow-hidden py-20 md:py-32 text-center">
         {/* Radial blue glow */}
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(74,143,231,0.18)_0,transparent_70%)]" />
 
@@ -691,13 +697,13 @@ export default function Home() {
       {/* Footer */}
       <footer className="overflow-hidden px-3 py-8 md:px-6">
         <div className="bg-card dark:border-border mx-auto max-w-7xl rounded-2xl border border-transparent p-6 shadow-sm md:p-12">
-          <div className="flex flex-col justify-between gap-12 md:flex-row">
+          <div className="flex flex-col justify-between gap-12 lg:flex-row">
             <div className="max-w-sm">
               <div className="mb-6 flex items-center gap-2">
                 <CaleyLogo className="h-8 w-8" />
                 <span className="text-2xl font-bold">Caley</span>
               </div>
-              <p className="text-muted-foreground text-lg font-medium">
+              <p className="text-muted-foreground text-lg font-medium text-balance">
                 Invoicing for people who bill by the day.
               </p>
             </div>

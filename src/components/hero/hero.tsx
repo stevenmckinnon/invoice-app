@@ -29,7 +29,7 @@ const Hero = () => (
           then send a branded PDF in under a minute.
         </p>
 
-        <div className="mx-auto mt-6 flex w-full max-w-xs flex-col items-stretch justify-center gap-3 sm:max-w-none sm:flex-row sm:items-center sm:gap-4">
+        <div className="mx-auto mt-6 flex w-full flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center sm:gap-4">
           <Button
             size="lg"
             className="h-12 rounded-lg px-8 text-base"
