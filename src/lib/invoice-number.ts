@@ -46,15 +46,20 @@ export const generateNextInvoiceNumber = async (
   const build = (n: number) =>
     `${prefix}${n.toString().padStart(width, "0")}${suffix}`;
 
-  // Skip past any number this user has already used
+  // Skip past any number this user has already used. Their numbers are read
+  // once, so a long run of taken candidates costs no further queries.
+  const used = new Set(
+    (
+      await prisma.invoice.findMany({
+        where: { userId },
+        select: { invoiceNumber: true },
+      })
+    ).map((invoice) => invoice.invoiceNumber),
+  );
   let n = start;
   for (let i = 0; i < 1000; i++, n++) {
     const candidate = build(n);
-    const exists = await prisma.invoice.findUnique({
-      where: { userId_invoiceNumber: { userId, invoiceNumber: candidate } },
-      select: { id: true },
-    });
-    if (!exists) return candidate;
+    if (!used.has(candidate)) return candidate;
   }
 
   return build(start);
