@@ -68,3 +68,56 @@ jobs:
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test
+
+  # Drives a production build in a real browser: sign in, then the flows in
+  # e2e/. Playwright starts the server itself (playwright.config.ts), after
+  # e2e/prepare-db.ts has created, migrated and seeded a database of its own
+  # in the service below.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: caley
+          POSTGRES_PASSWORD: caley
+          POSTGRES_DB: caley_dev
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd "pg_isready -U caley -d caley_dev"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 15
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Generate Prisma client
+        run: pnpm prisma generate
+
+      - name: Install Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - run: pnpm test:e2e
+
+      # Traces and screenshots of whatever failed
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: |
+            e2e/.report
+            e2e/.results
+          retention-days: 7

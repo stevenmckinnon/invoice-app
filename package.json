@@ -9,6 +9,8 @@
     "build": "next build",
     "start": "next start",
     "test": "tsx --experimental-test-module-mocks --env-file-if-exists=.env --env-file-if-exists=.env.development --env-file-if-exists=.env.local --test \"src/**/*.test.ts\"",
+    "test:e2e": "playwright test",
+    "e2e:db": "tsx e2e/prepare-db.ts",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "typecheck": "tsc --noEmit",
@@ -80,6 +82,7 @@
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.3.7",
+    "@playwright/test": "^1.66.0",
     "@tailwindcss/postcss": "^4.3.3",
     "@types/node": "^26.4.1",
     "@types/pg": "^8.23.1",
