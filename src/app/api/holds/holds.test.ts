@@ -59,6 +59,8 @@ describe(
     };
     const stored = (id: string) => mod.prisma.hold.findUnique({ where: { id } });
 
+    /** Everyone this file signed up, so the cleanup removes only them */
+    const userIds: string[] = [];
     const signUp = async (name: string) => {
       const { headers, response } = await mod.auth.api.signUpEmail({
         body: {
@@ -68,6 +70,7 @@ describe(
         },
         returnHeaders: true,
       });
+      userIds.push(response.user.id);
       return {
         id: response.user.id,
         cookie: headers
@@ -96,9 +99,9 @@ describe(
     });
 
     after(async () => {
-      await mod.prisma.user.deleteMany({
-        where: { email: { contains: "@example.test", startsWith: "pencil" } },
-      });
+      // By id, not by an email prefix: hold-tools.test.ts runs alongside this
+      // file with users named pencil-… too, and a prefix deleted them mid-test
+      await mod.prisma.user.deleteMany({ where: { id: { in: userIds } } });
       await mod.prisma.$disconnect();
     });
 
