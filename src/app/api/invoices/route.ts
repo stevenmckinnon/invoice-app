@@ -15,10 +15,7 @@ import {
   canCorrectInvoice,
   statusesThatCanBecome,
 } from "@/lib/invoice-lifecycle";
-import {
-  duplicateInvoiceNumberMessage,
-  isDuplicateInvoiceNumberError,
-} from "@/lib/invoice-number";
+import { invoiceRouteError } from "@/lib/invoice-route-error";
 import {
   BANK_DETAILS_MESSAGE,
   hasBankDetails,
@@ -35,7 +32,12 @@ const customExpenseEntrySchema = z.object({
 
 const invoiceInputSchema = z.object({
   invoiceNumber: z.string().min(1),
-  invoiceDate: z.string().transform((s) => new Date(s)),
+  // An unreadable date fails here, as the caller's mistake, rather than in
+  // the database write
+  invoiceDate: z
+    .string()
+    .transform((s) => new Date(s))
+    .refine((date) => !Number.isNaN(date.getTime()), "Invalid invoice date"),
   showName: z.string().min(1),
 
   fullName: z.string().min(1),
@@ -63,7 +65,13 @@ const invoiceInputSchema = z.object({
   accountNumber: z.string().optional(),
   sortCode: z.string().optional(),
   bankAddress: z.string().optional(),
-  dateOfBirth: z.string().optional(),
+  dateOfBirth: z
+    .string()
+    .refine(
+      (s) => s === "" || !Number.isNaN(parseDate(s).getTime()),
+      "Invalid date of birth",
+    )
+    .optional(),
   currency: z.string().optional(),
 
   // The server prices the days from the client's terms
@@ -89,7 +97,8 @@ export const POST = async (req: NextRequest) => {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const json = await req.json();
+    // A body that isn't JSON fails validation like any other bad input
+    const json = await req.json().catch(() => null);
     const parsed = invoiceInputSchema.parse(json);
     invoiceNumber = parsed.invoiceNumber;
     if (!hasBankDetails(parsed)) {
@@ -261,17 +270,11 @@ export const POST = async (req: NextRequest) => {
       { id: created.id, invoiceNumber: created.invoiceNumber },
       { status: 201 },
     );
-  } catch (err: any) {
-    if (isDuplicateInvoiceNumberError(err)) {
-      return NextResponse.json(
-        { error: duplicateInvoiceNumberMessage(invoiceNumber) },
-        { status: 400 },
-      );
-    }
-    return NextResponse.json(
-      { error: err.message ?? "Unexpected error" },
-      { status: 400 },
-    );
+  } catch (err) {
+    return await invoiceRouteError(err, {
+      fallback: "Failed to create invoice",
+      invoiceNumber,
+    });
   }
 };
 
