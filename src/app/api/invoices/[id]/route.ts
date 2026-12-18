@@ -21,10 +21,7 @@ import {
   paidAtAfter,
   statusChangeRefusal,
 } from "@/lib/invoice-lifecycle";
-import {
-  duplicateInvoiceNumberMessage,
-  isDuplicateInvoiceNumberError,
-} from "@/lib/invoice-number";
+import { invoiceRouteError } from "@/lib/invoice-route-error";
 import {
   BANK_DETAILS_MESSAGE,
   hasBankDetails,
@@ -41,7 +38,12 @@ const customExpenseEntrySchema = z.object({
 
 const invoiceUpdateSchema = z.object({
   invoiceNumber: z.string().min(1),
-  invoiceDate: z.string().transform((s) => new Date(s)),
+  // An unreadable date fails here, as the caller's mistake, rather than in
+  // the database write
+  invoiceDate: z
+    .string()
+    .transform((s) => new Date(s))
+    .refine((date) => !Number.isNaN(date.getTime()), "Invalid invoice date"),
   showName: z.string().min(1),
 
   fullName: z.string().min(1),
@@ -69,7 +71,13 @@ const invoiceUpdateSchema = z.object({
   accountNumber: z.string().optional(),
   sortCode: z.string().optional(),
   bankAddress: z.string().optional(),
-  dateOfBirth: z.string().optional(),
+  dateOfBirth: z
+    .string()
+    .refine(
+      (s) => s === "" || !Number.isNaN(parseDate(s).getTime()),
+      "Invalid date of birth",
+    )
+    .optional(),
   currency: z.string().optional(),
 
   // The server prices the days from the client's terms
@@ -108,7 +116,8 @@ export const PUT = async (req: NextRequest, context: RouteContext) => {
 
     const params = await context.params;
     const { id } = params;
-    const json = await req.json();
+    // A body that isn't JSON fails validation like any other bad input
+    const json = await req.json().catch(() => null);
     const parsed = invoiceUpdateSchema.parse(json);
     invoiceNumber = parsed.invoiceNumber;
     if (!hasBankDetails(parsed)) {
@@ -241,17 +250,11 @@ export const PUT = async (req: NextRequest, context: RouteContext) => {
       { id: updated.id, invoiceNumber: updated.invoiceNumber },
       { status: 200 },
     );
-  } catch (err: any) {
-    if (isDuplicateInvoiceNumberError(err)) {
-      return NextResponse.json(
-        { error: duplicateInvoiceNumberMessage(invoiceNumber) },
-        { status: 400 },
-      );
-    }
-    return NextResponse.json(
-      { error: err.message ?? "Failed to update invoice" },
-      { status: 400 },
-    );
+  } catch (err) {
+    return await invoiceRouteError(err, {
+      fallback: "Failed to update invoice",
+      invoiceNumber,
+    });
   }
 };
 
@@ -283,11 +286,8 @@ export const DELETE = async (req: NextRequest, context: RouteContext) => {
 
     await prisma.invoice.delete({ where: { id } });
     return NextResponse.json({ success: true }, { status: 200 });
-  } catch (err: any) {
-    return NextResponse.json(
-      { error: err.message ?? "Failed to delete invoice" },
-      { status: 400 },
-    );
+  } catch (err) {
+    return await invoiceRouteError(err, { fallback: "Failed to delete invoice" });
   }
 };
 
@@ -324,12 +324,8 @@ export const GET = async (req: NextRequest, context: RouteContext) => {
     }
 
     return NextResponse.json(invoice);
-  } catch (err: any) {
-    console.error("Error fetching invoice:", err);
-    return NextResponse.json(
-      { error: err.message ?? "Failed to fetch invoice" },
-      { status: 400 },
-    );
+  } catch (err) {
+    return await invoiceRouteError(err, { fallback: "Failed to fetch invoice" });
   }
 };
 
@@ -346,7 +342,9 @@ export const PATCH = async (req: NextRequest, context: RouteContext) => {
     const params = await context.params;
     const { id } = params;
     // Unvalidated, any string was written straight into status
-    const parsed = invoicePatchSchema.safeParse(await req.json());
+    const parsed = invoicePatchSchema.safeParse(
+      await req.json().catch(() => null),
+    );
     if (!parsed.success) {
       return NextResponse.json({ error: "Invalid update" }, { status: 400 });
     }
@@ -379,10 +377,7 @@ export const PATCH = async (req: NextRequest, context: RouteContext) => {
     });
 
     return NextResponse.json(updated);
-  } catch {
-    return NextResponse.json(
-      { error: "Failed to update invoice" },
-      { status: 400 },
-    );
+  } catch (err) {
+    return await invoiceRouteError(err, { fallback: "Failed to update invoice" });
   }
 };
