@@ -53,13 +53,26 @@ Run these in the worktree, and fix what fails:
 
 ```bash
 pnpm install --frozen-lockfile
-pnpm db:local:up        # needs Docker; the database-backed tests skip without it
+pnpm prisma generate
+
+# The local database: one container, shared with the main checkout
+docker start caley-dev-db
+pnpm prisma migrate deploy
+
+# The one secret the tests need, from the main checkout (three levels up)
+export BETTER_AUTH_SECRET="$(grep -E '^BETTER_AUTH_SECRET=' ../../../.env | cut -d= -f2-)"
+
 pnpm lint
 pnpm typecheck
 pnpm test
 ```
 
-If Docker isn't running, carry on and say in the PR that the database-backed tests ran only in CI.
+Two things a fresh worktree gets wrong without those steps:
+
+- **The database.** `compose.yaml` fixes the container's name, so `pnpm db:local:up` fails from a worktree while the main checkout's container exists. Start that container instead. If `docker start` says there is no such container, run `pnpm db:local:up` once from the main checkout. `migrate deploy` is safe here: the worktree has only `.env.development`, which points at the container.
+- **The auth secret.** The container's stored signing keys are encrypted with `BETTER_AUTH_SECRET`, which lives in the main checkout's untracked `.env`. Without it about fifty database-backed tests fail with "Failed to decrypt private key". Pass that one variable in, as above. **Never copy or link `.env` into the worktree**: its `DATABASE_URL` is the production database.
+
+`pnpm test` should end with no failures and nothing skipped. If Docker isn't running and you can't start it, run the rest, and say in the PR that the database-backed tests ran only in CI.
 
 Then have a separate reviewer agent read the diff against the issue, without your summary, and act on what it finds.
 
