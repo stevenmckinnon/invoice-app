@@ -64,19 +64,24 @@ export const DELETE = async (_req: NextRequest, { params }: RouteContext) => {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   const { id } = await params;
-  const holds = await prisma.hold.findMany({
-    where: { userId: session.user.id },
-    select: { id: true, dates: true, rank: true, invoiceId: true },
-  });
-  const released = holds.find((hold) => hold.id === id);
-  if (!released) return NextResponse.json({ error: "Not found" }, { status: 404 });
-  const promoted = isPencilled(released) ? promotedByRelease(holds, released) : [];
-  await prisma.$transaction([
-    prisma.hold.delete({ where: { id } }),
-    prisma.hold.updateMany({
-      where: { id: { in: promoted }, userId: session.user.id },
+  const userId = session.user.id;
+  // Read, delete and promote as one unit: two releases at the same moment
+  // must not each decide from a list the other is about to change
+  const promoted = await prisma.$transaction(async (tx) => {
+    const holds = await tx.hold.findMany({
+      where: { userId },
+      select: { id: true, dates: true, rank: true, invoiceId: true },
+    });
+    const released = holds.find((hold) => hold.id === id);
+    if (!released) return null;
+    const promoted = isPencilled(released) ? promotedByRelease(holds, released) : [];
+    await tx.hold.delete({ where: { id } });
+    await tx.hold.updateMany({
+      where: { id: { in: promoted }, userId },
       data: { rank: 1 },
-    }),
-  ]);
+    });
+    return promoted;
+  });
+  if (!promoted) return NextResponse.json({ error: "Not found" }, { status: 404 });
   return NextResponse.json({ promoted });
 };

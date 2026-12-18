@@ -10,6 +10,7 @@
 import { tool } from "ai";
 import { z } from "zod";
 
+import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db";
 import {
   clashesOf,
@@ -144,8 +145,12 @@ const present = (row: Row, all: Row[], today: string) => {
   };
 };
 
-const allHolds = async (userId: string): Promise<Row[]> => {
-  const rows = await prisma.hold.findMany({
+/** `db` is a transaction's client when the read must be part of one */
+const allHolds = async (
+  userId: string,
+  db: Prisma.TransactionClient = prisma,
+): Promise<Row[]> => {
+  const rows = await db.hold.findMany({
     where: { userId },
     select: rowSelect,
   });
@@ -264,38 +269,42 @@ export const releasePencil = async (
   { id, confirmed }: z.infer<typeof releasePencilInput>,
   today = ukToday(),
 ) => {
-  const all = await allHolds(userId);
-  const released = all.find((hold) => hold.id === id);
-  if (!released) return { error: "No pencil with that id." };
-  const promoted = promotedByRelease(all, released);
-  const movesUp = all
-    .filter((hold) => promoted.includes(hold.id))
-    .map((hold) => nameOf(hold, today));
+  const release = async (db: Prisma.TransactionClient) => {
+    const all = await allHolds(userId, db);
+    const released = all.find((hold) => hold.id === id);
+    if (!released) return { error: "No pencil with that id." };
+    const promoted = promotedByRelease(all, released);
+    const movesUp = all
+      .filter((hold) => promoted.includes(hold.id))
+      .map((hold) => nameOf(hold, today));
 
-  if (!confirmed) {
-    return {
-      needsConfirmation: true,
-      wouldRelease: nameOf(released, today),
-      ...(movesUp.length > 0 && { wouldMoveUpTo1st: movesUp }),
-      ...(released.invoice && {
-        note: `This job is confirmed. Releasing takes it off the Diary; invoice ${released.invoice.invoiceNumber} stays as it is.`,
-      }),
-      next: "Nothing has changed. Tell the user this and ask; call again with confirmed: true only if they say yes.",
-    };
-  }
+    if (!confirmed) {
+      return {
+        needsConfirmation: true,
+        wouldRelease: nameOf(released, today),
+        ...(movesUp.length > 0 && { wouldMoveUpTo1st: movesUp }),
+        ...(released.invoice && {
+          note: `This job is confirmed. Releasing takes it off the Diary; invoice ${released.invoice.invoiceNumber} stays as it is.`,
+        }),
+        next: "Nothing has changed. Tell the user this and ask; call again with confirmed: true only if they say yes.",
+      };
+    }
 
-  await prisma.$transaction([
-    prisma.hold.delete({ where: { id } }),
-    prisma.hold.updateMany({
+    await db.hold.delete({ where: { id } });
+    await db.hold.updateMany({
       where: { id: { in: promoted }, userId },
       data: { rank: 1 },
-    }),
-  ]);
-  return {
-    success: true,
-    released: nameOf(released, today),
-    ...(movesUp.length > 0 && { movedUpTo1st: movesUp }),
+    });
+    return {
+      success: true,
+      released: nameOf(released, today),
+      ...(movesUp.length > 0 && { movedUpTo1st: movesUp }),
+    };
   };
+  // A real release reads, deletes and promotes as one unit, so two at the
+  // same moment can't each decide from a list the other is about to change.
+  // Asking what a release would do writes nothing and needs no transaction.
+  return confirmed ? prisma.$transaction(release) : release(prisma);
 };
 
 /** The chat assistant's pencil tools */
