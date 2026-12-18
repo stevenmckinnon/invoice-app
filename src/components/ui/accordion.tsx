@@ -37,13 +37,17 @@ function AccordionTrigger({
       <AccordionPrimitive.Trigger
         data-slot="accordion-trigger"
         className={cn(
-          "focus-visible:border-ring focus-visible:ring-ring/50 flex flex-1 items-start justify-between gap-4 rounded-md py-4 text-left text-sm font-medium transition-[color,box-shadow] outline-none hover:underline focus-visible:ring-[3px] aria-disabled:pointer-events-none aria-disabled:opacity-50 [&[data-panel-open]>svg]:rotate-180",
+          "focus-visible:border-ring focus-visible:ring-ring/50 flex flex-1 items-start justify-between gap-4 rounded-md py-4 text-left text-sm font-medium transition-[color,box-shadow] outline-none hover:underline focus-visible:ring-[3px] aria-disabled:pointer-events-none aria-disabled:opacity-50 [&[data-panel-open]_svg]:rotate-180",
           className,
         )}
         {...props}
       >
         {children}
-        <HugeiconsIcon icon={ArrowDown01Icon} className="text-muted-foreground pointer-events-none size-4 shrink-0 translate-y-0.5 transition-transform duration-200" />
+        {/* One line tall, so the chevron centres on the question's first line
+            at any font size, rather than sitting a fixed nudge from the top */}
+        <span className="flex h-lh shrink-0 items-center">
+          <HugeiconsIcon icon={ArrowDown01Icon} className="text-muted-foreground pointer-events-none size-4 transition-transform duration-200" />
+        </span>
       </AccordionPrimitive.Trigger>
     </AccordionPrimitive.Header>
   );
