@@ -49,6 +49,19 @@ const WARNING_TINT = "#F6E3CC";
 const MARGIN = 44;
 const CELL = 20;
 
+/*
+ * formepdf strokes a border centred on the box's edge, so half of it lands
+ * outside: a bordered 20pt box draws 20.75pt wide beside a 20pt solid one.
+ * Inset bordered boxes by half the stroke (and take the stroke off any fixed
+ * size) so their outer edge meets the solid blocks' edge.
+ */
+const STROKE = 0.75;
+const outline = (color: string) => ({
+  borderWidth: STROKE,
+  borderColor: color,
+  margin: STROKE / 2,
+});
+
 const MONTHS = [
   "Jan",
   "Feb",
@@ -130,31 +143,27 @@ const ScheduleDay = ({
     day.type === "work"
       ? { backgroundColor: PRIMARY }
       : day.type === "travel"
-        ? {
-            backgroundColor: PRIMARY_TINT,
-            borderWidth: 0.75,
-            borderColor: PRIMARY,
-          }
+        ? { backgroundColor: PRIMARY_TINT, ...outline(PRIMARY) }
         : day.type === "dark"
-          ? { borderWidth: 0.75, borderColor: MUTED }
+          ? outline(MUTED)
           : { borderBottomWidth: 0.75, borderColor: RULE };
+  const outlined = day.type === "travel" || day.type === "dark";
   return (
     <View style={{ width: CELL + 4, paddingRight: 4, paddingBottom: 6 }}>
       <View style={{ height: 9, justifyContent: "flex-end" }}>
         {overtime > 0 && (
           <View
             style={{
-              height: Math.min(8, 2 + overtime * 1.2),
+              height: Math.min(8, 2 + overtime * 1.2) - STROKE,
               backgroundColor: WARNING_TINT,
-              borderWidth: 0.75,
-              borderColor: WARNING,
+              ...outline(WARNING),
             }}
           />
         )}
       </View>
       <View
         style={{
-          height: 9,
+          height: outlined ? 9 - STROKE : 9,
           flexDirection: day.alsoTravel === "home" ? "row-reverse" : "row",
           ...fill,
         }}
@@ -196,28 +205,23 @@ const Legend = () => (
       ["Work", { backgroundColor: PRIMARY }],
       [
         "Travel",
-        {
-          backgroundColor: PRIMARY_TINT,
-          borderWidth: 0.75,
-          borderColor: PRIMARY,
-        },
+        { backgroundColor: PRIMARY_TINT, ...outline(PRIMARY) },
       ],
-      ["Dark", { borderWidth: 0.75, borderColor: MUTED }],
-      [
-        "Overtime",
-        {
-          backgroundColor: WARNING_TINT,
-          borderWidth: 0.75,
-          borderColor: WARNING,
-        },
-      ],
+      ["Dark", outline(MUTED)],
+      ["Overtime", { backgroundColor: WARNING_TINT, ...outline(WARNING) }],
     ].map(([label, swatch]) => (
       <View
         key={label as string}
         style={{ flexDirection: "row", alignItems: "center", paddingRight: 14 }}
       >
         <View style={{ width: 14, paddingRight: 6 }}>
-          <View style={{ width: 8, height: 6, ...(swatch as object) }} />
+          <View
+            style={{
+              width: label === "Work" ? 8 : 8 - STROKE,
+              height: label === "Work" ? 6 : 6 - STROKE,
+              ...(swatch as object),
+            }}
+          />
         </View>
         <Text style={{ fontSize: 7, color: MUTED }}>{label as string}</Text>
       </View>
