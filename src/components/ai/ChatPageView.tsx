@@ -29,17 +29,13 @@ export const ChatPageView = () => {
               variant="ghost"
               size="icon"
               onClick={() => router.back()}
-              className="shrink-0 md:hidden"
+              className="-ml-2 size-11 shrink-0 md:hidden"
               aria-label="Go back"
             >
               <HugeiconsIcon icon={ArrowLeft01Icon} className="size-4" />
             </Button>
           }
-          title={
-            <p className="text-sm leading-none font-semibold">
-              Caley Assistant
-            </p>
-          }
+          title={<h1 className="text-heading">Caley Assistant</h1>}
         />
       </div>
     </div>

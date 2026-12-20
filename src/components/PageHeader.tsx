@@ -25,8 +25,8 @@ export const PageHeader = ({
   backHref,
   actions,
 }: PageHeaderProps) => (
-  <div className="flex flex-col justify-between gap-4 md:flex-row md:items-end">
-    <div className="flex items-center gap-4">
+  <div className="flex flex-col justify-between gap-4 md:min-h-16 md:flex-row md:items-end">
+    <div className="flex min-w-0 items-center gap-3">
       {backHref && (
         <Button
           variant="outline"
@@ -40,19 +40,17 @@ export const PageHeader = ({
           }
         />
       )}
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
-          {title}
-        </h1>
+      <div className="min-w-0">
+        <h1 className="text-title text-balance">{title}</h1>
         {subtitle && (
-          <p className="text-muted-foreground mt-1.5 text-sm font-medium">
+          <p className="text-foreground-2 mt-1 text-sm">
             {subtitle}
           </p>
         )}
       </div>
     </div>
     {actions && (
-      <div className="flex flex-wrap items-center gap-3">{actions}</div>
+      <div className="flex flex-wrap items-center gap-2">{actions}</div>
     )}
   </div>
 );

@@ -75,7 +75,9 @@ export const DatePickerGrid = ({
     const date = pendingFocus.current;
     if (!date) return;
     pendingFocus.current = null;
-    gridRef.current?.querySelector<HTMLElement>(`[data-date="${date}"]`)?.focus();
+    gridRef.current
+      ?.querySelector<HTMLElement>(`[data-date="${date}"]`)
+      ?.focus();
   }, [cursor.year, cursor.month, focusDate]);
 
   const grid = monthGrid(cursor.year, cursor.month);
@@ -94,95 +96,126 @@ export const DatePickerGrid = ({
   return (
     <div>
       <div className="mb-2 flex items-center justify-between">
-        <Button type="button" variant="ghost" size="icon-sm" aria-label="Previous month" onClick={() => step(-1)}>
-          <HugeiconsIcon icon={ArrowLeft01Icon} />
-        </Button>
-        <p className="text-sm font-semibold" aria-live="polite">
+        <p className="text-heading" aria-live="polite">
           {monthName(cursor.year, cursor.month)}
         </p>
-        <Button type="button" variant="ghost" size="icon-sm" aria-label="Next month" onClick={() => step(1)}>
-          <HugeiconsIcon icon={ArrowRight01Icon} />
-        </Button>
-      </div>
-      <div className="text-muted-foreground mb-1 grid grid-cols-7 gap-1 text-center text-[11px]" aria-hidden="true">
-        {["M", "T", "W", "T", "F", "S", "S"].map((d, i) => (
-          <span key={i}>{d}</span>
-        ))}
+        <div className="flex items-center gap-0.5">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label="Previous month"
+            onClick={() => step(-1)}
+          >
+            <HugeiconsIcon icon={ArrowLeft01Icon} />
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label="Next month"
+            onClick={() => step(1)}
+          >
+            <HugeiconsIcon icon={ArrowRight01Icon} />
+          </Button>
+        </div>
       </div>
       {/* touch-none so a drag picks dates instead of scrolling */}
-      <div
-        ref={gridRef}
-        role="group"
-        aria-label="Dates"
-        aria-describedby={describedBy}
-        className={cn(
-          "grid touch-none grid-cols-7 gap-1 rounded-lg select-none",
-          invalid && "ring-destructive ring-2 ring-offset-2 ring-offset-card",
-        )}
-        onPointerMove={(e) => {
-          if (dragAdds.current === null) return;
-          const date = document
-            .elementFromPoint(e.clientX, e.clientY)
-            ?.closest<HTMLElement>("[data-date]")?.dataset.date;
-          if (date) set(date, dragAdds.current);
-        }}
-      >
-        {grid.map((date) => {
-          const on = selected.has(date);
-          const otherMonth = !date.startsWith(thisMonth);
-          return (
-            <button
-              key={date}
-              type="button"
-              data-date={date}
-              tabIndex={date === tabDate ? 0 : -1}
-              aria-pressed={on}
-              aria-label={`${longDate(date)}${busy.has(date) ? ", has another pencil" : ""}`}
-              onFocus={() => setFocusDate(date)}
-              onPointerDown={(e) => {
-                e.preventDefault();
-                dragAdds.current = !on;
-                set(date, !on);
-                setFocusDate(date);
-              }}
-              onClick={(e) => {
-                // Pointer presses were handled on pointerdown
-                if (e.detail === 0) set(date, !on);
-              }}
-              onKeyDown={(e) => {
-                if (e.altKey || e.ctrlKey || e.metaKey) return;
-                const target = calendarKeyTarget(date, e.key);
-                if (!target) return;
-                e.preventDefault();
-                pendingFocus.current = target;
-                setFocusDate(target);
-                if (e.key === "PageUp" || e.key === "PageDown" || !grid.includes(target)) {
-                  setCursor({
-                    year: Number(target.slice(0, 4)),
-                    month: Number(target.slice(5, 7)) - 1,
-                  });
-                }
-              }}
-              className={cn(
-                "relative flex h-9 items-center justify-center rounded-md font-mono text-xs font-semibold tabular-nums transition-colors",
-                "focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none",
-                on ? "bg-primary text-primary-foreground" : "hover:bg-muted",
-                otherMonth && !on && "text-muted-foreground/60",
-              )}
-            >
-              {dayOfMonth(date)}
-              {busy.has(date) && (
-                <span
-                  aria-hidden="true"
-                  className={cn(
-                    "absolute bottom-1 size-1 rounded-full",
-                    on ? "bg-primary-foreground" : "bg-warning",
-                  )}
-                />
-              )}
-            </button>
-          );
-        })}
+      {/* The editor's calendar well: recessed, with the month's days as
+          raised tiles and the neighbouring months' days bare */}
+      <div className="bg-inset inset-ring-border rounded-panel p-1.5 inset-ring">
+        <div
+          className="text-muted-foreground text-micro mb-1 grid grid-cols-7 gap-1 text-center font-medium"
+          aria-hidden="true"
+        >
+          {["M", "T", "W", "T", "F", "S", "S"].map((d, i) => (
+            <span key={i} className="py-0.5">
+              {d}
+            </span>
+          ))}
+        </div>
+        <div
+          ref={gridRef}
+          role="group"
+          aria-label="Dates"
+          aria-describedby={describedBy}
+          className={cn(
+            "rounded-tile grid touch-none grid-cols-7 gap-1 select-none",
+            invalid &&
+              "ring-destructive ring-offset-inset ring-2 ring-offset-2",
+          )}
+          onPointerMove={(e) => {
+            if (dragAdds.current === null) return;
+            const date = document
+              .elementFromPoint(e.clientX, e.clientY)
+              ?.closest<HTMLElement>("[data-date]")?.dataset.date;
+            if (date) set(date, dragAdds.current);
+          }}
+        >
+          {grid.map((date) => {
+            const on = selected.has(date);
+            const otherMonth = !date.startsWith(thisMonth);
+            return (
+              <button
+                key={date}
+                type="button"
+                data-date={date}
+                tabIndex={date === tabDate ? 0 : -1}
+                aria-pressed={on}
+                aria-label={`${longDate(date)}${busy.has(date) ? ", has another pencil" : ""}`}
+                onFocus={() => setFocusDate(date)}
+                onPointerDown={(e) => {
+                  e.preventDefault();
+                  dragAdds.current = !on;
+                  set(date, !on);
+                  setFocusDate(date);
+                }}
+                onClick={(e) => {
+                  // Pointer presses were handled on pointerdown
+                  if (e.detail === 0) set(date, !on);
+                }}
+                onKeyDown={(e) => {
+                  if (e.altKey || e.ctrlKey || e.metaKey) return;
+                  const target = calendarKeyTarget(date, e.key);
+                  if (!target) return;
+                  e.preventDefault();
+                  pendingFocus.current = target;
+                  setFocusDate(target);
+                  if (
+                    e.key === "PageUp" ||
+                    e.key === "PageDown" ||
+                    !grid.includes(target)
+                  ) {
+                    setCursor({
+                      year: Number(target.slice(0, 4)),
+                      month: Number(target.slice(5, 7)) - 1,
+                    });
+                  }
+                }}
+                className={cn(
+                  "rounded-tile text-label relative flex h-11 items-center justify-center font-medium tabular-nums transition-[color,background-color,box-shadow] duration-120 motion-reduce:transition-none sm:h-10",
+                  "focus-visible:ring-ring focus-visible:ring-offset-inset focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:outline-none",
+                  on
+                    ? "day-work text-primary-foreground"
+                    : otherMonth
+                      ? "text-muted-foreground hover:bg-hover"
+                      : "bg-tile text-foreground shadow-raised hover:bg-hover",
+                )}
+              >
+                {dayOfMonth(date)}
+                {busy.has(date) && (
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "absolute bottom-1 size-1 rounded-full sm:bottom-0.5",
+                      on ? "bg-primary-foreground" : "bg-warning",
+                    )}
+                  />
+                )}
+              </button>
+            );
+          })}
+        </div>
       </div>
     </div>
   );

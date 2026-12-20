@@ -20,6 +20,7 @@ struct TaxYearExportRow: View {
     @State private var working: Int?
     @State private var shareURL: URL?
     @State private var failure: String?
+    @ScaledMetric(relativeTo: .body) private var iconWidth: CGFloat = 22
 
     var body: some View {
         Menu {
@@ -27,15 +28,31 @@ struct TaxYearExportRow: View {
                 Button("Tax year \(DateOnly.fyLabel(year))") { Task { await export(year) } }
             }
         } label: {
-            HStack {
-                Label("Export for your accountant", systemImage: "square.and.arrow.up")
-                Spacer()
-                if working != nil { ProgressView() }
+            HStack(spacing: 12) {
+                Image(systemName: "square.and.arrow.up")
+                    .font(.body)
+                    .foregroundStyle(.ink2)
+                    .frame(width: iconWidth)
+                    .accessibilityHidden(true)
+                Text("Export for your accountant").caleyFont(.body).foregroundStyle(.ink)
+                    .multilineTextAlignment(.leading)
+                Spacer(minLength: 8)
+                if working != nil {
+                    ProgressView()
+                } else {
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.ink3)
+                        .accessibilityHidden(true)
+                }
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
             .contentShape(Rectangle())
         }
-        // A Menu draws its label in the tint; the other rows in the list are plain text
-        .tint(.primary)
+        // A Menu draws its label in the tint; the other rows are plain text
+        .tint(.ink)
         .disabled(working != nil)
         .sheet(item: $shareURL) { url in
             ShareSheet(url: url).presentationDetents([.medium, .large])

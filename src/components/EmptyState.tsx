@@ -9,8 +9,9 @@ interface EmptyStateProps {
 }
 
 /**
- * Standard empty state for lists and cards: consistent icon, copy hierarchy
- * and action placement everywhere data can be empty.
+ * Standard empty state for lists and cards: consistent copy hierarchy and
+ * action placement everywhere data can be empty. Sits inside a surface; the
+ * optional icon is drawn plain, in the meta colour, never in a tinted chip.
  */
 export const EmptyState = ({
   icon: Icon,
@@ -18,21 +19,20 @@ export const EmptyState = ({
   description,
   action,
 }: EmptyStateProps) => (
-  <div className="flex flex-col items-center px-6 py-14 text-center">
+  <div className="flex flex-col items-center px-4 py-10 text-center">
     {Icon && (
-      <div
-        className="bg-muted text-muted-foreground mb-5 flex size-14 items-center justify-center rounded-2xl"
+      <HugeiconsIcon
+        icon={Icon}
         aria-hidden="true"
-      >
-        <HugeiconsIcon icon={Icon} className="size-6" />
-      </div>
+        className="text-muted-foreground mb-4 size-6"
+      />
     )}
-    <h3 className="text-base font-semibold">{title}</h3>
+    <h3 className="text-heading">{title}</h3>
     {description && (
-      <p className="text-muted-foreground mt-1.5 max-w-sm text-sm">
+      <p className="text-foreground-2 mt-1 max-w-[34ch] text-sm text-pretty">
         {description}
       </p>
     )}
-    {action && <div className="mt-6">{action}</div>}
+    {action && <div className="mt-4">{action}</div>}
   </div>
 );

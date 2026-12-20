@@ -103,7 +103,7 @@ export const TravelWorkFields = <T extends FieldValues>({
       />
     </div>
 
-    <p className="text-muted-foreground text-sm">
+    <p className="text-muted-foreground text-label text-pretty">
       For days you flew in and worked, or wrapped and flew home.
     </p>
   </div>

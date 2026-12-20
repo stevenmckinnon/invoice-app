@@ -49,13 +49,15 @@ extension Amount {
 }
 
 extension InvoiceStatus {
+    /// The status's mark colour (`StatusMark`): draft meta ink, sent the accent, paid green,
+    /// overdue red. Never used for money, which is always ink.
     var tint: Color {
         switch self {
-        case .draft: .gray
-        case .sent: .blue
-        case .paid: .green
-        case .overdue: .red
-        case .void: .secondary
+        case .draft: .ink3
+        case .sent: .brand
+        case .paid: .success
+        case .overdue: .destructive
+        case .void, .unknown: .ink3
         }
     }
 
@@ -66,27 +68,12 @@ extension InvoiceStatus {
         case .paid: "checkmark.circle"
         case .overdue: "exclamationmark.circle"
         case .void: "xmark.circle"
+        case .unknown: "questionmark.circle"
         }
     }
 }
 
-extension Color {
-    /// Warm cream canvas in light mode, matching the web app.
-    static let canvas = Color(UIColor { $0.userInterfaceStyle == .dark
-        ? UIColor(red: 0.075, green: 0.072, blue: 0.066, alpha: 1)
-        : UIColor(red: 0.980, green: 0.972, blue: 0.950, alpha: 1) })
-    static let card = Color(UIColor { $0.userInterfaceStyle == .dark
-        ? UIColor(red: 0.118, green: 0.114, blue: 0.106, alpha: 1)
-        : .white })
-    static let brand = Color(UIColor { $0.userInterfaceStyle == .dark
-        ? UIColor(red: 0.30, green: 0.60, blue: 0.92, alpha: 1)
-        : UIColor(red: 0.04, green: 0.38, blue: 0.70, alpha: 1) })
-    /// Green that's legible as text: the system green is too light for it on white (about 2:1), so
-    /// light mode uses a deeper one, as the web's `--success` does
-    static let success = Color(UIColor { $0.userInterfaceStyle == .dark
-        ? UIColor(red: 0.19, green: 0.82, blue: 0.35, alpha: 1)
-        : UIColor(red: 0.10, green: 0.47, blue: 0.22, alpha: 1) })
-}
+// The app's colours (`Color.canvas`, `.card`, `.brand`, `.success` and the rest) live in `Theme.swift`.
 
 extension DateOnly {
     /// yyyy-mm-dd for a calendar date held in UTC

@@ -2,17 +2,18 @@ import { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Caley - Professional Invoice Management",
+    name: "Caley",
     short_name: "Caley",
     description:
-      "Create and manage professional invoices for freelancers and businesses worldwide",
+      "Invoicing for freelancers who bill by the day: day rates, per diems, travel and dark days, and overtime.",
     start_url: "/",
     scope: "/",
     display: "standalone",
     orientation: "portrait-primary",
     prefer_related_applications: false,
-    theme_color: "#ffffff",
-    background_color: "#ffffff",
+    // The light canvas, --background (warm stone)
+    theme_color: "#f5f2ed",
+    background_color: "#f5f2ed",
     icons: [
       {
         src: "/favicon-96x96.png",
@@ -47,7 +48,7 @@ export default function manifest(): MetadataRoute.Manifest {
     categories: ["business", "finance", "productivity"],
     shortcuts: [
       {
-        name: "New Invoice",
+        name: "New invoice",
         short_name: "New",
         description: "Create a new invoice",
         url: "/invoices/new",
@@ -57,7 +58,7 @@ export default function manifest(): MetadataRoute.Manifest {
         name: "Dashboard",
         short_name: "Dashboard",
         description: "View your dashboard",
-        url: "/",
+        url: "/dashboard",
         icons: [{ src: "/favicon-96x96.png", sizes: "96x96" }],
       },
     ],

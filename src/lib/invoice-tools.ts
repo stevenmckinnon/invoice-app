@@ -14,6 +14,17 @@ import {
   storedToBillable,
 } from "@/lib/day-invoice";
 import { prisma } from "@/lib/db";
+import {
+  MAX_DESCRIPTION_LENGTH,
+  MAX_EXPENSES,
+  MAX_NAME_LENGTH,
+  MAX_NOTES_LENGTH,
+  MAX_QUANTITY,
+  MAX_RATE,
+  MAX_SHORT_TEXT_LENGTH,
+  MAX_UNIT_PRICE,
+  isCalendarDate,
+} from "@/lib/input-limits";
 import { isBillingLocked } from "@/lib/invoice-lifecycle";
 import {
   generateNextInvoiceNumber,
@@ -25,7 +36,12 @@ import { formatCurrency } from "@/lib/utils";
 /** Dates reach Prisma via `new Date()`, so anything looser becomes Invalid Date */
 const isoDate = z
   .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, "Must be an ISO date (YYYY-MM-DD)");
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Must be an ISO date (YYYY-MM-DD)")
+  .refine(isCalendarDate, "Must be a real ISO date (YYYY-MM-DD)");
+
+/** The same length limits the invoice routes apply (input-limits.ts) */
+const name = () => z.string().max(MAX_NAME_LENGTH);
+const short = () => z.string().max(MAX_SHORT_TEXT_LENGTH);
 
 /**
  * Everything the tools need from the request that made them. Kept as plain data
@@ -84,11 +100,12 @@ const daySchema = z.object({
 });
 
 const expenseSchema = z.object({
-  description: z.string().min(1),
-  quantity: z.number().int().positive().default(1),
+  description: z.string().min(1).max(MAX_DESCRIPTION_LENGTH),
+  quantity: z.number().int().positive().max(MAX_QUANTITY).default(1),
   unitPrice: z
     .number()
     .nonnegative()
+    .max(MAX_UNIT_PRICE)
     .describe("Price per unit in the user's currency"),
 });
 
@@ -100,33 +117,31 @@ const expenseSchema = z.object({
  * violate, versus a line in the system prompt it can simply not follow.
  */
 export const createInvoiceDraftInput = z.object({
-  showName: z.string().min(1).describe("Project or show name"),
+  showName: name().min(1).describe("Project or show name"),
   invoiceDate: isoDate.describe("Invoice date"),
-  clientId: z
-    .string()
+  clientId: short()
     .optional()
     .describe(
       "ID of a saved client. Their saved rates and terms price the invoice.",
     ),
   rates: z
     .object({
-      dayRate: z.number().positive(),
-      perDiemTravel: z.number().nonnegative().optional(),
-      perDiemWork: z.number().nonnegative().optional(),
+      dayRate: z.number().positive().max(MAX_RATE),
+      perDiemTravel: z.number().nonnegative().max(MAX_RATE).optional(),
+      perDiemWork: z.number().nonnegative().max(MAX_RATE).optional(),
     })
     .optional()
     .describe(
       "Only for a client who isn't saved: the day rate and per diems the user gives you. Never guess them.",
     ),
-  clientName: z
-    .string()
+  clientName: name()
     .optional()
     .describe("Client name, for an unsaved client"),
-  clientAddress1: z.string().optional(),
-  clientCity: z.string().optional(),
-  clientPostalCode: z.string().optional(),
-  clientCountry: z.string().optional(),
-  attentionTo: z.string().optional().describe("Contact person at the client"),
+  clientAddress1: name().optional(),
+  clientCity: name().optional(),
+  clientPostalCode: short().optional(),
+  clientCountry: name().optional(),
+  attentionTo: name().optional().describe("Contact person at the client"),
   days: z
     .array(daySchema)
     .min(1)
@@ -136,13 +151,13 @@ export const createInvoiceDraftInput = z.object({
     ),
   expenses: z
     .array(expenseSchema)
+    .max(MAX_EXPENSES)
     .optional()
     .describe(
       "Anything the user paid for (taxis, fuel, kit hire) and any fixed fees",
     ),
-  notes: z.string().optional(),
-  holdId: z
-    .string()
+  notes: z.string().max(MAX_NOTES_LENGTH).optional(),
+  holdId: short()
     .optional()
     .describe(
       "ID of the pencil this invoice confirms (from the Diary). The job becomes confirmed and is linked to this draft. Its client is used, so clientId can be left out.",
@@ -150,10 +165,10 @@ export const createInvoiceDraftInput = z.object({
 });
 
 export const updateInvoiceDraftInput = z.object({
-  invoiceId: z.string().min(1),
-  showName: z.string().min(1).optional(),
+  invoiceId: short().min(1),
+  showName: name().min(1).optional(),
   invoiceDate: isoDate.optional(),
-  attentionTo: z.string().optional(),
+  attentionTo: name().optional(),
   days: z
     .array(daySchema)
     .min(1)
@@ -164,11 +179,12 @@ export const updateInvoiceDraftInput = z.object({
     ),
   expenses: z
     .array(expenseSchema)
+    .max(MAX_EXPENSES)
     .optional()
     .describe(
       "Replaces every expense if provided: include all you want kept. Omit to leave them alone.",
     ),
-  notes: z.string().optional(),
+  notes: z.string().max(MAX_NOTES_LENGTH).optional(),
 });
 
 /**

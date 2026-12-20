@@ -107,3 +107,31 @@ export const clientIp = (headers: Headers | undefined | null): string | null => 
   const forwarded = headers?.get("x-forwarded-for")?.split(",")[0]?.trim();
   return forwarded || headers?.get("x-real-ip")?.trim() || null;
 };
+
+/**
+ * Sign-in attempts per account, whatever IP they come from: enough for
+ * someone who's forgotten which password they used, far too few to guess one.
+ */
+export const SIGNIN_EMAIL_RATE_LIMITS: RateLimitWindow[] = [
+  { name: "signin:email", limit: 10, windowMs: 15 * 60 * 1000 },
+];
+
+/**
+ * The better-auth paths whose attempts are counted in Postgres, so a limit
+ * holds across serverless instances: signing in and up, and anything that
+ * checks or sends a password or a link. better-auth's rate-limit key is
+ * `<ip>|<path>`.
+ */
+export const isGuardedAuthPath = (key: string) => {
+  const path = key.slice(key.lastIndexOf("|") + 1);
+  return (
+    path.startsWith("/sign-in") ||
+    path.startsWith("/sign-up") ||
+    path.startsWith("/change-password") ||
+    path.startsWith("/change-email") ||
+    path.startsWith("/reset-password") ||
+    path.startsWith("/request-password-reset") ||
+    path.startsWith("/forget-password") ||
+    path.startsWith("/send-verification-email")
+  );
+};

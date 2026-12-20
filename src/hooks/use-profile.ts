@@ -1,3 +1,5 @@
+import { useEffect } from "react";
+
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
@@ -43,11 +45,21 @@ export const fetchProfile = async (): Promise<Profile> => {
  * clear the notice without a reload.
  */
 export const useProfile = ({ fresh = false }: { fresh?: boolean } = {}) => {
-  return useQuery({
+  const query = useQuery({
     queryKey: ["profile"],
     queryFn: fetchProfile,
     ...(fresh && { refetchOnWindowFocus: true, staleTime: 0 }),
   });
+  // React Query's focus refetch listens only for `visibilitychange`, which a
+  // second window side by side never fires: the window's `focus` does
+  const { refetch } = query;
+  useEffect(() => {
+    if (!fresh) return;
+    const onFocus = () => void refetch();
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [fresh, refetch]);
+  return query;
 };
 
 export const useUpdateProfile = () => {
@@ -70,13 +82,13 @@ export const useUpdateProfile = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["profile"] });
-      toast.success("Profile updated successfully!", {
-        description: "Your information will be used for all future invoices.",
+      toast.success("Your details are saved", {
+        description: "New invoices will use them.",
       });
     },
     onError: (error: Error) => {
-      toast.error("Failed to update profile", {
-        description: error.message || "Please try again later.",
+      toast.error("Couldn't save your details", {
+        description: error.message || "Try again in a moment.",
       });
     },
   });

@@ -65,17 +65,18 @@ struct CalendarImportView: View {
                 .font(.system(size: 34))
                 .foregroundStyle(Color.brand)
                 .accessibilityHidden(true)
-            Text("Pick work days from your calendar").font(.title3.weight(.semibold))
+            Text("Pick work days from your calendar").caleyFont(.heading).foregroundStyle(.ink)
+                .multilineTextAlignment(.center)
             Text("Caley reads your events to suggest dates. It never changes your calendar, and nothing leaves your phone except the days you choose.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .caleyFont(.label)
+                .foregroundStyle(.ink2)
                 .multilineTextAlignment(.center)
             if reader.denied {
-                Text("Calendar access is off for Caley.").font(.footnote).foregroundStyle(.secondary)
+                Text("Calendar access is off for Caley.").caleyFont(.caption).foregroundStyle(.ink2)
                 Button("Open Settings") {
                     if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(CaleyButtonStyle(.primary, size: .large))
             } else {
                 Button("Allow calendar access") {
                     Task {
@@ -84,7 +85,7 @@ struct CalendarImportView: View {
                         if allowed { load() }
                     }
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(CaleyButtonStyle(.primary, size: .large))
             }
         }
         .padding(28)
@@ -95,40 +96,73 @@ struct CalendarImportView: View {
     // MARK: List
 
     private var list: some View {
-        List {
-            Section {
-                if choices.count > 1 { calendarsRow }
-                DatePicker("From", selection: $start, in: ...end, displayedComponents: .date)
-                DatePicker("To", selection: $end, in: start..., displayedComponents: .date)
-                TextField("Only events containing…", text: $filter)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-            } footer: {
-                Text("Narrow by the job's name to skip dentist appointments and birthdays.")
-            }
-
-            Section {
-                if days.isEmpty {
-                    Text(filter.isEmpty ? "No events in this range." : "No events match.")
-                        .foregroundStyle(.secondary)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Surface {
+                        if choices.count > 1 {
+                            calendarsRow
+                            SurfaceDivider(inset: 16)
+                        }
+                        dateRow("From") { DatePicker("From", selection: $start, in: ...end, displayedComponents: .date) }
+                        SurfaceDivider(inset: 16)
+                        dateRow("To") { DatePicker("To", selection: $end, in: start..., displayedComponents: .date) }
+                        SurfaceDivider(inset: 16)
+                        TextField("Only events containing…", text: $filter)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .caleyFont(.body)
+                            .foregroundStyle(.ink)
+                            .frame(minHeight: 52)
+                            .padding(.horizontal, 16)
+                    }
+                    Text("Narrow by the job's name to skip dentist appointments and birthdays.")
+                        .caleyFont(.caption).foregroundStyle(.ink2)
+                        .padding(.horizontal, 4)
                 }
-                ForEach(days) { day in row(day) }
-            } header: {
-                if !days.isEmpty {
-                    HStack {
-                        Text("\(days.count) \(days.count == 1 ? "day" : "days") with events")
-                        Spacer()
-                        if !fresh.isEmpty {
-                            Button(toAdd.count == fresh.count ? "Select none" : "Select all") {
-                                if toAdd.count == fresh.count { chosen = [] } else { selectAll() }
+
+                Surface {
+                    if days.isEmpty {
+                        SurfaceSection {
+                            Text(filter.isEmpty ? "No events in this range." : "No events match.")
+                                .caleyFont(.label).foregroundStyle(.ink2)
+                        }
+                    } else {
+                        SurfaceSection(padding: EdgeInsets(top: 6, leading: 16, bottom: 6, trailing: 16)) {
+                            HStack {
+                                Text("\(days.count) \(days.count == 1 ? "day" : "days") with events")
+                                    .caleyFont(.label, weight: .semibold).foregroundStyle(.ink)
+                                    .accessibilityAddTraits(.isHeader)
+                                Spacer()
+                                if !fresh.isEmpty {
+                                    Button(toAdd.count == fresh.count ? "Select none" : "Select all") {
+                                        if toAdd.count == fresh.count { chosen = [] } else { selectAll() }
+                                    }
+                                    .buttonStyle(.caleyLink)
+                                }
                             }
-                            .textCase(nil)
+                            .frame(minHeight: 44)
+                        }
+                        ForEach(days) { day in
+                            SurfaceDivider(inset: 16)
+                            row(day)
                         }
                     }
                 }
             }
+            .padding(16)
+            .readableWidth()
         }
-        .scrollContentBackground(.hidden)
+    }
+
+    private func dateRow<Picker: View>(_ label: String, @ViewBuilder _ picker: () -> Picker) -> some View {
+        HStack {
+            Text(label).caleyFont(.body).foregroundStyle(.ink)
+            Spacer(minLength: 8)
+            picker().labelsHidden().tint(.brand)
+        }
+        .frame(minHeight: 52)
+        .padding(.horizontal, 16)
     }
 
     private func row(_ day: CalendarDay) -> some View {
@@ -140,44 +174,47 @@ struct CalendarImportView: View {
             HStack(spacing: 12) {
                 Image(systemName: already ? "checkmark.circle.fill" : on ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
-                    .foregroundStyle(already ? Color.secondary : on ? Color.brand : Color.secondary.opacity(0.5))
+                    .foregroundStyle(already ? Color.ink3 : on ? Color.brand : Color.rule)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(label(day.date)).foregroundStyle(.primary)
+                    Text(label(day.date)).caleyFont(.body, weight: .medium).foregroundStyle(already ? Color.ink3 : Color.ink)
                     if !day.titles.isEmpty {
                         Text(day.titles.joined(separator: ", "))
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .caleyFont(.caption)
+                            .foregroundStyle(.ink2)
                             .lineLimit(2)
+                            .multilineTextAlignment(.leading)
                     }
                 }
                 Spacer(minLength: 8)
-                if already { Text("Painted").font(.footnote).foregroundStyle(.secondary) }
+                if already { Text("Painted").caleyFont(.caption).foregroundStyle(.ink3) }
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
+            .frame(minHeight: 52)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(RowPressStyle())
         .disabled(already)
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 
     private var addBar: some View {
-        Button {
-            let titles = fresh.filter { chosen.contains($0.date) }.flatMap(\.titles)
-            onAdd(toAdd, CalendarImport.suggestedName(from: titles))
-            dismiss()
-        } label: {
-            Text(toAdd.isEmpty ? "Add work days" : "Add \(toAdd.count) work \(toAdd.count == 1 ? "day" : "days")")
-                .font(.headline)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 6)
+        VStack(spacing: 0) {
+            SurfaceDivider()
+            Button {
+                let titles = fresh.filter { chosen.contains($0.date) }.flatMap(\.titles)
+                onAdd(toAdd, CalendarImport.suggestedName(from: titles))
+                dismiss()
+            } label: {
+                Text(toAdd.isEmpty ? "Add work days" : "Add \(toAdd.count) work \(toAdd.count == 1 ? "day" : "days")")
+            }
+            .buttonStyle(CaleyButtonStyle(.primary, size: .large, fullWidth: true))
+            .disabled(toAdd.isEmpty)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
         }
-        .buttonStyle(.borderedProminent)
-        .controlSize(.large)
-        .disabled(toAdd.isEmpty)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(.bar)
+        .background(Color.surface.ignoresSafeArea(edges: .bottom))
     }
 
     // MARK: Helpers
@@ -213,12 +250,16 @@ struct CalendarImportView: View {
             }
         } label: {
             HStack {
-                Text("Calendars").foregroundStyle(.primary)
+                Text("Calendars").caleyFont(.body).foregroundStyle(.ink)
                 Spacer()
-                Text(calendarSummary).foregroundStyle(.secondary).lineLimit(1)
-                Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(.secondary)
+                Text(calendarSummary).caleyFont(.body).foregroundStyle(.ink2).lineLimit(1)
+                Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.semibold)).foregroundStyle(.ink3)
             }
+            .frame(minHeight: 52)
+            .padding(.horizontal, 16)
+            .contentShape(Rectangle())
         }
+        .tint(.ink)
     }
 
     private var calendarSummary: String {

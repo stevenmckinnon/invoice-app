@@ -1,7 +1,7 @@
 "use client";
 import { useState } from "react";
 
-import { Download01Icon, FileAttachmentIcon } from "@hugeicons/core-free-icons";
+import { Download01Icon, Pdf01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { toast } from "sonner";
 
@@ -39,7 +39,7 @@ const TEMPLATE_ITEMS: { value: PdfTemplate; label: string }[] = [
 interface PdfPreviewDialogProps {
   invoiceId: string;
   invoiceNumber: string;
-  size?: "default" | "sm" | "lg" | "icon";
+  size?: "default" | "sm" | "lg" | "icon" | "icon-sm";
   variant?:
     "default" | "outline" | "ghost" | "destructive" | "secondary" | "link";
   showText?: boolean;
@@ -48,6 +48,8 @@ interface PdfPreviewDialogProps {
   fullName: string;
   /** A draft that's downloaded is offered "mark as sent", as sharing one on iOS does */
   status?: string;
+  /** Extra classes for the trigger, e.g. a list row revealing it on hover */
+  triggerClassName?: string;
 }
 
 export const PdfPreviewDialog = ({
@@ -60,6 +62,7 @@ export const PdfPreviewDialog = ({
   showName,
   fullName,
   status,
+  triggerClassName,
 }: PdfPreviewDialogProps) => {
   const [open, setOpen] = useState(false);
   // Remembers the last template picked. Read on open rather than at render,
@@ -97,7 +100,7 @@ export const PdfPreviewDialog = ({
 
   const markSent = () =>
     updateStatus.mutate(
-      { id: invoiceId, status: "sent" },
+      { id: invoiceId, status: "sent", invoiceNumber, from: status },
       { onSuccess: () => setOpen(false) },
     );
 
@@ -120,18 +123,31 @@ export const PdfPreviewDialog = ({
         }
       }}
     >
-      <DialogTrigger render={<Button size={size} variant={variant} />}>
-        <HugeiconsIcon icon={FileAttachmentIcon} className="h-4 w-4" />
+      <DialogTrigger
+        render={
+          <Button
+            size={size}
+            variant={variant}
+            aria-label={showText ? undefined : `View PDF of ${invoiceNumber}`}
+            className={triggerClassName}
+          />
+        }
+      >
+        <HugeiconsIcon icon={Pdf01Icon} className="h-4 w-4" />
         {showText && "View PDF"}
       </DialogTrigger>
       <DialogContent
-        className="flex h-[90dvh] max-h-[90dvh] w-[90dvw] !max-w-[90dvw] flex-col"
+        // A 16px margin at every width, never edge to edge
+        className="flex h-[88dvh] max-h-[88dvh] flex-col sm:max-w-5xl"
         aria-labelledby="pdf-preview-dialog"
       >
-        <DialogHeader id="pdf-preview-dialog">
-          <div className="flex items-center justify-between pt-4">
+        {/* Clear of the corner close button */}
+        <DialogHeader id="pdf-preview-dialog" className="pr-10">
+          <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <DialogTitle>Invoice {invoiceNumber}</DialogTitle>
+              <DialogTitle>
+                Invoice <span className="font-mono">{invoiceNumber}</span>
+              </DialogTitle>
               <DialogDescription className="sr-only">
                 Preview and download invoice PDF
               </DialogDescription>
@@ -149,7 +165,7 @@ export const PdfPreviewDialog = ({
                 }
               }}
             >
-              <SelectTrigger className="w-[140px]">
+              <SelectTrigger className="w-[140px]" aria-label="PDF template">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -162,11 +178,11 @@ export const PdfPreviewDialog = ({
             </Select>
           </div>
         </DialogHeader>
-        <div className="bg-muted/30 relative min-h-0 flex-1 overflow-hidden rounded-md">
+        <div className="bg-inset inset-ring-border rounded-panel relative min-h-0 flex-1 overflow-hidden inset-ring">
           {pdfLoading && (
             <div className="text-muted-foreground absolute inset-0 z-10 flex flex-col items-center justify-center gap-3">
               <Spinner className="size-6" />
-              <p className="text-sm font-medium">Generating preview…</p>
+              <p className="text-label font-medium">Generating preview…</p>
             </div>
           )}
           <iframe
@@ -182,8 +198,8 @@ export const PdfPreviewDialog = ({
           // question can't be missed and nothing changes without a yes
           <DialogFooter className="items-center sm:justify-between">
             <p role="status" className="text-sm">
-              Downloaded. Sending it to the client? Mark it as sent so it
-              counts as owed.
+              Downloaded. Sending it to the client? Mark it as sent so it counts
+              as owed.
             </p>
             <div className="flex gap-2">
               <Button variant="outline" onClick={() => setOpen(false)}>
@@ -198,7 +214,7 @@ export const PdfPreviewDialog = ({
         ) : (
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>
-              Cancel
+              Close
             </Button>
             <Button onClick={downloadInvoicePdf}>
               <HugeiconsIcon icon={Download01Icon} className="h-4 w-4" />

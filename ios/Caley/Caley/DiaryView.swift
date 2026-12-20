@@ -67,9 +67,12 @@ struct DiaryView: View {
             .safeAreaInset(edge: .bottom) {
                 if let notice {
                     Text(notice)
-                        .font(.footnote.weight(.medium))
-                        .padding(.horizontal, 16).padding(.vertical, 10)
-                        .background(.regularMaterial, in: Capsule())
+                        .caleyFont(.label, weight: .medium)
+                        .foregroundStyle(.ink)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 16).padding(.vertical, 12)
+                        .surfaceStyle(radius: Theme.Radius.panel)
+                        .padding(.horizontal, 16)
                         .padding(.bottom, 8)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                         .accessibilityAddTraits(.updatesFrequently)
@@ -104,58 +107,89 @@ struct DiaryView: View {
     private var list: some View {
         List {
             ForEach(months, id: \.title) { month in
-                Section(month.title) {
-                    ForEach(month.holds) { hold in row(hold) }
+                Text(month.title)
+                    .caleyFont(.heading)
+                    .foregroundStyle(.ink)
+                    .accessibilityAddTraits(.isHeader)
+                    .padding(.horizontal, 16)
+                    .padding(.top, 14)
+                    .padding(.bottom, 4)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .surfaceRow(.first)
+                ForEach(Array(month.holds.enumerated()), id: \.element.id) { index, hold in
+                    row(hold)
+                        .surfaceRow(index == month.holds.count - 1 ? .last : .middle, divider: index > 0)
                 }
+                Color.clear.frame(height: 16).clearListRow()
+                    .accessibilityHidden(true)
             }
         }
-        .listStyle(.insetGrouped)
+        .listStyle(.plain)
         .scrollContentBackground(.hidden)
+        .environment(\.defaultMinListRowHeight, 0)
+        .contentMargins(.top, 12, for: .scrollContent)
+        .readableScroll()
     }
 
     @ViewBuilder
     private func row(_ hold: Hold) -> some View {
         let clashWith = clashes[hold.id]
-        let detail = VStack(alignment: .leading, spacing: 3) {
-            Text(hold.showName).font(.body.weight(.semibold))
+        let detail = VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(hold.showName)
+                    .caleyFont(.body, weight: .medium)
+                    .foregroundStyle(.ink)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                HoldMark(hold: hold, clashes: clashWith != nil)
+            }
             Text("\(hold.client.name) · \(HoldRules.rangeLabel(hold.dates)) · \(hold.dates.count) day\(hold.dates.count == 1 ? "" : "s")")
-                .font(.subheadline).foregroundStyle(.secondary)
+                .caleyFont(.label).foregroundStyle(.ink2)
             if let clashWith {
                 Text("Clashes with " + clashWith.map { $0.showName + ($0.isPencilled ? "" : " (confirmed)") }.joined(separator: " and "))
-                    .font(.footnote.weight(.medium)).foregroundStyle(.orange)
+                    .caleyFont(.label, weight: .medium).foregroundStyle(.warning)
             }
         }
         if hold.isPencilled {
-            HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 10) {
                 Button { editing = PencilTarget(hold: hold) } label: {
                     detail.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(RowPressStyle())
                 .accessibilityHint("Edits the pencil")
-                VStack(alignment: .trailing, spacing: 8) {
-                    Text(hold.rank == 1 ? "1st" : "2nd")
-                        .font(.caption.weight(.semibold))
-                        .padding(.horizontal, 8).padding(.vertical, 3)
-                        .foregroundStyle(clashWith == nil ? Color.secondary : Color.orange)
-                        .background((clashWith == nil ? Color.primary : Color.orange).opacity(0.1), in: Capsule())
-                        .accessibilityLabel(hold.rank == 1 ? "1st pencil" : "2nd pencil")
+                HStack(spacing: 8) {
                     Button("Confirm") { confirming = hold }
-                        .font(.subheadline.weight(.semibold))
-                        .buttonStyle(.borderedProminent)
-                        .tint(.brand)
+                        .buttonStyle(.caleySecondary)
+                        .accessibilityLabel("Confirm \(hold.showName)")
+                    Button("Release") { releasing = hold }
+                        .buttonStyle(.caleyQuiet)
+                        .accessibilityLabel("Release \(hold.showName)")
                 }
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 14)
             .swipeActions {
                 Button("Release", role: .destructive) { releasing = hold }
+                    .tint(.destructive)
             }
         } else if let invoice = hold.invoice {
             NavigationLink(value: invoice.id) {
-                HStack {
+                VStack(alignment: .leading, spacing: 8) {
                     detail
-                    Spacer()
-                    Text(invoice.invoiceNumber).font(.subheadline.monospaced()).foregroundStyle(.secondary)
+                    HStack(spacing: 6) {
+                        Text(invoice.invoiceNumber).font(.footnote.monospaced()).foregroundStyle(.ink2)
+                        Image(systemName: "chevron.right")
+                            .font(.caption2.weight(.semibold))
+                            .foregroundStyle(.ink3)
+                            .accessibilityHidden(true)
+                    }
                 }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
+            .buttonStyle(RowPressStyle())
+            .accessibilityHint("Opens \(invoice.invoiceNumber)")
         }
     }
 
@@ -196,6 +230,40 @@ struct DiaryView: View {
     }
 }
 
+/// A hold's state as a mark and a word, as the invoice list draws a status: confirmed is the accent,
+/// a 1st pencil an accent ring, a 2nd a quieter graphite ring, and a clash amber (its word too).
+/// The web Diary's `DOT`.
+private struct HoldMark: View {
+    let hold: Hold
+    let clashes: Bool
+    @ScaledMetric(relativeTo: .subheadline) private var dot: CGFloat = 7
+
+    private var word: String {
+        hold.isPencilled ? (hold.rank == 1 ? "1st pencil" : "2nd pencil") : "Confirmed"
+    }
+
+    var body: some View {
+        HStack(spacing: 7) {
+            Group {
+                if !hold.isPencilled {
+                    Circle().fill(Color.brand)
+                } else if clashes {
+                    Circle().fill(Color.warning)
+                } else {
+                    Circle().strokeBorder(hold.rank == 1 ? Color.brand : Color.ink3, lineWidth: 1.5)
+                }
+            }
+            .frame(width: dot, height: dot)
+            .accessibilityHidden(true)
+            Text(word)
+                .caleyFont(.label, weight: .medium)
+                .foregroundStyle(clashes ? Color.warning : Color.ink2)
+        }
+        .lineLimit(1)
+        .fixedSize()
+    }
+}
+
 /// New pencil or edit one: client, job, 1st or 2nd, and the dates (the system's multi-date picker)
 struct PencilEditorView: View {
     @Environment(AuthStore.self) private var auth
@@ -212,6 +280,7 @@ struct PencilEditorView: View {
     @State private var attempted = false
     @State private var saving = false
     @State private var error: String?
+    @State private var addingClient = false
 
     init(editing: Hold?, holds: [Hold], onSaved: @escaping () -> Void) {
         self.editing = editing
@@ -255,38 +324,43 @@ struct PencilEditorView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 12) {
-                    if attempted, !problems.isEmpty {
-                        Text(problems.joined(separator: " ")).font(.subheadline).foregroundStyle(.red)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    if let error {
-                        Text(error).font(.subheadline).foregroundStyle(.red).frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    CardSection(title: "Job") {
-                        // Labelled like the job name field below it
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("Client").font(.caption).foregroundStyle(.secondary)
-                            Picker("Client", selection: $clientId) {
-                                Text("Choose a client").tag(String?.none)
-                                ForEach(clientStore.clients) { Text($0.name).tag(String?.some($0.id)) }
+                    if attempted, !problems.isEmpty { FormError(problems.joined(separator: " ")) }
+                    if let error { FormError(error) }
+                    Surface {
+                        FormSurfaceSection("Job") {
+                            // Labelled like the job name field below it
+                            VStack(alignment: .leading, spacing: 6) {
+                                FieldLabel("Client")
+                                Menu {
+                                    Picker("Client", selection: $clientId) {
+                                        ForEach(clientStore.clients) { Text($0.name).tag(String?.some($0.id)) }
+                                    }
+                                    if !clientStore.clients.isEmpty { Divider() }
+                                    Button("New client…", systemImage: "plus") { addingClient = true }
+                                } label: {
+                                    MenuFieldLabel(text: clientName, placeholder: clientId == nil,
+                                                   error: attempted && clientId == nil)
+                                }
+                                .tint(.ink)
+                                .accessibilityLabel("Client, \(clientName)")
                             }
-                            .pickerStyle(.menu)
-                            .labelsHidden()
+                            LabeledField(label: "Job name", text: $showName, prompt: "Triplemania 35")
                         }
-                        LabeledField(label: "Job name", text: $showName, prompt: "Triplemania 35")
-                    }
-                    CardSection(title: "Pencil", footnote: rank == 1
-                                ? "You have first refusal on these dates."
-                                : "Next in line: someone else holds a 1st. It moves up if theirs is released.") {
-                        Picker("Pencil", selection: $rank) {
-                            Text("1st pencil").tag(1)
-                            Text("2nd pencil").tag(2)
+                        SurfaceDivider()
+                        FormSurfaceSection("Pencil", description: rank == 1
+                                    ? "You have first refusal on these dates."
+                                    : "Next in line: someone else holds a 1st. It moves up if theirs is released.") {
+                            Picker("Pencil", selection: $rank) {
+                                Text("1st pencil").tag(1)
+                                Text("2nd pencil").tag(2)
+                            }
+                            .pickerStyle(.segmented)
                         }
-                        .pickerStyle(.segmented)
-                    }
-                    CardSection(title: "Dates", footnote: datesFootnote) {
-                        MultiDatePicker("Dates", selection: $dates)
-                            .tint(.brand)
+                        SurfaceDivider()
+                        FormSurfaceSection("Dates", description: datesFootnote) {
+                            MultiDatePicker("Dates", selection: $dates)
+                                .tint(.brand)
+                        }
                     }
                 }
                 .padding(16)
@@ -302,7 +376,20 @@ struct PencilEditorView: View {
                 SaveBar(title: editing == nil ? "Pencil in" : "Save pencil", busy: saving) { Task { await save() } }
             }
             .task { if !clientStore.loaded { await clientStore.load(auth: auth) } }
+            // A new client opens over the pencil, and is picked once it's saved
+            .sheet(isPresented: $addingClient) {
+                ClientEditorView(editing: nil, currency: clientStore.currency, onSaved: {}, onAdded: { name in
+                    let known = Set(clientStore.clients.map(\.id))
+                    Task {
+                        if let client = await clientStore.added(named: name, known: known, auth: auth) { clientId = client.id }
+                    }
+                })
+            }
         }
+    }
+
+    private var clientName: String {
+        clientStore.clients.first { $0.id == clientId }?.name ?? editing?.client.name ?? "Choose a client"
     }
 
     private var datesFootnote: String {

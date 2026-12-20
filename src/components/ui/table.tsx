@@ -17,7 +17,7 @@ function Table({
   return (
     <div
       data-slot="table-container"
-      className="focus-visible:ring-ring relative w-full overflow-x-auto rounded-md focus-visible:ring-2 focus-visible:ring-inset focus-visible:outline-none"
+      className="focus-visible:ring-ring relative w-full overflow-x-auto rounded-[inherit] focus-visible:ring-2 focus-visible:ring-inset focus-visible:outline-none"
       {...(label && { role: "region", "aria-label": label, tabIndex: 0 })}
     >
       <table
@@ -33,7 +33,7 @@ function TableHeader({ className, ...props }: React.ComponentProps<"thead">) {
   return (
     <thead
       data-slot="table-header"
-      className={cn("[&_tr]:border-b", className)}
+      className={cn("[&_tr]:border-b [&_tr]:hover:bg-transparent", className)}
       {...props}
     />
   );
@@ -54,7 +54,7 @@ function TableFooter({ className, ...props }: React.ComponentProps<"tfoot">) {
     <tfoot
       data-slot="table-footer"
       className={cn(
-        "bg-muted/30 border-t border-border/50 font-semibold [&>tr]:last:border-b-0",
+        "bg-surface-sub border-t border-border font-semibold [&>tr]:last:border-b-0",
         className,
       )}
       {...props}
@@ -67,7 +67,8 @@ function TableRow({ className, ...props }: React.ComponentProps<"tr">) {
     <tr
       data-slot="table-row"
       className={cn(
-        "hover:bg-muted/40 data-[state=selected]:bg-muted border-b border-border/50 transition-colors duration-150",
+        // Hairline rows; the hover is a warm wash, not a stripe
+        "hover:bg-hover data-[state=selected]:bg-hover border-b border-border transition-colors duration-120",
         className,
       )}
       {...props}
@@ -80,7 +81,8 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
     <th
       data-slot="table-head"
       className={cn(
-        "text-muted-foreground h-12 px-4 text-left align-middle text-xs font-semibold uppercase tracking-wider whitespace-nowrap [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]",
+        // A quiet header: sentence case, caption size, no shouting
+        "text-muted-foreground h-10 px-3 text-left align-middle text-caption font-medium whitespace-nowrap [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]",
         className,
       )}
       {...props}
@@ -93,7 +95,7 @@ function TableCell({ className, ...props }: React.ComponentProps<"td">) {
     <td
       data-slot="table-cell"
       className={cn(
-        "px-4 py-3 align-middle whitespace-nowrap text-sm [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]",
+        "h-12 px-3 py-2 align-middle whitespace-nowrap text-sm [&:has([role=checkbox])]:pr-0 [&>[role=checkbox]]:translate-y-[2px]",
         className,
       )}
       {...props}

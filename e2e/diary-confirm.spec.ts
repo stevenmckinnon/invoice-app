@@ -16,17 +16,14 @@ const comingUp = (page: Page) =>
   page.getByRole("region", { name: "Coming up" });
 
 /**
- * One job's row in the list: the innermost block holding both its name and
- * its action (Confirm for a pencil, Open for a confirmed job). The rows have
- * no role of their own, so they are found by what they say. The actions
- * that go somewhere are links dressed as buttons, and say they are buttons.
+ * One job's row in the list: the list item that names it. Its actions that
+ * go somewhere (Confirm for a pencil, Open for a confirmed job) are links;
+ * Edit and Release, which act in place, are buttons.
  */
 const jobRow = (page: Page, job: string): Locator =>
   comingUp(page)
-    .locator("div")
-    .filter({ has: page.getByText(job, { exact: true }) })
-    .filter({ has: page.getByRole("button") })
-    .last();
+    .getByRole("listitem")
+    .filter({ has: page.getByText(job, { exact: true }) });
 
 const openDiary = async (page: Page) => {
   await page.goto("/invoices/diary");
@@ -42,13 +39,13 @@ const expectTheClashUntouched = async (page: Page) => {
   await expect(triplemania).toContainText("1st pencil");
   await expect(triplemania).toContainText("Clashes with Raw Glasgow");
   await expect(
-    triplemania.getByRole("button", { name: "Confirm" }),
+    triplemania.getByRole("link", { name: "Confirm" }),
   ).toBeVisible();
 
   const raw = jobRow(page, "Raw Glasgow");
   await expect(raw).toContainText("2nd pencil");
   await expect(raw).toContainText("Clashes with Triplemania 35");
-  await expect(raw.getByRole("button", { name: "Confirm" })).toBeVisible();
+  await expect(raw.getByRole("link", { name: "Confirm" })).toBeVisible();
 };
 
 /**
@@ -85,7 +82,7 @@ test("a pencil is confirmed into a draft invoice", async ({ page }) => {
   await expect(pencil).toContainText("3 days");
   await expectTheClashUntouched(page);
 
-  await pencil.getByRole("button", { name: "Confirm" }).click();
+  await pencil.getByRole("link", { name: "Confirm" }).click();
 
   // The editor, started from the pencil: client, job and dates already there
   await expect(page).toHaveURL(/\/invoices\/new\?hold=[^&]+$/);
@@ -114,16 +111,15 @@ test("a pencil is confirmed into a draft invoice", async ({ page }) => {
   await openDiary(page);
   const confirmed = jobRow(page, JOB);
   await expect(
-    confirmed.getByRole("button", { name: /^Open INV-\d+/ }),
+    confirmed.getByRole("link", { name: /^Open INV-\d+/ }),
   ).toBeVisible();
   await expect(confirmed).not.toContainText("pencil");
-  await expect(confirmed.getByRole("button", { name: "Confirm" })).toHaveCount(
-    0,
-  );
+  await expect(confirmed.getByRole("link", { name: "Confirm" })).toHaveCount(0);
   // …and that is its only action: no Edit, no Release
-  await expect(confirmed.getByRole("button")).toHaveCount(1);
+  await expect(confirmed.getByRole("link")).toHaveCount(1);
+  await expect(confirmed.getByRole("button")).toHaveCount(0);
   await expect(
-    comingUp(page).getByRole("button", { name: "Confirm" }),
+    comingUp(page).getByRole("link", { name: "Confirm" }),
   ).toHaveCount(2);
 
   await expectTheClashUntouched(page);

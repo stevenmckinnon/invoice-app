@@ -13,20 +13,28 @@ import {
   type InvoiceTerms,
   billDays,
 } from "@/lib/billing";
+import { isoDate } from "@/lib/input-limits";
 import { parseDate } from "@/lib/utils";
 
 const direction = z.enum(["out", "home"]);
 
 export const invoiceDaySchema = z.object({
-  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Dates must be yyyy-mm-dd"),
+  // A real calendar day: 2026-02-31 would otherwise be stored as 3 March
+  date: isoDate("Date"),
   type: z.enum(["work", "travel", "dark"]),
   alsoTravel: direction.nullish(),
   direction: direction.nullish(),
-  overtimeHours: z.number().nonnegative().max(24).nullish(),
+  overtimeHours: z
+    .number()
+    .nonnegative("Overtime hours can't be negative.")
+    .max(24, "Overtime hours must be 24 or less.")
+    .nullish(),
 });
 
 /** A year of days is far beyond any job; the cap just bounds the request */
-export const invoiceDaysSchema = z.array(invoiceDaySchema).max(366);
+export const invoiceDaysSchema = z
+  .array(invoiceDaySchema)
+  .max(366, "An invoice can have at most 366 days.");
 
 /** The client columns `termsFromClient` reads */
 export const clientTermsSelect = {

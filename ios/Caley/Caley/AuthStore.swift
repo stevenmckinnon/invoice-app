@@ -40,6 +40,31 @@ final class AuthStore {
 
     func signIn(email: String, password: String) async throws {
         let newToken = try await APIClient.signIn(email: email, password: password)
+        try await start(with: newToken, email: email)
+    }
+
+    enum SignUpOutcome: Equatable {
+        /// The server signed the new account straight in
+        case signedIn
+        /// The email has to be confirmed from the link the server sent; then sign in
+        case confirmEmail
+    }
+
+    func signUp(firstName: String, lastName: String, email: String, password: String) async throws -> SignUpOutcome {
+        guard let newToken = try await APIClient.signUp(
+            firstName: firstName, lastName: lastName, email: email, password: password) else { return .confirmEmail }
+        try await start(with: newToken, email: email)
+        return .signedIn
+    }
+
+    /// Deletes the account on the server, then clears everything here exactly as signing out does
+    /// (RootView drops the cached invoices, widgets, reminders, Spotlight and chats when this flips)
+    func deleteAccount(password: String) async throws {
+        try await api.deleteAccount(password: password)
+        clear()
+    }
+
+    private func start(with newToken: String, email: String) async throws {
         Keychain.write(newToken)
         token = newToken
         let session = try await api.session()
@@ -56,6 +81,8 @@ final class AuthStore {
 
     private func clear() {
         Keychain.delete()
+        // The next person to sign in on this device decides for themselves
+        AssistantNotice.forget()
         token = nil
         state = .signedOut
     }

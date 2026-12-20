@@ -19,6 +19,12 @@ import {
 } from "@/components/ui/select";
 import { OVERTIME_RATE_TYPES } from "@/lib/overtime";
 
+/** Stored as "1.5x"; shown with a multiplication sign, as invoices show it */
+const RATE_ITEMS = OVERTIME_RATE_TYPES.map((rate) => ({
+  value: rate,
+  label: rate.replace("x", "×"),
+}));
+
 /**
  * The three fields behind a client's tiered overtime rule, shared by the create
  * dialog and the edit page so the two can't describe the same rule differently.
@@ -32,7 +38,7 @@ export const OvertimeTierFields = <T extends FieldValues>({
   control: Control<T>;
 }) => (
   <div className="space-y-4">
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+    <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-3">
       <FormField
         control={control}
         name={"overtimeTierHours" as Path<T>}
@@ -43,6 +49,8 @@ export const OvertimeTierFields = <T extends FieldValues>({
               <Input
                 type="number"
                 step="0.5"
+                inputMode="decimal"
+                className="figures"
                 min="0"
                 placeholder="e.g. 2"
                 value={field.value ?? ""}
@@ -64,6 +72,7 @@ export const OvertimeTierFields = <T extends FieldValues>({
           <FormItem>
             <FormLabel>Those hours at</FormLabel>
             <Select
+              items={RATE_ITEMS}
               onValueChange={field.onChange}
               value={field.value || "1.5x"}
             >
@@ -73,9 +82,9 @@ export const OvertimeTierFields = <T extends FieldValues>({
                 </SelectTrigger>
               </FormControl>
               <SelectContent>
-                {OVERTIME_RATE_TYPES.map((rate) => (
-                  <SelectItem key={rate} value={rate}>
-                    {rate}
+                {RATE_ITEMS.map(({ value, label }) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -91,16 +100,20 @@ export const OvertimeTierFields = <T extends FieldValues>({
         render={({ field }) => (
           <FormItem>
             <FormLabel>After that</FormLabel>
-            <Select onValueChange={field.onChange} value={field.value || "2x"}>
+            <Select
+              items={RATE_ITEMS}
+              onValueChange={field.onChange}
+              value={field.value || "2x"}
+            >
               <FormControl>
                 <SelectTrigger className="w-full">
                   <SelectValue />
                 </SelectTrigger>
               </FormControl>
               <SelectContent>
-                {OVERTIME_RATE_TYPES.map((rate) => (
-                  <SelectItem key={rate} value={rate}>
-                    {rate}
+                {RATE_ITEMS.map(({ value, label }) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -111,7 +124,7 @@ export const OvertimeTierFields = <T extends FieldValues>({
       />
     </div>
 
-    <p className="text-muted-foreground text-sm">
+    <p className="text-muted-foreground text-label text-pretty">
       The tier resets each day. Leave the hours blank to bill all overtime at
       one rate.
     </p>

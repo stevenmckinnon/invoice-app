@@ -43,11 +43,11 @@ struct DevServerView: View {
                     Button("Test connection", action: test).disabled(url == nil || addressProblem != nil)
                     if let addressProblem {
                         Label(addressProblem, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(.warning)
                             .font(.footnote)
                     } else if let result {
                         Label(result.message, systemImage: result.ok ? "checkmark.circle.fill" : "xmark.octagon.fill")
-                            .foregroundStyle(result.ok ? .green : .red)
+                            .foregroundStyle(result.ok ? Color.success : Color.destructive)
                             .font(.footnote)
                     }
                 }
@@ -65,6 +65,9 @@ struct DevServerView: View {
                     }
                 }
             }
+            .scrollContentBackground(.hidden)
+            .background(Color.canvas)
+            .listRowBackground(Color.surface)
             .navigationTitle("Server")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { dismiss() } } }

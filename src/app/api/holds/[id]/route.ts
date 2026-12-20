@@ -9,23 +9,26 @@ import {
   isPencilled,
   promotedByRelease,
 } from "@/lib/holds";
+import { readJson, routeError } from "@/lib/route-error";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
 /** Change a pencil's job, dates or rank. A confirmed one is its invoice's now. */
-export const PATCH = async (req: NextRequest, { params }: RouteContext) => {
+export const PATCH = async (req: NextRequest, context: RouteContext) => {
+  try {
+    return await updateHold(req, context);
+  } catch (err) {
+    return await routeError(err, { fallback: "Failed to change the pencil" });
+  }
+};
+
+const updateHold = async (req: NextRequest, { params }: RouteContext) => {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session?.user?.id) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   const { id } = await params;
-  const parsed = holdUpdateSchema.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) {
-    return NextResponse.json(
-      { error: parsed.error.issues[0]?.message ?? "Invalid pencil" },
-      { status: 400 },
-    );
-  }
+  const parsed = { data: holdUpdateSchema.parse(await readJson(req)) };
   const hold = await prisma.hold.findFirst({
     where: { id, userId: session.user.id },
     select: { id: true, invoiceId: true },
@@ -58,7 +61,15 @@ export const PATCH = async (req: NextRequest, { params }: RouteContext) => {
  * Release a pencil (or take a confirmed job off the Diary; its invoice stays).
  * Releasing a 1st moves the 2nd pencils on its dates up, in the same step.
  */
-export const DELETE = async (_req: NextRequest, { params }: RouteContext) => {
+export const DELETE = async (req: NextRequest, context: RouteContext) => {
+  try {
+    return await releaseHold(req, context);
+  } catch (err) {
+    return await routeError(err, { fallback: "Failed to release the pencil" });
+  }
+};
+
+const releaseHold = async (_req: NextRequest, { params }: RouteContext) => {
   const session = await auth.api.getSession({ headers: await headers() });
   if (!session?.user?.id) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

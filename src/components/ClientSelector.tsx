@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 
 import { Add01Icon, ArrowUpDownIcon, Tick01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
@@ -53,6 +53,10 @@ interface ClientSelectorProps {
   invalid?: boolean;
   /** The id of the message that says what's wrong */
   describedBy?: string;
+  /** The id of the visible label; without one the picker is named "Client" */
+  labelledBy?: string;
+  /** Extra classes for the trigger, for a form that lays it out its own way */
+  className?: string;
 }
 
 export const ClientSelector = ({
@@ -62,14 +66,23 @@ export const ClientSelector = ({
   onCreateNew,
   invalid,
   describedBy,
+  labelledBy,
+  className,
 }: ClientSelectorProps) => {
   const [open, setOpen] = useState(false);
+  const triggerId = useId();
+  const fallbackLabelId = useId();
   const { data: clients = [] } = useClients();
 
   const selectedClient = clients.find((c) => c.id === value);
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
+      {!labelledBy && (
+        <span id={fallbackLabelId} hidden>
+          Client
+        </span>
+      )}
       <PopoverTrigger
         render={
           <Button
@@ -78,23 +91,31 @@ export const ClientSelector = ({
             aria-expanded={open}
             aria-invalid={invalid ? true : undefined}
             aria-describedby={describedBy}
+            id={triggerId}
+            // Named by its label, then what it shows: "Client, Mallard Productions"
+            aria-labelledby={`${labelledBy ?? fallbackLabelId} ${triggerId}`}
             // bg-transparent overrides the outline variant's bg-background: this
             // is a form control and must match the inputs beside it, which let
             // the card show through. --background is the cream canvas, not white.
-            className="w-full justify-between bg-transparent"
+            className={cn("w-full justify-between bg-transparent", className)}
           />
         }
       >
-        {value
-          ? selectedClient
-            ? selectedClient.name
-            : "Select client..."
-          : "Select client or create new..."}
+        {/* Truncates, so a long name or the prompt never pushes the icon out */}
+        <span className="min-w-0 truncate">
+          {value
+            ? selectedClient
+              ? selectedClient.name
+              : "Select a client…"
+            : onCreateNew
+              ? "Select client or create new…"
+              : "Select a client…"}
+        </span>
         <HugeiconsIcon icon={ArrowUpDownIcon} className="ml-2 h-4 w-4 shrink-0 opacity-50" />
       </PopoverTrigger>
       <PopoverContent className="w-full p-0" align="start">
         <Command>
-          <CommandInput placeholder="Search clients..." />
+          <CommandInput placeholder="Search clients…" aria-label="Search clients" />
           <CommandList>
             <CommandEmpty>
               {onCreateNew ? (
@@ -109,7 +130,7 @@ export const ClientSelector = ({
                     }}
                   >
                     <HugeiconsIcon icon={Add01Icon} className="mr-2 h-4 w-4" />
-                    Create New Client
+                    New client
                   </Button>
                 </div>
               ) : (
@@ -126,13 +147,15 @@ export const ClientSelector = ({
                   className="cursor-pointer"
                 >
                   <HugeiconsIcon icon={Add01Icon} className="mr-2 h-4 w-4" />
-                  Create New Client
+                  New client
                 </CommandItem>
               )}
               {clients.map((client) => (
                 <CommandItem
                   key={client.id}
                   value={client.id}
+                  // Searched by name; the id only keeps two of the same name apart
+                  keywords={[client.name]}
                   onSelect={() => {
                     onSelect(client.id);
                     onClientData?.(client);

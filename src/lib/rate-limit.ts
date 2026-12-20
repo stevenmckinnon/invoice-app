@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { isGuardedAuthPath } from "@/lib/signup-guard";
 
 export interface RateLimitWindow {
   /** Distinguishes windows for the same subject, e.g. "chat:burst" */
@@ -61,4 +62,97 @@ export const checkRateLimit = async (
   }
 
   return refusal;
+};
+
+/** The `RateLimit.count` column is a 32-bit integer */
+const MAX_COUNT = 2_147_483_647;
+
+/**
+ * Adds `amount` to the counter `key` for the period that began at
+ * `periodStart` (a UTC day or month, say), in one atomic statement, and
+ * answers the new total. A counter left over from an earlier period starts
+ * again from `amount`. The period start is stored in `windowStart`, so a
+ * fixed key is reused from one period to the next with no new rows or
+ * columns. The total is capped at what the column holds rather than
+ * overflowing.
+ */
+export const addToCounter = async (
+  key: string,
+  amount: number,
+  periodStart: Date,
+): Promise<number> => {
+  const add = Math.max(0, Math.min(MAX_COUNT, Math.round(amount)));
+  const [row] = await prisma.$queryRaw<{ count: number }[]>`
+    INSERT INTO "RateLimit" ("key", "count", "windowStart")
+    VALUES (${key}, ${add}, ${periodStart})
+    ON CONFLICT ("key") DO UPDATE SET
+      "count" = CASE
+        WHEN "RateLimit"."windowStart" < ${periodStart}
+        THEN ${add}
+        ELSE LEAST("RateLimit"."count"::bigint + ${add}, ${MAX_COUNT})::int
+      END,
+      "windowStart" = GREATEST("RateLimit"."windowStart", ${periodStart})
+    RETURNING "count"
+  `;
+  return row.count;
+};
+
+/**
+ * The counter `key` for the period that began at `periodStart`; 0 when it
+ * doesn't exist or belongs to an earlier period.
+ */
+export const readCounter = async (
+  key: string,
+  periodStart: Date,
+): Promise<number> => {
+  const row = await prisma.rateLimit.findUnique({ where: { key } });
+  if (!row || row.windowStart < periodStart) return 0;
+  return row.count;
+};
+
+/**
+ * better-auth's rate-limit store. Its default keeps counts in memory, one
+ * set per serverless instance, so sign-in guesses were only limited per warm
+ * instance. The paths that check or send a password or a link
+ * (`isGuardedAuthPath`) are counted here in Postgres instead, in the same
+ * table, with no schema change. Everything else (session reads on every
+ * page) stays in memory, so it doesn't cost a database write per request.
+ */
+const authMemory = new Map<string, { count: number; start: number }>();
+
+export const authRateLimitStorage = {
+  consume: async (
+    key: string,
+    rule: { window: number; max: number },
+  ): Promise<{ allowed: boolean; retryAfter: number | null }> => {
+    const windowMs = rule.window * 1000;
+    if (isGuardedAuthPath(key)) {
+      const result = await checkRateLimit(key, [
+        { name: "auth", limit: rule.max, windowMs },
+      ]);
+      return result.ok
+        ? { allowed: true, retryAfter: null }
+        : { allowed: false, retryAfter: result.retryAfterSeconds };
+    }
+
+    const now = Date.now();
+    if (authMemory.size > 10_000) {
+      for (const [k, entry] of authMemory) {
+        if (now - entry.start >= windowMs) authMemory.delete(k);
+      }
+    }
+    const entry = authMemory.get(key);
+    if (!entry || now - entry.start >= windowMs) {
+      authMemory.set(key, { count: 1, start: now });
+      return { allowed: true, retryAfter: null };
+    }
+    if (entry.count >= rule.max) {
+      return {
+        allowed: false,
+        retryAfter: Math.max(1, Math.ceil((entry.start + windowMs - now) / 1000)),
+      };
+    }
+    entry.count += 1;
+    return { allowed: true, retryAfter: null };
+  },
 };

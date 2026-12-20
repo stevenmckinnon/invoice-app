@@ -1,5 +1,5 @@
 "use client";
-import { BubbleChatSpark01Icon } from "@hugeicons/core-free-icons";
+import { BubbleChatIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { LayoutGroup, motion } from "motion/react";
 import Link from "next/link";
@@ -20,7 +20,8 @@ import {
   useThemeTransition,
 } from "./ui/shadcn-io/theme-toggle-button";
 
-/** Order and labels mirror MobileBottomNav so the two navs agree */
+/** Order and labels mirror navItems (MobileBottomNav, AppRail). The
+ *  Assistant isn't a link here: it's the chat button on the right */
 const navLinks = [
   { href: "/dashboard", label: "Dashboard" },
   { href: "/invoices", label: "Invoices" },
@@ -29,7 +30,8 @@ const navLinks = [
 
 export const AppHeader = ({ className }: { className?: string }) => {
   const { data: session, isPending } = useSession();
-  const { theme, setTheme } = useTheme();
+  // Resolved, not the setting: "system" says nothing about what's on screen
+  const { resolvedTheme, setTheme } = useTheme();
   const pathname = usePathname();
   const { startTransition } = useThemeTransition();
   const { prefetchInvoices, prefetchClients } = usePrefetchAppData();
@@ -42,9 +44,7 @@ export const AppHeader = ({ className }: { className?: string }) => {
     "/clients": prefetchClients,
   };
 
-  // The landing page is the one place the wordmark has to hold at every width:
-  // it is a visitor's first sight of the name, and the reason the app hides it
-  // below `sm` — the nav needs the room — does not apply there.
+  // Only the landing page earns the header's entrance animation
   const isLandingPage = pathname === "/";
 
   const isNavLinkActive = (href: string) =>
@@ -54,7 +54,7 @@ export const AppHeader = ({ className }: { className?: string }) => {
 
   const handleThemeToggle = () => {
     startTransition(() => {
-      setTheme(theme === "dark" ? "light" : "dark");
+      setTheme(resolvedTheme === "dark" ? "light" : "dark");
     });
   };
 
@@ -74,28 +74,27 @@ export const AppHeader = ({ className }: { className?: string }) => {
         className,
       )}
     >
-      {/* Opaque on a phone: blur over scrolling content read as a smudge, worst
-          in the installed app where the status bar sits on top of it */}
+      {/* Opaque canvas on a phone, so the header reads as the top of the
+          page: blur over scrolling content read as a smudge, worst in the
+          installed app where the status bar sits on top of it */}
       <div
-        className="bg-card md:bg-card/90 md:supports-[backdrop-filter]:bg-card/70 dark:border-border/50 flex w-full items-center justify-between border-transparent px-4 py-3 shadow-sm md:mx-4 md:rounded-2xl md:border md:shadow-md md:backdrop-blur-md"
+        className="bg-background md:bg-card/90 md:supports-[backdrop-filter]:bg-card/75 md:rounded-surface md:shadow-float flex min-h-14 w-full items-center justify-between px-4 py-2 md:mx-4 md:backdrop-blur-md"
         style={{
-          paddingTop: "max(12px, env(safe-area-inset-top))",
+          paddingTop: "max(8px, env(safe-area-inset-top))",
         }}
       >
         {/* Logo */}
         <Link
           href={session?.user ? "/dashboard" : "/"}
+          aria-label={session?.user ? "Caley, go to dashboard" : "Caley home"}
           // The mark's ink starts ~4px inside its box: pull it out so the logo
           // sits as far from the left edge as the last button does from the right
           className="-ml-1 flex items-center gap-2 transition-opacity hover:opacity-80"
         >
-          <CaleyLogo className="h-8 w-8" />
-          <span
-            className={cn(
-              "text-xl font-bold",
-              isLandingPage ? "inline-block" : "hidden sm:inline-block",
-            )}
-          >
+          <CaleyLogo className="size-7" />
+          {/* The wordmark holds at every width: the phone header has room
+              now its links live in the bottom bar */}
+          <span className="text-[1.0625rem] font-semibold tracking-[-0.015em]">
             Caley
           </span>
         </Link>
@@ -116,16 +115,16 @@ export const AppHeader = ({ className }: { className?: string }) => {
                     onFocus={prefetchByHref[href]}
                     aria-current={isActive ? "page" : undefined}
                     className={cn(
-                      "relative rounded-full px-3.5 py-1.5 transition-colors duration-200",
+                      "focus-visible:ring-ring relative rounded-control px-3 py-1.5 transition-colors duration-120 outline-none focus-visible:ring-2",
                       isActive
-                        ? "text-background"
-                        : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                        ? "text-foreground"
+                        : "text-foreground-2 hover:bg-foreground/5 hover:text-foreground",
                     )}
                   >
                     {isActive && (
                       <motion.span
                         layoutId="header-nav-pill"
-                        className="bg-foreground absolute inset-0 rounded-full"
+                        className="bg-card dark:bg-tile shadow-raised absolute inset-0 rounded-control"
                         transition={{
                           type: "spring",
                           stiffness: 500,
@@ -155,7 +154,7 @@ export const AppHeader = ({ className }: { className?: string }) => {
               className={cn(chatSession.open && "bg-accent")}
             >
               <HugeiconsIcon
-                icon={BubbleChatSpark01Icon}
+                icon={BubbleChatIcon}
                 className="size-4.5"
               />
             </Button>
@@ -165,7 +164,7 @@ export const AppHeader = ({ className }: { className?: string }) => {
           {!isPending && (
             <ThemeToggleButton
               size="icon"
-              theme={theme as "light" | "dark"}
+              theme={resolvedTheme === "dark" ? "dark" : "light"}
               onClick={handleThemeToggle}
               variant="circle-blur"
               start="top-right"
@@ -177,11 +176,25 @@ export const AppHeader = ({ className }: { className?: string }) => {
             (session ? (
               <UserMenu user={session.user} />
             ) : (
-              <Button
-                variant="outline"
-                nativeButton={false}
-                render={<Link href="/auth/signin">Sign in</Link>}
-              />
+              <>
+                <Button
+                  variant="outline"
+                  nativeButton={false}
+                  render={<Link href="/auth/signin">Sign in</Link>}
+                />
+                <Button
+                  nativeButton={false}
+                  render={
+                    // A phone has room for the short form beside the wordmark
+                    <Link href="/auth/signup">
+                      <span className="sm:hidden">Sign up</span>
+                      <span className="hidden sm:inline">
+                        Create an account
+                      </span>
+                    </Link>
+                  }
+                />
+              </>
             ))}
         </div>
       </div>

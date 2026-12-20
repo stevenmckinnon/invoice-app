@@ -6,12 +6,17 @@ import TipKit
 /// what the save stores.
 struct InvoiceEditorView: View {
     @Environment(AuthStore.self) private var auth
+    @Environment(ClientStore.self) private var clientStore
     @Environment(\.dismiss) private var dismiss
     @State private var model: InvoiceEditorModel
     @State private var pickingDate = false
     @State private var importing = false
     @State private var showingProfile = false
+    @State private var addingClient = false
+    @State private var confirmingDiscard = false
     @FocusState private var jobFocused: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .subheadline) private var labelWidth: CGFloat = 92
     let onSaved: () -> Void
 
     init(editing: InvoiceDetail?, copying: InvoiceDetail? = nil, correcting: InvoiceDetail? = nil,
@@ -29,28 +34,25 @@ struct InvoiceEditorView: View {
                 let twoColumns = proxy.size.width >= 860
                 ScrollViewReader { reader in
                 ScrollView {
-                    VStack(spacing: 12) {
+                    VStack(spacing: 16) {
                         if let error = model.loadError {
-                            Text(error).font(.footnote).foregroundStyle(.red).frame(maxWidth: .infinity, alignment: .leading)
+                            Text(error).caleyFont(.caption).foregroundStyle(.destructive).frame(maxWidth: .infinity, alignment: .leading)
                         }
                         if let hold = model.fromHold {
                             // Said once at the top, as the web editor does
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text("Confirming \(hold.showName)").font(.subheadline.weight(.semibold))
+                            Notice("Confirming \(hold.showName)", symbol: "pencil") {
                                 Text("Its \(hold.dates.count) pencilled date\(hold.dates.count == 1 ? " is" : "s are") painted as work days. Add any travel, dark days or overtime, then save to confirm the job.")
-                                    .font(.footnote).foregroundStyle(.secondary)
+                                    .caleyFont(.caption).foregroundStyle(.ink2)
+                                    .fixedSize(horizontal: false, vertical: true)
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(16)
-                            .background(Color.brand.opacity(0.1), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                             .accessibilityElement(children: .combine)
                         }
                         if !model.profileGapText.isEmpty { profileNotice }
                         if twoColumns {
                             HStack(alignment: .top, spacing: 16) {
                                 // The calendar is the main job, so it gets the left side and the top
-                                VStack(spacing: 12) { daysCard }.frame(maxWidth: .infinity)
-                                VStack(spacing: 12) { jobCard; billCard; expensesCard; notesCard }.frame(maxWidth: .infinity)
+                                VStack(spacing: 16) { daysCard }.frame(maxWidth: .infinity)
+                                VStack(spacing: 16) { jobCard; billCard; expensesCard; notesCard }.frame(maxWidth: .infinity)
                             }
                         } else {
                             jobCard
@@ -61,7 +63,7 @@ struct InvoiceEditorView: View {
                         }
                         if model.attempted, !model.problems.isEmpty { problemsCard.id("problems") }
                         if let error = model.saveError {
-                            Text(error).font(.footnote).foregroundStyle(.red).frame(maxWidth: .infinity, alignment: .leading)
+                            Text(error).caleyFont(.caption).foregroundStyle(.destructive).frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
                     .padding(16)
@@ -91,7 +93,14 @@ struct InvoiceEditorView: View {
                              ?? "New invoice")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { if model.hasChanges { confirmingDiscard = true } else { dismiss() } }
+                        .confirmationDialog(model.editing == nil ? "Discard this invoice?" : "Discard changes?",
+                                            isPresented: $confirmingDiscard, titleVisibility: .visible) {
+                            Button("Discard", role: .destructive) { dismiss() }
+                            Button("Keep editing", role: .cancel) {}
+                        }
+                }
             }
             .safeAreaInset(edge: .bottom) { saveBar }
             .sheet(isPresented: $pickingDate) { datePickerSheet }
@@ -103,6 +112,17 @@ struct InvoiceEditorView: View {
                         .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close") { showingProfile = false } } }
                 }
             }
+            // A new client opens over the invoice too, and is picked once it's saved
+            .sheet(isPresented: $addingClient) {
+                ClientEditorView(editing: nil, currency: model.currency, onSaved: {}, onAdded: { name in
+                    let known = Set(model.clients.map(\.id))
+                    Task {
+                        guard let client = await clientStore.added(named: name, known: known, auth: auth) else { return }
+                        model.clients = clientStore.clients
+                        model.clientId = client.id
+                    }
+                })
+            }
             .sheet(isPresented: $importing) {
                 CalendarImportView(painted: model.painted, start: model.importRange.start, end: model.importRange.end) { dates, name in
                     model.addWorkDays(dates, suggestedName: name)
@@ -111,91 +131,118 @@ struct InvoiceEditorView: View {
             .task { await model.load(auth: auth) }
             .task(id: model.previewKey) { await model.refreshPreview(auth: auth) }
         }
-        .interactiveDismissDisabled(model.saving)
+        // Once something has been entered, a swipe can't throw it away: Cancel asks first
+        .interactiveDismissDisabled(model.saving || model.hasChanges)
         .pageSheet()
     }
 
     // MARK: Cards
 
+    /// Client, job, number and date as the rows of one surface, the client's terms on the band below
     private var jobCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            cardTitle("Job")
-
-            Menu {
-                Picker("Client", selection: Binding(get: { model.clientId }, set: { model.clientId = $0 })) {
-                    ForEach(model.clients) { client in
-                        Text(client.canBill ? client.name : "\(client.name) (no day rate)")
-                            .tag(Optional(client.id))
-                            .selectionDisabled(!client.canBill)
+        let jobMissing = model.attempted && model.showName.trimmingCharacters(in: .whitespaces).isEmpty
+        return Surface {
+            formRow("Client", required: true, error: model.attempted && model.clientId == nil ? "Pick a client." : nil) {
+                Menu {
+                    Picker("Client", selection: Binding(get: { model.clientId }, set: { model.clientId = $0 })) {
+                        ForEach(model.clients) { client in
+                            Text(client.canBill ? client.name : "\(client.name) (no day rate)")
+                                .tag(Optional(client.id))
+                                .selectionDisabled(!client.canBill)
+                        }
                     }
-                }
-            } label: {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        (Text("Client") + Text(" *")).font(.caption).foregroundStyle(.secondary)
-                        Text(clientName).foregroundStyle(model.clientId == nil ? .secondary : .primary)
+                    if !model.clients.isEmpty { Divider() }
+                    Button("New client…", systemImage: "plus") { addingClient = true }
+                } label: {
+                    HStack(spacing: 8) {
+                        Text(clientName)
+                            .caleyFont(.body, weight: model.clientId == nil ? .regular : .medium)
+                            .foregroundStyle(model.clientId == nil ? Color.ink3 : Color.ink)
+                            .multilineTextAlignment(.leading)
+                        Spacer(minLength: 8)
+                        Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.semibold)).foregroundStyle(.ink3)
                     }
-                    Spacer()
-                    Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(.secondary)
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
                 }
-                .padding(12)
-                .frame(maxWidth: .infinity)
-                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .tint(.ink)
+                .accessibilityLabel("Client")
+                .accessibilityValue(clientName)
+                .accessibilityHint("Required")
             }
-            .tint(.primary)
-            .accessibilityHint("Required")
             .id("clientField")
-
-            if model.attempted, model.clientId == nil {
-                Text("Pick a client.").font(.caption).foregroundStyle(.red)
+            SurfaceDivider(inset: 16)
+            formRow("Job", required: true, error: jobMissing ? "Name the job." : nil) {
+                TextField("e.g. The Salt Road, Series 2", text: $model.showName)
+                    .focused($jobFocused)
+                    .caleyFont(.body, weight: .medium)
+                    .foregroundStyle(.ink)
+                    .frame(minHeight: 44)
+                    .accessibilityLabel("Job name, required")
             }
-
+            .id("jobField")
+            SurfaceDivider(inset: 16)
+            formRow("Number") {
+                TextField("INV-0001", text: $model.invoiceNumber)
+                    .font(.system(.body, design: .monospaced))
+                    .foregroundStyle(.ink)
+                    .textInputAutocapitalization(.characters)
+                    .autocorrectionDisabled()
+                    .frame(minHeight: 44)
+                    .accessibilityLabel("Invoice number")
+            }
+            SurfaceDivider(inset: 16)
+            formRow("Invoice date") { dateField }
             if let terms = model.preview?.terms ?? (model.sameClient ? (model.editing ?? model.correcting)?.terms : nil) {
-                Text(terms.ruleLine(model.currency)).font(.caption).foregroundStyle(.secondary)
-            }
-
-            jobNameField
-            AdaptiveRow {
-                field("Invoice number", text: $model.invoiceNumber, prompt: "INV-0001")
-                dateField
+                SurfaceDivider()
+                SurfaceSection(tone: .sub, padding: EdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16)) {
+                    Text(terms.ruleLine(model.currency))
+                        .caleyFont(.caption).foregroundStyle(.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .cardStyle()
     }
 
-    private var jobNameField: some View {
-        let missing = model.attempted && model.showName.trimmingCharacters(in: .whitespaces).isEmpty
-        return VStack(alignment: .leading, spacing: 6) {
-            (Text("Job name") + Text(" *")).font(.caption).foregroundStyle(.secondary)
-            TextField("e.g. The Salt Road, Series 2", text: $model.showName)
-                .focused($jobFocused)
-                .padding(12)
-                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay {
-                    if missing { RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.red, lineWidth: 1) }
+    /// A labelled row of a form surface: the label (and "Required") on the left, the control on the
+    /// right; stacked once text is large. An error is said under it and turns the label red.
+    private func formRow<Content: View>(_ label: String, required: Bool = false, error: String? = nil,
+                                        @ViewBuilder _ content: () -> Content) -> some View {
+        let stacked = typeSize >= .xxLarge
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+        return VStack(alignment: .leading, spacing: 2) {
+            layout {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(label).caleyFont(.label).foregroundStyle(error != nil ? Color.destructive : Color.ink2)
+                    if required { Text("Required").caleyFont(.micro).foregroundStyle(.ink3) }
                 }
-                .accessibilityLabel("Job name, required")
-            if missing { Text("Name the job.").font(.caption).foregroundStyle(.red) }
+                .frame(width: stacked ? nil : labelWidth, alignment: .leading)
+                // Each control carries its own label for VoiceOver
+                .accessibilityHidden(true)
+                content().frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if let error {
+                Text(error).caleyFont(.caption).foregroundStyle(.destructive)
+                    .padding(.leading, stacked ? 0 : labelWidth + 12)
+            }
         }
-        .id("jobField")
+        .padding(.horizontal, 16)
+        .padding(.vertical, 6)
+        .frame(minHeight: 56)
     }
 
     /// Said before any work is done, and over the invoice rather than away from it
     private var profileNotice: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Label("Add \(model.profileGapText) before you save", systemImage: "person.crop.circle.badge.exclamationmark")
-                .font(.subheadline.weight(.semibold))
+        Notice("Add \(model.profileGapText) before you save", symbol: "person.crop.circle.badge.exclamationmark", tone: .warning) {
             Text("Every invoice carries them. Your details open over this invoice, so nothing you've entered is lost.")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+                .caleyFont(.caption)
+                .foregroundStyle(.ink2)
+                .fixedSize(horizontal: false, vertical: true)
             Button("Open your details") { showingProfile = true }
-                .buttonStyle(.bordered)
-                .tint(.brand)
+                .buttonStyle(.caleySecondary)
+                .padding(.top, 4)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .accessibilityElement(children: .contain)
     }
 
@@ -205,25 +252,21 @@ struct InvoiceEditorView: View {
         return model.invoiceDate.formatted(style)
     }
 
-    /// Same shape as the text fields; the system's compact picker draws its own grey pill, which
-    /// looked out of place beside them. The picker opens in a sheet instead.
+    /// The row is the field; the system's compact picker draws its own grey pill, which looked out
+    /// of place. The picker opens in a sheet instead.
     private var dateField: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Date").font(.caption).foregroundStyle(.secondary)
-            Button { pickingDate = true } label: {
-                HStack {
-                    Text(invoiceDateText).foregroundStyle(.primary)
-                    Spacer(minLength: 8)
-                    Image(systemName: "calendar").foregroundStyle(.secondary)
-                }
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        Button { pickingDate = true } label: {
+            HStack(spacing: 8) {
+                Text(invoiceDateText).caleyFont(.body, weight: .medium).foregroundStyle(.ink)
+                Spacer(minLength: 8)
+                Image(systemName: "calendar").foregroundStyle(.ink3)
             }
-            .buttonStyle(RowPressStyle())
-            .accessibilityLabel("Invoice date, \(invoiceDateText)")
-            .accessibilityHint("Opens a calendar")
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(RowPressStyle())
+        .accessibilityLabel("Invoice date, \(invoiceDateText)")
+        .accessibilityHint("Opens a calendar")
     }
 
     private var datePickerSheet: some View {
@@ -231,8 +274,10 @@ struct InvoiceEditorView: View {
             DatePicker("Invoice date", selection: $model.invoiceDate, displayedComponents: .date)
                 .datePickerStyle(.graphical)
                 .labelsHidden()
+                .tint(.brand)
                 .padding(.horizontal)
                 .frame(maxHeight: .infinity, alignment: .top)
+                .background(Color.canvas)
                 .navigationTitle("Invoice date")
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { pickingDate = false } } }
@@ -245,44 +290,64 @@ struct InvoiceEditorView: View {
     }
 
     private var daysCard: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            cardTitle("Days")
-
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(Brush.allCases) { brush in
-                        BrushChip(brush: brush, isSelected: model.brush == brush) { model.brush = brush }
+        Surface {
+            SurfaceSection {
+                SectionHeading("Days") {
+                    if !countsSummary.isEmpty {
+                        Text(countsSummary).caleyFont(.caption, weight: .medium).foregroundStyle(.ink2)
                     }
                 }
+                brushes.padding(.top, 12)
+
+                DayCalendarView(
+                    painted: $model.painted, selected: $model.selected,
+                    brush: model.brush, initialMonth: model.initialMonth)
+                    .padding(.top, 8)
+
+                // Below the calendar, never above it: a tip that appears mid-painting would push every
+                // date down under your finger. Runs after a few single taps; overtime after a run.
+                TipView(PaintRunTip()).tipBackground(Color.surfaceSub).padding(.top, 8)
+                TipView(OvertimeTip()).tipBackground(Color.surfaceSub).padding(.top, 8)
             }
-
-            DayCalendarView(
-                painted: $model.painted, selected: $model.selected,
-                brush: model.brush, initialMonth: model.initialMonth)
-
-            // Below the calendar, never above it: a tip that appears mid-painting would push every
-            // date down under your finger. Runs after a few single taps; overtime after a run.
-            TipView(PaintRunTip())
-            TipView(OvertimeTip())
-
-            dayDetail
-
-            Text("Tap a date to paint it, or a painted one to select it. Touch and hold, then drag, to paint a run.")
-                .font(.caption).foregroundStyle(.secondary)
-
-            Button { importing = true } label: {
-                Label("Add from calendar", systemImage: "calendar.badge.plus")
-                    .font(.subheadline.weight(.medium))
-            }
-            .buttonStyle(.bordered)
-            .tint(.brand)
-
-            if !countsSummary.isEmpty {
-                Text(countsSummary).font(.subheadline.weight(.medium))
+            SurfaceDivider()
+            // Always here, with a prompt until a work day is selected: it went unnoticed when it
+            // appeared only after tapping a painted day
+            SurfaceSection { dayDetail }
+            SurfaceDivider()
+            SurfaceSection(tone: .sub) {
+                Text("Tap a date to paint it, or a painted one to select it. Touch and hold, then drag, to paint a run.")
+                    .caleyFont(.caption).foregroundStyle(.ink2)
+                    .fixedSize(horizontal: false, vertical: true)
+                Button { importing = true } label: {
+                    Label("Add from calendar", systemImage: "calendar.badge.plus")
+                }
+                .buttonStyle(.caleySecondary)
+                .padding(.top, 10)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .cardStyle()
+    }
+
+    /// The paint options as one segmented track, swatch over word; chips that wrap at large text
+    @ViewBuilder
+    private var brushes: some View {
+        if typeSize.isAccessibilitySize {
+            ChipFlow(spacing: 8) {
+                ForEach(Brush.allCases) { brush in
+                    BrushChip(brush: brush, isSelected: model.brush == brush) { model.brush = brush }
+                }
+            }
+        } else {
+            HStack(spacing: 2) {
+                ForEach(Brush.allCases) { brush in
+                    BrushSegment(brush: brush, isSelected: model.brush == brush) { model.brush = brush }
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(2)
+            .background(Color.muted, in: RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Paint days as")
+        }
     }
 
     private var countsSummary: String {
@@ -307,119 +372,156 @@ struct InvoiceEditorView: View {
         return "\(atFirst.formatted())h at \(rate(first)) and \((hours - atFirst).formatted())h at \(rate(after)): the rate changes after \(tierHours.formatted())h."
     }
 
+    private func kindWord(_ kind: PaintKind) -> String {
+        switch kind {
+        case .work: "work day"
+        case .travel: "travel day"
+        case .dark: "dark day"
+        case .off: "day off"
+        }
+    }
+
     @ViewBuilder
     private var dayDetail: some View {
         let date = model.selected
         let day = date.flatMap { model.painted[$0] }
         VStack(alignment: .leading, spacing: 10) {
             if let date, let day {
-                HStack {
-                    Text(DateOnly.parse(date).map { DateOnly.format($0, .dateTime.weekday(.wide).day().month(.wide)) } ?? date)
-                        .font(.subheadline.weight(.semibold))
-                    Spacer()
+                HStack(alignment: .center, spacing: 8) {
+                    Text("\(DateOnly.parse(date).map { DateOnly.format($0, .dateTime.weekday(.abbreviated).day().month(.abbreviated)) } ?? date), \(kindWord(day.kind))")
+                        .caleyFont(.label, weight: .semibold)
+                        .foregroundStyle(.ink)
+                    Spacer(minLength: 8)
                     // The one way a tap removes a day: tapping it on the calendar only selects it
                     Button("Remove day") { model.painted[date] = nil }
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
+                        .buttonStyle(.caleyQuiet)
+                        .foregroundStyle(.ink2)
+                        .padding(.trailing, -14)
                 }
-                .padding(.vertical, -8)
+                .padding(.vertical, -6)
                 if day.kind == .work {
-                    Stepper(value: Binding(
-                        get: { model.painted[date]?.overtimeHours ?? 0 },
-                        set: {
-                        model.painted[date]?.overtimeHours = $0 > 0 ? $0 : nil
-                        OvertimeTip().invalidate(reason: .actionPerformed)
-                    }
-                    ), in: 0...14, step: 0.5) {
-                        Text("Overtime: \((day.overtimeHours ?? 0).formatted()) h").monospacedDigit()
-                    }
-                    Text((day.overtimeHours ?? 0) > 0 ? overtimeSplit(day.overtimeHours ?? 0) : "Hours past a 10-hour day.")
-                        .font(.caption).foregroundStyle(.secondary)
-                    if day.alsoTravel != nil {
-                        Picker("Travel", selection: Binding(
-                            get: { model.painted[date]?.alsoTravel ?? .auto },
-                            set: { model.painted[date]?.alsoTravel = $0 }
-                        )) {
-                            Text("Auto").tag(AlsoTravel.auto)
-                            Text("Flew in").tag(AlsoTravel.set(.out))
-                            Text("Flew home").tag(AlsoTravel.set(.home))
+                    AdaptiveRow(alignment: .center) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Overtime").caleyFont(.label, weight: .medium).foregroundStyle(.ink2)
+                            Text((day.overtimeHours ?? 0) > 0 ? overtimeSplit(day.overtimeHours ?? 0) : "Hours past a 10-hour day.")
+                                .caleyFont(.caption).foregroundStyle(.ink3)
+                                .fixedSize(horizontal: false, vertical: true)
                         }
-                        .pickerStyle(.segmented)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        StepperControl(
+                            label: "Overtime",
+                            value: Binding(
+                                get: { model.painted[date]?.overtimeHours ?? 0 },
+                                set: {
+                                    model.painted[date]?.overtimeHours = $0 > 0 ? $0 : nil
+                                    OvertimeTip().invalidate(reason: .actionPerformed)
+                                }),
+                            range: 0...14, step: 0.5,
+                            format: { "\($0.formatted())h" })
+                    }
+                    if day.alsoTravel != nil {
+                        SegmentedChoice(
+                            label: "Travel",
+                            options: [(AlsoTravel.auto, "Auto"), (.set(.out), "Flew in"), (.set(.home), "Flew home")],
+                            selection: Binding(
+                                get: { model.painted[date]?.alsoTravel ?? .auto },
+                                set: { model.painted[date]?.alsoTravel = $0 }))
                     }
                 } else {
                     Label("Overtime is added to work days. Tap one to set its hours.", systemImage: "clock")
-                        .font(.subheadline).foregroundStyle(.secondary)
+                        .caleyFont(.label).foregroundStyle(.ink2)
                 }
             } else {
                 Label("Paint a work day, then tap it to add overtime.", systemImage: "clock")
-                    .font(.subheadline).foregroundStyle(.secondary)
+                    .caleyFont(.label).foregroundStyle(.ink2)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
-        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
     private var expensesCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            cardTitle("Expenses")
+        Surface {
+            SurfaceSection(padding: EdgeInsets(top: 16, leading: 16, bottom: model.expenses.isEmpty ? 4 : 12, trailing: 16)) {
+                SectionHeading("Expenses")
+            }
             ForEach($model.expenses) { $expense in
-                VStack(spacing: 8) {
-                    HStack {
+                SurfaceDivider()
+                SurfaceSection(padding: EdgeInsets(top: 12, leading: 16, bottom: 12, trailing: 8)) {
+                    HStack(spacing: 4) {
                         TextField("What for", text: $expense.description)
+                            .textFieldStyle(.caley)
                         Button {
                             model.expenses.removeAll { $0.id == expense.id }
                         } label: {
                             Image(systemName: "minus.circle.fill")
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.ink3)
                                 .frame(minWidth: 44, minHeight: 44)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(PressableStyle())
-                            .accessibilityLabel("Remove expense")
+                        .accessibilityLabel("Remove expense")
                     }
                     AdaptiveRow(alignment: .center) {
-                        Stepper("Qty \(expense.quantity)", value: $expense.quantity, in: 1...99)
-                            .monospacedDigit()
+                        StepperControl(
+                            label: "Quantity",
+                            value: Binding(get: { Double(expense.quantity) }, set: { expense.quantity = Int($0) }),
+                            range: 1...99, step: 1, format: { "Qty \(Int($0))" })
                         TextField("Price", text: $expense.unitPrice)
                             .keyboardType(.decimalPad)
                             .multilineTextAlignment(.trailing)
-                            .frame(minWidth: 90, minHeight: 44)
+                            .caleyField(error: expense.price.isInvalid)
+                            .frame(minWidth: 90)
+                            .keyboardDone()
                             .accessibilityLabel("Price")
                     }
-                    .font(.subheadline)
+                    .padding(.top, 8)
+                    .padding(.trailing, 8)
+                    if expense.price.isInvalid {
+                        Text(AmountInput.message).caleyFont(.caption).foregroundStyle(.destructive)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                            .padding(.top, 4)
+                            .padding(.trailing, 8)
+                    }
                 }
-                .padding(12)
-                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             }
-            Button {
-                model.expenses.append(.init())
-            } label: { Label("Add expense", systemImage: "plus") }
-                .font(.subheadline.weight(.medium))
+            SurfaceDivider()
+            SurfaceSection(padding: EdgeInsets(top: 2, leading: 16, bottom: 2, trailing: 16)) {
+                Button {
+                    model.expenses.append(.init())
+                } label: { Label("Add expense", systemImage: "plus") }
+                    .buttonStyle(.caleyLink)
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .cardStyle()
     }
 
     private var notesCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            cardTitle("Notes")
-            TextField("Anything the client should know", text: $model.notes, axis: .vertical)
-                .lineLimit(2...6)
+        Surface {
+            SurfaceSection {
+                SectionHeading("Notes")
+                TextField("Anything the client should know", text: $model.notes, axis: .vertical)
+                    .lineLimit(2...6)
+                    .caleyField()
+                    .padding(.top, 10)
+            }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .cardStyle()
     }
 
-    @ViewBuilder
+    /// The bill beside (or under) the calendar, the web's `EditorBill`: the job's days as a strip,
+    /// the lines as hairline rows and the total on the quiet band. Every figure is the server's preview.
     private var billCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                cardTitle("Billing")
-                if model.previewing { ProgressView().controlSize(.small) }
+        let strip = StripDay.strip(billable: model.billable)
+        let span = StripDay.span(strip)
+        return Surface {
+            SurfaceSection(padding: EdgeInsets(top: 16, leading: 16, bottom: 14, trailing: 16)) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("Bill").caleyFont(.heading).foregroundStyle(.ink).accessibilityAddTraits(.isHeader)
+                    if model.previewing { ProgressView().controlSize(.small) }
+                    Spacer(minLength: 8)
+                    if !span.isEmpty { Text(span).caleyFont(.caption).foregroundStyle(.ink3) }
+                }
+                if !strip.isEmpty { BillStrip(days: strip).padding(.top, 12) }
             }
+            SurfaceDivider()
             if let result = model.preview {
                 BillingBreakdown(
                     groups: BillingLines.groups(
@@ -427,103 +529,249 @@ struct InvoiceEditorView: View {
                         expenses: result.customExpenseEntries, currency: model.currency),
                     total: result.totalAmount.value, currency: model.currency)
             } else if let error = model.previewError {
-                Text(error).font(.subheadline).foregroundStyle(.red)
+                SurfaceSection { Text(error).caleyFont(.label).foregroundStyle(.destructive) }
             } else {
-                Text(model.clientId == nil ? "Pick a client to price the days." : "Paint some days to see the bill.")
-                    .font(.subheadline).foregroundStyle(.secondary)
+                SurfaceSection(padding: EdgeInsets(top: 24, leading: 16, bottom: 24, trailing: 16)) {
+                    VStack(spacing: 10) {
+                        // Five empty days, drawn as outlines: the strip still to fill
+                        HStack(spacing: 3) {
+                            ForEach(0..<5, id: \.self) { _ in
+                                RoundedRectangle(cornerRadius: Theme.Radius.mark, style: .continuous)
+                                    .strokeBorder(Color.rule, lineWidth: 1.5)
+                                    .frame(width: 10, height: 22)
+                            }
+                        }
+                        .accessibilityHidden(true)
+                        Text(model.clientId == nil ? "Pick a client to price the days." : "Paint some days to see the bill.")
+                            .caleyFont(.label).foregroundStyle(.ink2)
+                            .multilineTextAlignment(.center)
+                    }
+                    .frame(maxWidth: .infinity)
+                }
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .cardStyle()
     }
 
     private var problemsCard: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Label("Before you can save", systemImage: "exclamationmark.circle").font(.subheadline.weight(.semibold))
-            ForEach(model.problems, id: \.self) { Text("• \($0)").font(.subheadline) }
+        Notice("Before you can save", symbol: "exclamationmark.circle", tone: .problem) {
+            ForEach(model.problems, id: \.self) {
+                Text("• \($0)").caleyFont(.label).foregroundStyle(.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
-        .foregroundStyle(.red)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .background(Color.red.opacity(0.1), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
     private var saveBar: some View {
-        HStack(spacing: 14) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text("Total").font(.caption).foregroundStyle(.secondary)
-                Text((model.preview?.totalAmount.value ?? 0).money(model.currency))
-                    .font(.title3.weight(.bold)).monospacedDigit()
-                // Once there are days to bill, what stands between here and Save, before the tap
-                if !model.billable.isEmpty, !model.stillToDo.isEmpty, !model.attempted {
-                    Text("Before you can save: \(model.stillToDo.joined(separator: ", ")).")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                }
-            }
-            Spacer()
-            Button {
-                Task {
-                    if await model.save(auth: auth) != nil {
-                        Haptics.success()
-                        onSaved()
-                        dismiss()
+        let stacked = typeSize.isAccessibilitySize
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 14))
+        let dayCount = model.billable.count
+        return VStack(spacing: 0) {
+            SurfaceDivider()
+            layout {
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(dayCount > 0 ? "Total, \(dayCount) \(dayCount == 1 ? "day" : "days")" : "Total")
+                        .caleyFont(.caption).foregroundStyle(.ink2)
+                    MoneyText(model.preview?.totalAmount.value ?? 0, currency: model.currency, size: .figure)
+                    // Once there are days to bill, what stands between here and Save, before the tap
+                    if !model.billable.isEmpty, !model.stillToDo.isEmpty, !model.attempted {
+                        Text("Before you can save: \(model.stillToDo.joined(separator: ", ")).")
+                            .caleyFont(.caption)
+                            .foregroundStyle(.ink2)
+                            .lineLimit(stacked ? nil : 2)
                     }
                 }
-            } label: {
-                HStack(spacing: 8) {
-                    if model.saving { ProgressView().tint(.white) }
-                    Text(model.editing != nil ? "Save changes" : model.correcting != nil ? "Save and void original" : "Save invoice")
-                        .fontWeight(.semibold)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.7)
+                .accessibilityElement(children: .combine)
+                if !stacked { Spacer(minLength: 8) }
+                Button {
+                    Task {
+                        if await model.save(auth: auth) != nil {
+                            Haptics.success()
+                            onSaved()
+                            dismiss()
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 8) {
+                        if model.saving { ProgressView().tint(.onBrand) }
+                        Text(model.editing != nil ? "Save changes" : model.correcting != nil ? "Save and void original" : "Save invoice")
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.7)
+                    }
                 }
-                .padding(.horizontal, 22).frame(minHeight: 48)
-                .foregroundStyle(.white)
-                .background(Color.brand, in: Capsule())
+                .buttonStyle(CaleyButtonStyle(.primary, size: .large, fullWidth: stacked))
+                .disabled(model.saving)
             }
-            .buttonStyle(PressableStyle())
-            .disabled(model.saving)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
         }
-        .padding(.horizontal, 16).padding(.vertical, 10)
-        .background(.bar)
-    }
-
-    // MARK: Pieces
-
-    private func cardTitle(_ text: String) -> some View {
-        Text(text).font(.subheadline.weight(.semibold))
-    }
-
-    private func field(_ label: String, text: Binding<String>, prompt: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(label).font(.caption).foregroundStyle(.secondary)
-            TextField(prompt, text: text)
-                .padding(12)
-                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        }
+        .background(Color.surface.ignoresSafeArea(edges: .bottom))
     }
 }
 
+/// One paint option in the segmented track: its swatch over its word, the chosen one raised
+private struct BrushSegment: View {
+    let brush: Brush
+    let isSelected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
+        Button(action: action) {
+            VStack(spacing: 4) {
+                BrushSwatch(brush: brush)
+                Text(brush.label)
+                    .caleyFont(.caption, weight: .medium)
+                    .foregroundStyle(isSelected ? Color.ink : Color.ink2)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                    .minimumScaleFactor(0.85)
+            }
+            .padding(.vertical, 6)
+            .padding(.horizontal, 2)
+            // Swatches line up across the track even when "Work + travel" takes two lines
+            .frame(maxWidth: .infinity, minHeight: 50, maxHeight: .infinity, alignment: .top)
+            .background {
+                if isSelected {
+                    shape.fill(Color.surface)
+                        .shadow(color: .black.opacity(0.08), radius: 1, y: 1)
+                        .overlay(shape.strokeBorder(Color.edge, lineWidth: Theme.hairline))
+                }
+            }
+            .contentShape(shape)
+        }
+        .buttonStyle(RowPressStyle())
+        .accessibilityLabel(brush.label)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// The same option as a chip, for the largest text sizes, where five segments can't share a line
 private struct BrushChip: View {
     let brush: Brush
     let isSelected: Bool
     let action: () -> Void
 
     var body: some View {
-        let fill: Color = isSelected ? brush.tint : Color.primary.opacity(0.06)
-        let text: Color = isSelected ? .white : .primary
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous)
         Button(action: action) {
-            Text(brush.label)
-                .font(.subheadline.weight(.medium))
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
-                .foregroundStyle(text)
-                .background(fill, in: Capsule())
+            HStack(spacing: 8) {
+                BrushSwatch(brush: brush)
+                Text(brush.label).caleyFont(.label, weight: .medium)
+            }
+            .padding(.horizontal, 12)
+            .frame(minHeight: 44)
+            .foregroundStyle(isSelected ? Color.ink : Color.ink2)
+            .background(isSelected ? Color.surface : Color.muted, in: shape)
+            .overlay(shape.strokeBorder(isSelected ? Color.ink : Color.clear, lineWidth: 1.5))
         }
         .buttonStyle(PressableStyle())
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+}
+
+/// What each brush paints, as the calendar draws it; a work day with travel carries a sliver
+private struct BrushSwatch: View {
+    let brush: Brush
+
+    var body: some View {
+        switch brush {
+        case .work: DaySwatch(kind: .work)
+        case .travel: DaySwatch(kind: .travel)
+        case .dark: DaySwatch(kind: .dark)
+        case .off: DaySwatch(kind: .off)
+        case .worktravel:
+            HStack(spacing: 0) {
+                DayFill(kind: .travel, radius: 0).frame(width: 5)
+                Rectangle().fill(Color.dayWork)
+            }
+            .frame(width: 10, height: 12)
+            .clipShape(RoundedRectangle(cornerRadius: Theme.Radius.mark, style: .continuous))
+            .accessibilityHidden(true)
+        }
+    }
+}
+
+/// A small segmented choice in the design's track (the system's segmented control is grey glass)
+private struct SegmentedChoice<Value: Hashable>: View {
+    let label: String
+    let options: [(Value, String)]
+    @Binding var selection: Value
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
+        HStack(spacing: 2) {
+            ForEach(options.indices, id: \.self) { index in
+                let (value, title) = options[index]
+                let selected = selection == value
+                Button { selection = value } label: {
+                    Text(title)
+                        .caleyFont(.label, weight: .medium)
+                        .foregroundStyle(selected ? Color.ink : Color.ink2)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .frame(maxWidth: .infinity, minHeight: 44)
+                        .background {
+                            if selected {
+                                shape.fill(Color.surface)
+                                    .shadow(color: .black.opacity(0.08), radius: 1, y: 1)
+                                    .overlay(shape.strokeBorder(Color.edge, lineWidth: Theme.hairline))
+                            }
+                        }
+                        .contentShape(shape)
+                }
+                .buttonStyle(RowPressStyle())
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+        }
+        .padding(2)
+        .background(Color.muted, in: RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(label)
+    }
+}
+
+/// Lays chips out in rows, starting a new row when the next one wouldn't fit
+private struct ChipFlow: Layout {
+    var spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let rows = arrange(width: proposal.width ?? .infinity, subviews: subviews)
+        let height = rows.map(\.height).reduce(0, +) + spacing * CGFloat(max(rows.count - 1, 0))
+        let width = rows.map(\.width).max() ?? 0
+        return CGSize(width: proposal.width ?? width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var y = bounds.minY
+        for row in arrange(width: bounds.width, subviews: subviews) {
+            var x = bounds.minX
+            for index in row.indices {
+                let size = subviews[index].sizeThatFits(.unspecified)
+                subviews[index].place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
+                x += size.width + spacing
+            }
+            y += row.height + spacing
+        }
+    }
+
+    private struct Row { var indices: [Int] = []; var width: CGFloat = 0; var height: CGFloat = 0 }
+
+    private func arrange(width: CGFloat, subviews: Subviews) -> [Row] {
+        var rows: [Row] = [Row()]
+        for index in subviews.indices {
+            let size = subviews[index].sizeThatFits(.unspecified)
+            let needed = rows[rows.count - 1].indices.isEmpty ? size.width : rows[rows.count - 1].width + spacing + size.width
+            if needed > width, !rows[rows.count - 1].indices.isEmpty {
+                rows.append(Row())
+            }
+            var row = rows[rows.count - 1]
+            row.width = row.indices.isEmpty ? size.width : row.width + spacing + size.width
+            row.height = max(row.height, size.height)
+            row.indices.append(index)
+            rows[rows.count - 1] = row
+        }
+        return rows
     }
 }
 

@@ -21,6 +21,10 @@ import {
   updatePencil,
   updatePencilInput,
 } from "@/lib/hold-tools";
+import {
+  MAX_INVOICE_NUMBER_LENGTH,
+  MAX_SHORT_TEXT_LENGTH,
+} from "@/lib/input-limits";
 import { INVOICE_STATUS_VALUES } from "@/lib/invoice-lifecycle";
 import {
   buildInvoiceTools,
@@ -145,6 +149,7 @@ export const createCaleyMcpServer = (
         status: z.enum(INVOICE_STATUS_VALUES).optional(),
         search: z
           .string()
+          .max(MAX_SHORT_TEXT_LENGTH)
           .optional()
           .describe("Part of a client name, job name or invoice number"),
         limit: z.number().int().min(1).max(100).default(25),
@@ -195,8 +200,12 @@ export const createCaleyMcpServer = (
       description:
         "One invoice in full: its dated days, the billed lines, overtime, expenses and total, as stored. Look it up by id or invoice number.",
       inputSchema: z.object({
-        id: z.string().optional(),
-        invoiceNumber: z.string().optional().describe("For example INV-2605"),
+        id: z.string().max(MAX_SHORT_TEXT_LENGTH).optional(),
+        invoiceNumber: z
+          .string()
+          .max(MAX_INVOICE_NUMBER_LENGTH)
+          .optional()
+          .describe("For example INV-2605"),
       }),
       annotations: readOnly,
     },
@@ -259,8 +268,12 @@ export const createCaleyMcpServer = (
       description:
         "A link to the invoice's PDF, to give to the person: opening it shows or downloads the PDF. The link works for 10 minutes, so make a new one if it's needed later. It can't be fetched by you; just share it.",
       inputSchema: z.object({
-        id: z.string().optional(),
-        invoiceNumber: z.string().optional().describe("For example INV-2605"),
+        id: z.string().max(MAX_SHORT_TEXT_LENGTH).optional(),
+        invoiceNumber: z
+          .string()
+          .max(MAX_INVOICE_NUMBER_LENGTH)
+          .optional()
+          .describe("For example INV-2605"),
       }),
       annotations: readOnly,
     },

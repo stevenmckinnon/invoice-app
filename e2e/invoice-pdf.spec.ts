@@ -85,7 +85,8 @@ test("the preview opens on the invoice's PDF", async ({ page }) => {
   expect(address.pathname).toBe(pdfRoute(id));
 
   // Looking at it changed nothing
-  await dialog.getByRole("button", { name: "Cancel" }).click();
+  // The dialog's corner X and its footer button are both named Close
+  await dialog.getByRole("button", { name: "Close" }).first().click();
   await expect(dialog).toBeHidden();
   await page.reload();
   await expect(status).toHaveText("Sent");

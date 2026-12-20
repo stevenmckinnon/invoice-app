@@ -9,6 +9,8 @@ struct ClientEditorView: View {
     let editing: Client?
     let currency: String
     let onSaved: () -> Void
+    /// Told the new client's name once one is added, so an editor that opened this can select it
+    let onAdded: ((String) -> Void)?
 
     @State private var name: String
     @State private var attentionTo: String
@@ -31,11 +33,15 @@ struct ClientEditorView: View {
     @State private var saving = false
     @State private var attempted = false
     @State private var error: String?
+    @State private var confirmingDiscard = false
+    /// What the form held when it opened, so Cancel only asks once something has changed
+    @State private var initial: [String] = []
 
-    init(editing: Client?, currency: String, onSaved: @escaping () -> Void) {
+    init(editing: Client?, currency: String, onSaved: @escaping () -> Void, onAdded: ((String) -> Void)? = nil) {
         self.editing = editing
         self.currency = currency
         self.onSaved = onSaved
+        self.onAdded = onAdded
         func text(_ amount: Amount?) -> String { amount.map { "\($0.value)" } ?? "" }
         _name = State(initialValue: editing?.name ?? "")
         _attentionTo = State(initialValue: editing?.attentionTo ?? "")
@@ -58,20 +64,34 @@ struct ClientEditorView: View {
         _travelWorkPerDiem = State(initialValue: editing?.travelWorkPerDiem ?? "travel")
     }
 
+    private var snapshot: [String] {
+        [name, attentionTo, addressLine1, addressLine2, city, state, postalCode, country, dayRate, perDiemWork,
+         perDiemTravel, tiered ? "tiered" : "", tierHours, firstRate, afterRate, travelWorkBill, travelWorkPerDiem]
+    }
+
+    private var hasChanges: Bool { !initial.isEmpty && snapshot != initial }
+
     private var symbol: String {
         Decimal(0).money(currency).replacingOccurrences(of: "[0-9.,\\s]", with: "", options: .regularExpression)
     }
 
-    private func number(_ s: String) -> Double? { Double(s.replacingOccurrences(of: ",", with: ".")) }
+    /// Said under a field as soon as it holds something that isn't an amount
+    private func amountError(_ text: String) -> String? {
+        AmountInput.parse(text).isInvalid ? AmountInput.message : nil
+    }
 
     private var problems: [String] {
         var list: [String] = []
         if name.trimmingCharacters(in: .whitespaces).isEmpty { list.append("Give the client a name.") }
         for (label, value) in [("day rate", dayRate), ("work per diem", perDiemWork), ("travel per diem", perDiemTravel)]
-        where !value.isEmpty && (number(value) ?? -1) < 0 {
-            list.append("The \(label) isn't a number.")
+        where AmountInput.parse(value).isInvalid {
+            list.append("The \(label) isn't an amount.")
         }
-        if tiered, (number(tierHours) ?? 0) <= 0 { list.append("Set how many overtime hours a day the first rate covers.") }
+        if tiered {
+            let hours = AmountInput.parse(tierHours)
+            if hours.isInvalid { list.append("The overtime hours aren't a number.") }
+            else if (hours.value ?? 0) <= 0 { list.append("Set how many overtime hours a day the first rate covers.") }
+        }
         return list
     }
 
@@ -79,93 +99,120 @@ struct ClientEditorView: View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 12) {
-                    CardSection(title: "Client") {
-                        LabeledField(label: "Name", text: $name, prompt: "e.g. Mallard Productions")
-                        LabeledField(label: "Attention to", text: $attentionTo, prompt: "Optional")
-                    }
-
-                    CardSection(title: "Address") {
-                        LabeledField(label: "Address line 1", text: $addressLine1)
-                        LabeledField(label: "Address line 2", text: $addressLine2)
-                        AdaptiveRow {
-                            LabeledField(label: "City", text: $city)
-                            LabeledField(label: "State / county", text: $state)
+                    Surface {
+                        FormSurfaceSection("Client") {
+                            LabeledField(label: "Name", text: $name, prompt: "e.g. Mallard Productions")
+                            LabeledField(label: "Attention to", text: $attentionTo, prompt: "Optional")
                         }
-                        AdaptiveRow {
-                            LabeledField(label: "Postal code", text: $postalCode, capitalization: .characters)
-                            LabeledField(label: "Country", text: $country)
-                        }
-                    }
 
-                    CardSection(
-                        title: "Rates",
-                        footnote: "Every invoice for this client is priced from these. Changing them later doesn't re-price invoices you've already made."
-                    ) {
-                        LabeledField(label: "Day rate (\(symbol))", text: $dayRate, prompt: "0.00", keyboard: .decimalPad)
-                        AdaptiveRow {
-                            LabeledField(label: "Work per diem", text: $perDiemWork, prompt: "0.00", keyboard: .decimalPad)
-                            LabeledField(label: "Travel per diem", text: $perDiemTravel, prompt: "0.00", keyboard: .decimalPad)
-                        }
-                    }
+                        SurfaceDivider()
 
-                    CardSection(
-                        title: "Overtime",
-                        footnote: tiered
-                            ? "Overtime is a tenth of the day rate an hour. The tier applies per day, not per job."
-                            : "Without a tier, all overtime bills at 1.5×."
-                    ) {
-                        Toggle("Higher rate after some hours", isOn: $tiered)
-                        if tiered {
-                            LabeledField(label: "Hours a day at the first rate", text: $tierHours, prompt: "2", keyboard: .decimalPad)
+                        FormSurfaceSection("Address") {
+                            LabeledField(label: "Address line 1", text: $addressLine1)
+                            LabeledField(label: "Address line 2", text: $addressLine2)
+                            AdaptiveRow {
+                                LabeledField(label: "City", text: $city)
+                                LabeledField(label: "State / county", text: $state)
+                            }
+                            AdaptiveRow {
+                                LabeledField(label: "Postal code", text: $postalCode, capitalization: .characters)
+                                LabeledField(label: "Country", text: $country)
+                            }
+                        }
+
+                        SurfaceDivider()
+
+                        FormSurfaceSection(
+                            "Rates",
+                            description: "Every invoice for this client is priced from these. Changing them later doesn't re-price invoices you've already made."
+                        ) {
+                            LabeledField(label: "Day rate (\(symbol))", text: $dayRate, prompt: "0.00", keyboard: .decimalPad,
+                                         error: amountError(dayRate))
+                            AdaptiveRow {
+                                LabeledField(label: "Work per diem", text: $perDiemWork, prompt: "0.00", keyboard: .decimalPad,
+                                             error: amountError(perDiemWork))
+                                LabeledField(label: "Travel per diem", text: $perDiemTravel, prompt: "0.00", keyboard: .decimalPad,
+                                             error: amountError(perDiemTravel))
+                            }
+                        }
+
+                        SurfaceDivider()
+
+                        FormSurfaceSection(
+                            "Overtime",
+                            description: tiered
+                                ? "Overtime is a tenth of the day rate an hour. The tier applies per day, not per job."
+                                : "Without a tier, all overtime bills at 1.5×."
+                        ) {
+                            Toggle(isOn: $tiered) {
+                                Text("Higher rate after some hours").caleyFont(.body).foregroundStyle(.ink)
+                            }
+                            .frame(minHeight: 44)
+                            if tiered {
+                                LabeledField(label: "Hours a day at the first rate", text: $tierHours, prompt: "2", keyboard: .decimalPad,
+                                             error: AmountInput.parse(tierHours).isInvalid ? "That isn't a number of hours" : nil)
+                                VStack(alignment: .leading, spacing: 6) {
+                                    FieldLabel("Those hours at")
+                                    Picker("First rate", selection: $firstRate) {
+                                        Text("1.5×").tag("1.5x"); Text("2×").tag("2x")
+                                    }.pickerStyle(.segmented)
+                                }
+                                VStack(alignment: .leading, spacing: 6) {
+                                    FieldLabel("Hours after that at")
+                                    Picker("After rate", selection: $afterRate) {
+                                        Text("1.5×").tag("1.5x"); Text("2×").tag("2x")
+                                    }.pickerStyle(.segmented)
+                                }
+                            }
+                        }
+
+                        SurfaceDivider()
+
+                        FormSurfaceSection("A day with work and travel", description: "For days you flew in and worked, or wrapped and flew home.") {
                             VStack(alignment: .leading, spacing: 6) {
-                                Text("Those hours at").font(.caption).foregroundStyle(.secondary)
-                                Picker("First rate", selection: $firstRate) {
-                                    Text("1.5×").tag("1.5x"); Text("2×").tag("2x")
+                                FieldLabel("Bills as")
+                                Picker("Bills as", selection: $travelWorkBill) {
+                                    Text("Work + travel").tag("both"); Text("Work only").tag("work"); Text("Travel only").tag("travel")
                                 }.pickerStyle(.segmented)
                             }
                             VStack(alignment: .leading, spacing: 6) {
-                                Text("Hours after that at").font(.caption).foregroundStyle(.secondary)
-                                Picker("After rate", selection: $afterRate) {
-                                    Text("1.5×").tag("1.5x"); Text("2×").tag("2x")
+                                FieldLabel("With a")
+                                Picker("Per diem", selection: $travelWorkPerDiem) {
+                                    Text("Travel per diem").tag("travel"); Text("Work per diem").tag("work")
                                 }.pickerStyle(.segmented)
                             }
-                        }
-                    }
-
-                    CardSection(title: "A day with work and travel", footnote: "For days you flew in and worked, or wrapped and flew home.") {
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("Bills as").font(.caption).foregroundStyle(.secondary)
-                            Picker("Bills as", selection: $travelWorkBill) {
-                                Text("Work + travel").tag("both"); Text("Work only").tag("work"); Text("Travel only").tag("travel")
-                            }.pickerStyle(.segmented)
-                        }
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text("With a").font(.caption).foregroundStyle(.secondary)
-                            Picker("Per diem", selection: $travelWorkPerDiem) {
-                                Text("Travel per diem").tag("travel"); Text("Work per diem").tag("work")
-                            }.pickerStyle(.segmented)
                         }
                     }
 
                     if attempted, !problems.isEmpty {
                         VStack(alignment: .leading, spacing: 6) {
-                            ForEach(problems, id: \.self) { Text("• \($0)").font(.subheadline) }
+                            ForEach(problems, id: \.self) { FormError("• \($0)") }
                         }
-                        .foregroundStyle(.red)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityElement(children: .combine)
                     }
-                    if let error { Text(error).font(.footnote).foregroundStyle(.red).frame(maxWidth: .infinity, alignment: .leading) }
+                    if let error { FormError(error) }
                 }
                 .padding(16)
+                .readableWidth()
             }
             .scrollDismissesKeyboard(.interactively)
             .background(Color.canvas)
             .navigationTitle(editing == nil ? "New client" : "Edit client")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } } }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { if hasChanges { confirmingDiscard = true } else { dismiss() } }
+                        .confirmationDialog("Discard changes?", isPresented: $confirmingDiscard, titleVisibility: .visible) {
+                            Button("Discard", role: .destructive) { dismiss() }
+                            Button("Keep editing", role: .cancel) {}
+                        }
+                }
+            }
             .safeAreaInset(edge: .bottom) { SaveBar(title: editing == nil ? "Add client" : "Save changes", busy: saving, action: save) }
         }
-        .interactiveDismissDisabled(saving)
+        // Once something has changed, a swipe can't throw it away: Cancel asks first
+        .interactiveDismissDisabled(saving || hasChanges)
+        .onAppear { if initial.isEmpty { initial = snapshot } }
     }
 
     private func save() {
@@ -176,10 +223,10 @@ struct ClientEditorView: View {
         let payload = ClientPayload(
             name: name.trimmingCharacters(in: .whitespaces), attentionTo: attentionTo, addressLine1: addressLine1,
             addressLine2: addressLine2, city: city, state: state, postalCode: postalCode, country: country,
-            dayRate: dayRate.replacingOccurrences(of: ",", with: "."),
-            perDiemWork: perDiemWork.replacingOccurrences(of: ",", with: "."),
-            perDiemTravel: perDiemTravel.replacingOccurrences(of: ",", with: "."),
-            overtimeTierHours: tiered ? tierHours.replacingOccurrences(of: ",", with: ".") : "",
+            dayRate: AmountInput.parse(dayRate).text,
+            perDiemWork: AmountInput.parse(perDiemWork).text,
+            perDiemTravel: AmountInput.parse(perDiemTravel).text,
+            overtimeTierHours: tiered ? AmountInput.parse(tierHours).text : "",
             overtimeFirstRate: tiered ? firstRate : "", overtimeAfterRate: tiered ? afterRate : "",
             travelWorkBill: travelWorkBill, travelWorkPerDiem: travelWorkPerDiem)
         Task {
@@ -189,6 +236,7 @@ struct ClientEditorView: View {
                 else { try await auth.api.createClient(payload) }
                 Haptics.success()
                 onSaved()
+                if editing == nil { onAdded?(payload.name) }
                 dismiss()
             } catch APIError.unauthorized {
                 auth.sessionExpired()

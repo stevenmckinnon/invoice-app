@@ -7,6 +7,10 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react";
 import Link from "next/link";
 
+import {
+  clearStoredChatSession,
+  useChatSessionOptional,
+} from "@/components/ai/ChatProvider";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -48,7 +52,23 @@ export const UserMenu = ({
   // Keyed on the id so renaming yourself keeps your colour
   const tintStyle = avatarTintStyle(user.id || user.email || "");
 
+  const chatSession = useChatSessionOptional();
+
   const handleSignOut = async () => {
+    // The open chat is this person's: the next one to sign in on this
+    // browser mustn't see it, or carry it into their own history
+    chatSession?.resetForSignOut();
+    clearStoredChatSession();
+    // The same goes for an invoice left half-made in the editor
+    try {
+      for (const key of Object.keys(sessionStorage)) {
+        if (key.startsWith("caley-invoice-draft:")) {
+          sessionStorage.removeItem(key);
+        }
+      }
+    } catch {
+      // Storage can be blocked; there is nothing kept to clear then
+    }
     try {
       await signOut();
       // Use window.location for a hard redirect to ensure session is cleared
@@ -66,11 +86,11 @@ export const UserMenu = ({
         render={
           <Button
             variant="ghost"
-            aria-label={isRail ? "Account menu" : undefined}
+            aria-label="Account menu"
             className={cn(
               "h-9 gap-2 px-2",
               isRail &&
-                "rail-expanded:w-full rail-expanded:justify-start rail-expanded:gap-3 rail-expanded:px-1.5 size-10 rounded-xl",
+                "rail-expanded:w-full rail-expanded:justify-start rail-expanded:gap-3 rail-expanded:px-1.5 rounded-control size-10",
             )}
           />
         }
@@ -89,7 +109,7 @@ export const UserMenu = ({
             <span className="truncate text-sm leading-tight font-medium">
               {user.name || "User"}
             </span>
-            <span className="text-muted-foreground truncate text-xs leading-tight font-normal">
+            <span className="text-muted-foreground text-caption truncate leading-tight font-normal">
               {user.email}
             </span>
           </span>
@@ -101,23 +121,27 @@ export const UserMenu = ({
       </DropdownMenuTrigger>
       <DropdownMenuContent side={side} align={align} className="w-56">
         <DropdownMenuGroup>
-          <DropdownMenuLabel>
-            <div className="flex items-center gap-2">
-              <Avatar className="size-7">
+          <DropdownMenuLabel className="px-2 py-2">
+            <div className="flex items-center gap-2.5">
+              <Avatar className="size-8">
                 <AvatarImage
                   src={user.image || undefined}
                   alt="Profile photo"
                 />
                 <AvatarFallback
-            className={cn("text-xs font-semibold", AVATAR_TINT_CLASS)}
-            style={tintStyle}
-          >
+                  className={cn("text-xs font-semibold", AVATAR_TINT_CLASS)}
+                  style={tintStyle}
+                >
                   {initial}
                 </AvatarFallback>
               </Avatar>
-              <div className="flex flex-col space-y-1">
-                <p className="text-sm font-medium">{user.name || "User"}</p>
-                <p className="text-muted-foreground text-xs">{user.email}</p>
+              <div className="flex min-w-0 flex-col gap-0.5">
+                <p className="text-foreground truncate text-sm font-medium">
+                  {user.name || "User"}
+                </p>
+                <p className="text-muted-foreground text-caption truncate font-normal">
+                  {user.email}
+                </p>
               </div>
             </div>
           </DropdownMenuLabel>
@@ -126,22 +150,20 @@ export const UserMenu = ({
         <DropdownMenuItem
           render={<Link href="/profile" className="cursor-pointer" />}
         >
-          <HugeiconsIcon icon={UserIcon} className="mr-2 h-4 w-4" />
-          Profile Settings
+          <HugeiconsIcon icon={UserIcon} />
+          Your details
         </DropdownMenuItem>
         <DropdownMenuItem
           render={<Link href="/settings" className="cursor-pointer" />}
         >
-          <HugeiconsIcon icon={Settings01Icon} className="mr-2 h-4 w-4" />
-          Account Settings
+          <HugeiconsIcon icon={Settings01Icon} />
+          Account
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem
-          onClick={handleSignOut}
-          className="cursor-pointer text-red-600 dark:text-red-400"
-        >
-          <HugeiconsIcon icon={Logout01Icon} className="mr-2 h-4 w-4" />
-          Sign Out
+        {/* Not red: signing out loses nothing, so it's an ordinary item */}
+        <DropdownMenuItem onClick={handleSignOut} className="cursor-pointer">
+          <HugeiconsIcon icon={Logout01Icon} />
+          Sign out
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>

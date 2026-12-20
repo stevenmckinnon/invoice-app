@@ -1,8 +1,9 @@
 import Foundation
 
 /// The dashboard's numbers, shared with the home screen widgets so the two can't disagree. One
-/// currency at a time (there is no rate to add pounds to dollars with), the UK tax year, and
-/// outstanding means sent plus overdue.
+/// currency at a time (there is no rate to add pounds to dollars with), the UK tax year,
+/// outstanding means sent plus overdue, and invoiced means gone out (sent, paid or overdue): drafts
+/// are shown apart and never counted as money. The web's `countsAsInvoiced`.
 struct DashboardSummary: Equatable {
     let currencies: [String]
     let currency: String
@@ -33,18 +34,27 @@ struct DashboardSummary: Equatable {
         let code = currency
         let year = fy
         self.now = now
-        // A voided invoice was replaced, so counting it would count the job twice
-        inCurrency = invoices.filter { $0.status != .void && $0.currencyCode == code }
+        // A voided invoice was replaced, so counting it would count the job twice; a status this
+        // build doesn't know isn't counted at all
+        inCurrency = invoices.filter { $0.status.countsAsMoney && $0.currencyCode == code }
         inYear = inCurrency.filter { $0.date.map(DateOnly.fyStart(of:)) == year }
     }
 
     static func total(_ list: [InvoiceListItem]) -> Decimal { list.reduce(0) { $0 + $1.totalAmount.value } }
 
+    /// Sent, paid or overdue. A draft hasn't gone out and a void one was replaced.
+    static func countsAsInvoiced(_ status: InvoiceStatus) -> Bool {
+        status == .sent || status == .paid || status == .overdue
+    }
+
+    /// The year's invoices that count as invoiced
+    var issuedInYear: [InvoiceListItem] { inYear.filter { Self.countsAsInvoiced($0.status) } }
+
     func list(_ status: InvoiceStatus) -> [InvoiceListItem] { inYear.filter { $0.status == status } }
 
     var outstandingInvoices: [InvoiceListItem] { inYear.filter { $0.status == .sent || $0.status == .overdue } }
 
-    var invoiced: Decimal { Self.total(inYear) }
+    var invoiced: Decimal { Self.total(issuedInYear) }
     var paid: Decimal { Self.total(list(.paid)) }
     var outstanding: Decimal { Self.total(outstandingInvoices) }
     var overdueCount: Int { list(.overdue).count }
@@ -56,11 +66,12 @@ struct DashboardSummary: Equatable {
         return now.formatted(style)
     }
 
-    /// Invoiced so far in this calendar month, by invoice date (a calendar date, so read in UTC)
+    /// Invoiced so far in this calendar month, by invoice date (a calendar date, so read in UTC).
+    /// Drafts don't count.
     var invoicedThisMonth: Decimal {
         let today = Calendar.current.dateComponents([.year, .month], from: now)
         return Self.total(inCurrency.filter {
-            guard let date = $0.date else { return false }
+            guard Self.countsAsInvoiced($0.status), let date = $0.date else { return false }
             let c = DateOnly.calendar.dateComponents([.year, .month], from: date)
             return c.year == today.year && c.month == today.month && date <= now
         })
@@ -87,18 +98,19 @@ struct DashboardSummary: Equatable {
     }
 
     /// The selected tax year as twelve months, April first, with last year's months beside them.
-    /// The web dashboard's `MonthBars` draws the same thing.
+    /// Drafts don't count. The web dashboard's `MonthBars` draws the same thing.
     var monthBars: [MonthBar] {
+        let issued = inCurrency.filter { Self.countsAsInvoiced($0.status) }
         func totals(_ year: Int) -> [Decimal] {
             var sums = [Decimal](repeating: 0, count: 12)
-            for invoice in inCurrency {
+            for invoice in issued {
                 guard let date = invoice.date, DateOnly.fyStart(of: date) == year else { continue }
                 sums[Self.fyMonthIndex(of: date)] += invoice.totalAmount.value
             }
             return sums
         }
         let current = totals(fy)
-        let previousYear = inCurrency.contains { $0.date.map(DateOnly.fyStart(of:)) == fy - 1 }
+        let previousYear = issued.contains { $0.date.map(DateOnly.fyStart(of:)) == fy - 1 }
         let previous = previousYear ? totals(fy - 1) : nil
         let lastElapsed = isCurrentFy ? Self.fyMonthIndex(of: now) : 11
         let symbols = DateFormatter()

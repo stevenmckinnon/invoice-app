@@ -2,6 +2,7 @@
 import { useEffect } from "react";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MotionConfig } from "motion/react";
 
 import { ThemeColorMeta } from "@/components/theme-color-meta";
 import { ThemeProvider } from "@/components/theme-provider";
@@ -98,7 +99,10 @@ export const Providers = ({ children }: { children: React.ReactNode }) => {
         disableTransitionOnChange
       >
         <ThemeColorMeta />
-        <TooltipProvider>{children}</TooltipProvider>
+        {/* Springs and blurs follow the system's reduce-motion setting */}
+        <MotionConfig reducedMotion="user">
+          <TooltipProvider>{children}</TooltipProvider>
+        </MotionConfig>
       </ThemeProvider>
     </QueryClientProvider>
   );

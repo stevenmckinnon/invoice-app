@@ -50,13 +50,14 @@ describe("invoiceRouteError", () => {
     return { status: res.status, body: await res.json() };
   };
 
-  it("answers 400 with the validation message for a ZodError", async () => {
+  it("answers 400 with one readable sentence for a ZodError", async () => {
     const parsed = z.object({ showName: z.string().min(1) }).safeParse({});
     assert.ok(!parsed.success);
 
+    // Never Zod's JSON dump of the issues
     assert.deepEqual(await respond(parsed.error), {
       status: 400,
-      body: { error: parsed.error.message },
+      body: { error: "Job name is required." },
     });
     assert.deepEqual(captured, []);
   });

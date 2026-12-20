@@ -11,6 +11,8 @@ import {
   parseStoredTerms,
 } from "@/lib/day-invoice";
 import { prisma } from "@/lib/db";
+import { MAX_NOTES_LENGTH, text } from "@/lib/input-limits";
+import { invoiceBodySchema } from "@/lib/invoice-input";
 import {
   DELETE_REFUSED_MESSAGE,
   INVOICE_STATUS_VALUES,
@@ -26,76 +28,18 @@ import {
   BANK_DETAILS_MESSAGE,
   hasBankDetails,
 } from "@/lib/profile-readiness";
+import { readJson } from "@/lib/route-error";
 import { parseDate } from "@/lib/utils";
-
-const customExpenseEntrySchema = z.object({
-  id: z.string(),
-  description: z.string().min(1),
-  quantity: z.number().int().positive(),
-  unitPrice: z.number().nonnegative(),
-  cost: z.number().nonnegative(),
-});
-
-const invoiceUpdateSchema = z.object({
-  invoiceNumber: z.string().min(1),
-  // An unreadable date fails here, as the caller's mistake, rather than in
-  // the database write
-  invoiceDate: z
-    .string()
-    .transform((s) => new Date(s))
-    .refine((date) => !Number.isNaN(date.getTime()), "Invalid invoice date"),
-  showName: z.string().min(1),
-
-  fullName: z.string().min(1),
-  email: z.email(),
-  addressLine1: z.string().min(1),
-  addressLine2: z.string().optional(),
-  city: z.string().min(1),
-  state: z.string().optional(),
-  postalCode: z.string().min(1),
-  country: z.string().min(1),
-
-  clientId: z.string().optional(),
-  clientName: z.string().optional(),
-  clientAddress1: z.string().optional(),
-  clientAddress2: z.string().optional(),
-  clientCity: z.string().optional(),
-  clientState: z.string().optional(),
-  clientPostalCode: z.string().optional(),
-  clientCountry: z.string().optional(),
-  attentionTo: z.string().optional(),
-
-  // Either pair will do (hasBankDetails): a UK invoice needs no IBAN
-  iban: z.string().optional(),
-  swiftBic: z.string().optional(),
-  accountNumber: z.string().optional(),
-  sortCode: z.string().optional(),
-  bankAddress: z.string().optional(),
-  dateOfBirth: z
-    .string()
-    .refine(
-      (s) => s === "" || !Number.isNaN(parseDate(s).getTime()),
-      "Invalid date of birth",
-    )
-    .optional(),
-  currency: z.string().optional(),
-
-  // The server prices the days from the client's terms
-  days: invoiceDaysSchema,
-  customExpenseEntries: z.array(customExpenseEntrySchema),
-  status: z.enum(["draft", "sent", "paid", "overdue"]).optional(),
-  notes: z.string().optional(),
-});
 
 // What still changes on any invoice, including one whose billing is locked
 const invoicePatchSchema = z
   .object({
     status: z.enum(INVOICE_STATUS_VALUES),
-notes: z.string().max(5000).nullable(),
+    notes: text("Notes", MAX_NOTES_LENGTH).nullable(),
   })
   .partial()
   .refine((v) => v.status !== undefined || v.notes !== undefined, {
-    message: "Nothing to update",
+    message: "Send a status or notes to update.",
   });
 
 type RouteContext = {
@@ -116,9 +60,7 @@ export const PUT = async (req: NextRequest, context: RouteContext) => {
 
     const params = await context.params;
     const { id } = params;
-    // A body that isn't JSON fails validation like any other bad input
-    const json = await req.json().catch(() => null);
-    const parsed = invoiceUpdateSchema.parse(json);
+    const parsed = invoiceBodySchema.parse(await readJson(req));
     invoiceNumber = parsed.invoiceNumber;
     if (!hasBankDetails(parsed)) {
       return NextResponse.json({ error: BANK_DETAILS_MESSAGE }, { status: 400 });
@@ -342,12 +284,7 @@ export const PATCH = async (req: NextRequest, context: RouteContext) => {
     const params = await context.params;
     const { id } = params;
     // Unvalidated, any string was written straight into status
-    const parsed = invoicePatchSchema.safeParse(
-      await req.json().catch(() => null),
-    );
-    if (!parsed.success) {
-      return NextResponse.json({ error: "Invalid update" }, { status: 400 });
-    }
+    const parsed = { data: invoicePatchSchema.parse(await readJson(req)) };
 
     // Verify ownership
     const invoice = await prisma.invoice.findUnique({ where: { id } });

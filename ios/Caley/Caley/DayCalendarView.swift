@@ -19,7 +19,7 @@ struct DayCalendarView: View {
 
     @ScaledMetric(relativeTo: .subheadline) private var cellHeight: CGFloat = 46
     private let spacing: CGFloat = 4
-    private let weekdays = ["M", "T", "W", "T", "F", "S", "S"]
+    private let weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
     init(painted: Binding<Painted>, selected: Binding<String?>, brush: Brush, initialMonth: String) {
         _painted = painted
@@ -39,62 +39,81 @@ struct DayCalendarView: View {
     }
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 8) {
             HStack {
-                Button { step(-1) } label: { Image(systemName: "chevron.left").frame(width: 44, height: 44).contentShape(Rectangle()) }
-                    .accessibilityLabel("Previous month")
-                Spacer()
-                Text(monthTitle).font(.headline)
-                Spacer()
-                Button { step(1) } label: { Image(systemName: "chevron.right").frame(width: 44, height: 44).contentShape(Rectangle()) }
-                    .accessibilityLabel("Next month")
-            }
-
-            HStack(spacing: spacing) {
-                ForEach(Array(weekdays.enumerated()), id: \.offset) { _, d in
-                    Text(d).font(.caption2.weight(.semibold)).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                Button { step(-1) } label: {
+                    Image(systemName: "chevron.left").font(.body.weight(.semibold)).foregroundStyle(.ink2)
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
+                .buttonStyle(RowPressStyle())
+                .accessibilityLabel("Previous month")
+                Spacer()
+                Text(monthTitle).caleyFont(.heading).foregroundStyle(.ink)
+                Spacer()
+                Button { step(1) } label: {
+                    Image(systemName: "chevron.right").font(.body.weight(.semibold)).foregroundStyle(.ink2)
+                        .frame(width: 44, height: 44).contentShape(Rectangle())
+                }
+                .buttonStyle(RowPressStyle())
+                .accessibilityLabel("Next month")
             }
 
-            GeometryReader { proxy in
-                let cellWidth = (proxy.size.width - spacing * 6) / 7
-                VStack(spacing: spacing) {
-                    ForEach(0..<rows, id: \.self) { row in
-                        HStack(spacing: spacing) {
-                            ForEach(0..<7, id: \.self) { col in
-                                let date = cells[row * 7 + col]
-                                DayCell(
-                                    date: date, day: painted[date],
-                                    inMonth: Int(date.dropFirst(5).prefix(2)) == month + 1,
-                                    isSelected: selected == date
-                                )
-                                .frame(width: cellWidth, height: cellHeight)
-                                .onTapGesture { tap(date) }
+            // The tiles sit in a recessed well, so the raised days read as things to press
+            VStack(spacing: 6) {
+                HStack(spacing: spacing) {
+                    ForEach(Array(weekdays.enumerated()), id: \.offset) { _, d in
+                        Text(d).caleyFont(.caption, weight: .medium).foregroundStyle(.ink3).frame(maxWidth: .infinity)
+                            .lineLimit(1).minimumScaleFactor(0.7)
+                    }
+                }
+                .padding(.top, 2)
+                // Short names read badly, and every date's label already says its weekday
+                .accessibilityHidden(true)
+
+                GeometryReader { proxy in
+                    let cellWidth = (proxy.size.width - spacing * 6) / 7
+                    VStack(spacing: spacing) {
+                        ForEach(0..<rows, id: \.self) { row in
+                            HStack(spacing: spacing) {
+                                ForEach(0..<7, id: \.self) { col in
+                                    let date = cells[row * 7 + col]
+                                    DayCell(
+                                        date: date, day: painted[date],
+                                        inMonth: Int(date.dropFirst(5).prefix(2)) == month + 1,
+                                        isSelected: selected == date,
+                                        brush: brush
+                                    )
+                                    .frame(width: cellWidth, height: cellHeight)
+                                    .onTapGesture { tap(date) }
+                                }
                             }
                         }
                     }
-                }
-                .contentShape(Rectangle())
-                .gesture(
-                    LongPressGesture(minimumDuration: 0.25)
-                        .sequenced(before: DragGesture(minimumDistance: 0))
-                        .onChanged { value in
-                            guard case .second(true, let drag?) = value else { return }
-                            stroke(at: drag.location, cellWidth: cellWidth)
-                        }
-                        .onEnded { _ in
-                            if strokePainted {
-                                // They've found runs, so that tip is done, and overtime is next
-                                PaintRunTip().invalidate(reason: .actionPerformed)
-                                Task { await OvertimeTip.paintedRun.donate() }
+                    .contentShape(Rectangle())
+                    .gesture(
+                        LongPressGesture(minimumDuration: 0.25)
+                            .sequenced(before: DragGesture(minimumDistance: 0))
+                            .onChanged { value in
+                                guard case .second(true, let drag?) = value else { return }
+                                stroke(at: drag.location, cellWidth: cellWidth)
                             }
-                            erasing = nil
-                            lastStroked = nil
-                            strokePainted = false
-                        }
-                )
+                            .onEnded { _ in
+                                if strokePainted {
+                                    // They've found runs, so that tip is done, and overtime is next
+                                    PaintRunTip().invalidate(reason: .actionPerformed)
+                                    Task { await OvertimeTip.paintedRun.donate() }
+                                }
+                                erasing = nil
+                                lastStroked = nil
+                                strokePainted = false
+                            }
+                    )
+                }
+                .frame(height: gridHeight)
             }
-            .frame(height: gridHeight)
+            .padding(4)
+            .background(Color.inset, in: RoundedRectangle(cornerRadius: Theme.Radius.panel, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.panel, style: .continuous).strokeBorder(Color.hairline, lineWidth: Theme.hairline))
         }
         // Seven columns have a fixed width, so the grid stops growing before dates stop fitting
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
@@ -138,86 +157,152 @@ struct DayCalendarView: View {
     }
 }
 
-extension PaintKind {
-    var tint: Color {
-        switch self {
-        case .work: .brand
-        case .travel: .orange
-        case .dark: .indigo
-        case .off: .gray
-        }
-    }
-}
-
 private struct DayCell: View {
     let date: String
     let day: PaintedDay?
     let inMonth: Bool
     let isSelected: Bool
+    let brush: Brush
+
+    // The marks grow with the text, within the calendar's own cap
+    @ScaledMetric(relativeTo: .caption2) private var planeSize: CGFloat = 9
+    @ScaledMetric(relativeTo: .caption2) private var overtimeSize: CGFloat = 9
+    @Environment(\.colorScheme) private var scheme
 
     private var isToday: Bool { date == DateOnly.isoLocal(.now) }
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Theme.Radius.tile, style: .continuous) }
 
     var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 10, style: .continuous).fill(fill)
-            if day?.kind == .off {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+        ZStack(alignment: .topLeading) {
+            tile
+            HStack(spacing: 2) {
+                Text(String(Int(date.suffix(2)) ?? 0))
+                    .caleyFont(.label, weight: day == nil && !inMonth ? .regular : .medium, figures: true)
+                    .underline(isToday, color: textColor)
+                if let plane {
+                    TravelPlane(home: plane == .home, size: planeSize)
+                }
             }
-            Text(String(Int(date.suffix(2)) ?? 0))
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(textColor)
-                .monospacedDigit()
-            if day?.alsoTravel != nil {
-                Image(systemName: "airplane")
-                    .font(.system(size: 8, weight: .bold).leading(.tight))
-                    .foregroundStyle(.white.opacity(0.9))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-                    .padding(4)
+            .foregroundStyle(textColor)
+            .lineLimit(1)
+            // Words never sit on the hatch: they get a plain chip
+            .padding(.horizontal, day?.kind == .travel ? 3 : 0)
+            .padding(.vertical, day?.kind == .travel ? 1 : 0)
+            .background {
+                if day?.kind == .travel { RoundedRectangle(cornerRadius: 3, style: .continuous).fill(Color.tile) }
             }
+            .padding(.horizontal, day?.kind == .travel ? 3 : 6)
+            .padding(.top, 5)
             if let hours = day?.overtimeHours, hours > 0 {
+                // A chip in the tile's own ink, so it reads on any fill
                 Text("+\(hours.formatted())h")
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(.white.opacity(0.9))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                    .padding(.bottom, 3)
-            }
-            if isToday && day == nil {
-                Circle().fill(Color.brand).frame(width: 4, height: 4)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom).padding(.bottom, 4)
+                    .font(.system(size: overtimeSize, weight: .bold).monospacedDigit())
+                    .lineLimit(1)
+                    .foregroundStyle(day?.kind == .work ? Color.brand : Color.canvas)
+                    .padding(.horizontal, 3)
+                    .background(day?.kind == .work ? Color.onBrand : Color.ink,
+                                in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                    .padding(3)
             }
         }
         .overlay {
             if isSelected {
-                RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.primary, lineWidth: 2)
+                // An ink ring outside the tile, so a selected day never looks like a painted one
+                RoundedRectangle(cornerRadius: Theme.Radius.tile + 3, style: .continuous)
+                    .strokeBorder(Color.ink, lineWidth: 2)
+                    .padding(-3)
             }
         }
-        .opacity(inMonth ? 1 : 0.35)
         .contentShape(Rectangle())
         .accessibilityElement()
         .accessibilityLabel(accessibilityLabel)
+        .accessibilityHint(accessibilityHint)
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 
-    private var fill: Color {
-        guard let day, day.kind != .off else { return Color.primary.opacity(0.05) }
-        return day.kind.tint
+    @ViewBuilder private var tile: some View {
+        switch day?.kind {
+        case nil:
+            if inMonth {
+                shape.fill(Color.tile)
+                    .shadow(color: Color(red: 0.24, green: 0.16, blue: 0.08).opacity(scheme == .dark ? 0 : 0.08), radius: 1, y: 1)
+                    .overlay(shape.strokeBorder(Color.edge, lineWidth: Theme.hairline))
+            } else {
+                Color.clear
+            }
+        case .work?:
+            shape.fill(Color.dayWork).overlay(shape.strokeBorder(Color.brandPress, lineWidth: Theme.hairline))
+        case .travel?:
+            DayFill(kind: .travel)
+        case .dark?:
+            shape.fill(Color.dayDark)
+        case .off?:
+            DayFill(kind: .off)
+        }
+    }
+
+    /// Which way the plane points: a travel day's direction, or that a work day also had travel
+    private var plane: TravelSide? {
+        switch day?.kind {
+        case .travel?: day?.direction ?? .out
+        case .work?:
+            switch day?.alsoTravel {
+            case .set(let side)?: side
+            case .auto?: .out
+            case nil: nil
+            }
+        default: nil
+        }
     }
 
     private var textColor: Color {
-        guard let day, day.kind != .off else { return .primary }
-        return .white
+        switch day?.kind {
+        case nil: inMonth ? .ink : .ink3
+        case .work?: .onBrand
+        case .travel?: .brand
+        case .dark?: .onDayDark
+        case .off?: .ink3
+        }
     }
 
     private var accessibilityLabel: String {
         let when = DateOnly.parse(date).map { DateOnly.format($0, .dateTime.weekday(.wide).day().month(.wide)) } ?? date
         guard let day else { return "\(when), no day" }
-        let what: String = switch day.kind {
-        case .work: day.alsoTravel != nil ? "work and travel" : "work"
-        case .travel: "travel"
-        case .dark: "dark day"
-        case .off: "off"
+        var parts = [when]
+        switch day.kind {
+        case .work:
+            switch day.alsoTravel {
+            case .set(.out): parts.append("work and travel, flew in")
+            case .set(.home): parts.append("work and travel, flew home")
+            case .auto: parts.append("work and travel")
+            case nil: parts.append("work")
+            }
+        case .travel:
+            switch day.direction {
+            case .out: parts.append("travel, flew in")
+            case .home: parts.append("travel, flew home")
+            case nil: parts.append("travel")
+            }
+        case .dark: parts.append("dark day")
+        case .off: parts.append("off")
         }
-        return "\(when), \(what)"
+        if let hours = day.overtimeHours, hours > 0 {
+            parts.append("\(hours.formatted()) \(hours == 1 ? "hour" : "hours") overtime")
+        }
+        return parts.joined(separator: ", ")
+    }
+
+    /// What a tap will do with the brush in hand: paint, or only select a day it already matches
+    private var accessibilityHint: String {
+        if DayEditor.matches(day, brush) { return "Selects it" }
+        let what: String = switch brush {
+        case .work: "a work day"
+        case .worktravel: "a work and travel day"
+        case .travel: "a travel day"
+        case .dark: "a dark day"
+        case .off: "a day off"
+        }
+        return "Paints it as \(what)"
     }
 }

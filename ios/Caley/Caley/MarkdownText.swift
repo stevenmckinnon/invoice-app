@@ -57,6 +57,9 @@ struct MarkdownText: View {
                 view(for: block)
             }
         }
+        // `Font.custom`, not `caleyFont`: inline bold and italics need a font SwiftUI can restyle
+        .font(.caley(.body))
+        .foregroundStyle(.ink)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -66,7 +69,7 @@ struct MarkdownText: View {
         case .paragraph(let line):
             Text(Self.inline(line))
         case .heading(let line):
-            Text(Self.inline(line)).font(.headline).accessibilityAddTraits(.isHeader)
+            Text(Self.inline(line)).font(.caley(.heading)).padding(.top, 4).accessibilityAddTraits(.isHeader)
         case .bullet(let line, let level):
             item(marker: "•", line: line, level: level)
         case .numbered(let number, let line, let level):
@@ -78,7 +81,7 @@ struct MarkdownText: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(marker)
                 .monospacedDigit()
-                .foregroundStyle(.secondary)
+                .foregroundStyle(.ink3)
                 .accessibilityHidden(true)
             Text(Self.inline(line))
         }

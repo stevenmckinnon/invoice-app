@@ -12,6 +12,7 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react";
 import { isTextUIPart, type ToolUIPart, type UIMessage } from "ai";
 
+import { AssistantDataNotice } from "@/components/ai/AssistantDataNotice";
 import { useChatSession } from "@/components/ai/ChatProvider";
 import {
   EditorEditCard,
@@ -71,21 +72,43 @@ const THINKING_MESSAGES = [
   "Doing the maths…",
 ];
 
+/** The refusals /api/chat explains in its own words: none of them is a fault */
+const NOTICE_ERRORS = new Set([
+  "rate_limited",
+  "assistant_budget",
+  "assistant_paused",
+]);
+
 /**
  * The chat transport turns a failed response's body into the error message,
- * so a 429 from /api/chat arrives as its JSON. Anything else is a real fault.
+ * so a 429 (too many requests, or the assistant's daily or monthly budget
+ * spent) or a 503 (the assistant paused) arrives as its JSON, with a
+ * `message` to show as it is. Anything else is a real fault.
  */
-const getRateLimitMessage = (error: Error | undefined): string | null => {
+const getNoticeMessage = (error: Error | undefined): string | null => {
   if (!error) return null;
   try {
     const body = JSON.parse(error.message);
-    return body?.error === "rate_limited" && typeof body.message === "string"
+    return NOTICE_ERRORS.has(body?.error) && typeof body.message === "string"
       ? body.message
       : null;
   } catch {
     return null;
   }
 };
+
+/** A 413 from /api/chat: the conversation is over the server's limit */
+const isTooLong = (error: Error | undefined): boolean => {
+  if (!error) return false;
+  try {
+    return JSON.parse(error.message)?.error === "too_long";
+  } catch {
+    return false;
+  }
+};
+
+const TOO_LONG_NOTICE =
+  "This conversation is too long to send. Start a new chat.";
 
 const getMessageText = (message: UIMessage): string =>
   message.parts
@@ -117,11 +140,11 @@ const ThinkingIndicator = () => {
 
   return (
     <div className="flex items-baseline gap-2">
-      <Shimmer className="text-muted-foreground text-sm">
+      <Shimmer className="text-muted-foreground text-[0.9375rem]">
         {THINKING_MESSAGES[index]}
       </Shimmer>
       <span
-        className="text-muted-foreground font-mono text-xs tabular-nums"
+        className="text-muted-foreground text-caption tabular-nums"
         aria-hidden
       >
         {(tenths / 10).toFixed(1)}s
@@ -200,7 +223,15 @@ export type ChatSurfaceKind = "card" | "canvas";
 // colour and a shadow instead of a border. Doubled with dark: because the
 // input group's own dark:bg-input/30 ties on specificity otherwise.
 const canvasComposer =
-  "[&_[data-slot=input-group]]:bg-card dark:[&_[data-slot=input-group]]:bg-card [&_[data-slot=input-group]]:rounded-2xl [&_[data-slot=input-group]]:border-transparent dark:[&_[data-slot=input-group]]:border-border [&_[data-slot=input-group]]:shadow-md";
+  "[&_[data-slot=input-group]]:bg-card dark:[&_[data-slot=input-group]]:bg-card [&_[data-slot=input-group]]:rounded-surface [&_[data-slot=input-group]]:border-transparent dark:[&_[data-slot=input-group]]:border-transparent [&_[data-slot=input-group]]:shadow-surface";
+
+/** Reading size for the conversation: 15px, a calm line height, and a line
+    length that stops well short of the column on a wide screen */
+const PROSE = "text-[0.9375rem] leading-[1.6]";
+
+/** A tool card's surface: raised on the canvas, a quiet band in a card */
+const toolCard = (onCanvas: boolean) =>
+  onCanvas ? "bg-card shadow-surface" : "bg-surface-sub";
 
 export const ChatContent = ({
   className,
@@ -238,7 +269,9 @@ export const ChatContent = ({
     regenerate();
   };
 
-  const rateLimitMessage = getRateLimitMessage(error);
+  // None of these is a fault, so each is a plain notice rather than an error
+  const noticeMessage =
+    getNoticeMessage(error) ?? (isTooLong(error) ? TOO_LONG_NOTICE : null);
 
   const visibleMessages = messages.filter(
     (m) => m.role === "user" || m.role === "assistant",
@@ -261,23 +294,27 @@ export const ChatContent = ({
         >
           {mounted && visibleMessages.length === 0 ? (
             <div className="flex flex-col gap-4 pt-2">
-              <p className="text-muted-foreground text-sm">
+              <p className={cn("text-foreground-2 max-w-[60ch]", PROSE)}>
                 I can create invoices, check your revenue, and answer questions
                 about your account. What do you need?
               </p>
-              <Suggestions>
+              {/* Wrapped, not a sideways scroller: in the drawer two of the
+                  four ran off the edge with no sign they were there */}
+              <Suggestions className="w-full flex-wrap">
                 {SUGGESTIONS.map((s) => (
                   <Suggestion
                     key={s}
                     suggestion={s}
                     onClick={(text) => sendMessage({ text })}
                     className={cn(
+                      "rounded-control h-auto min-h-9 py-1.5 font-normal whitespace-normal max-md:min-h-11",
                       onCanvas &&
-                        "bg-card dark:bg-card dark:border-border border-transparent shadow-xs",
+                        "bg-card dark:bg-card shadow-control border-transparent dark:border-transparent",
                     )}
                   />
                 ))}
               </Suggestions>
+              <AssistantDataNotice />
             </div>
           ) : (
             visibleMessages.map((message, messageIndex) =>
@@ -288,7 +325,10 @@ export const ChatContent = ({
                       if (part.type === "text") {
                         if (!part.text) return null;
                         return (
-                          <MessageContent key={i}>
+                          <MessageContent
+                            key={i}
+                            className={cn("max-w-[68ch]", PROSE)}
+                          >
                             <MessageResponse>{part.text}</MessageResponse>
                           </MessageContent>
                         );
@@ -300,11 +340,7 @@ export const ChatContent = ({
                             <EditorEditCard
                               key={i}
                               part={toolPart}
-                              className={
-                                onCanvas
-                                  ? "bg-card shadow-sm dark:border"
-                                  : "bg-muted/50"
-                              }
+                              className={toolCard(onCanvas)}
                             />
                           );
                         }
@@ -321,11 +357,7 @@ export const ChatContent = ({
                             <PencilToolCard
                               key={i}
                               part={toolPart}
-                              className={
-                                onCanvas
-                                  ? "bg-card shadow-sm dark:border"
-                                  : "bg-muted/50"
-                              }
+                              className={toolCard(onCanvas)}
                             />
                           );
                         }
@@ -338,11 +370,7 @@ export const ChatContent = ({
                                 isGenerating &&
                                 messageIndex === visibleMessages.length - 1
                               }
-                              className={
-                                onCanvas
-                                  ? "bg-card shadow-sm dark:border"
-                                  : "bg-muted/50"
-                              }
+                              className={toolCard(onCanvas)}
                             />
                           );
                         }
@@ -368,7 +396,7 @@ export const ChatContent = ({
                       !getMessageText(message) &&
                       wasDeclined(message) && (
                         <MessageContent>
-                          <p className="text-muted-foreground text-sm">
+                          <p className={cn("text-muted-foreground", PROSE)}>
                             The assistant couldn&apos;t help with that request.
                             Try rephrasing it.
                           </p>
@@ -398,7 +426,12 @@ export const ChatContent = ({
                   scrollAnchor
                 >
                   <Message from="user">
-                    <MessageContent>
+                    <MessageContent
+                      className={cn(
+                        "group-[.is-user]:rounded-panel max-w-[60ch] group-[.is-user]:py-2.5",
+                        PROSE,
+                      )}
+                    >
                       <span>{getMessageText(message)}</span>
                     </MessageContent>
                   </Message>
@@ -419,18 +452,24 @@ export const ChatContent = ({
               stops and nothing replaces it, leaving the user staring at their
               own message with no idea whether it is still working. */}
           {error &&
-            (rateLimitMessage ? (
+            (noticeMessage ? (
               // Not a fault, so not red, and no retry button — retrying is
               // exactly what won't work until the window resets
-              <div className="bg-muted/60 text-muted-foreground flex items-start gap-2 rounded-xl px-4 py-3 text-sm">
+              <div
+                role="status"
+                className="bg-surface-sub text-foreground-2 rounded-panel flex items-start gap-2.5 px-4 py-3 text-sm shadow-[0_0_0_1px_var(--border)]"
+              >
                 <HugeiconsIcon
                   icon={Clock01Icon}
                   className="mt-0.5 size-4 shrink-0"
                 />
-                <p className="min-w-0">{rateLimitMessage}</p>
+                <p className="min-w-0">{noticeMessage}</p>
               </div>
             ) : (
-              <div className="bg-destructive/10 flex flex-col gap-2 rounded-xl px-4 py-3">
+              <div
+                role="alert"
+                className="bg-destructive-tint rounded-panel flex flex-col gap-2.5 px-4 py-3"
+              >
                 <div className="text-destructive flex items-start gap-2 text-sm">
                   <HugeiconsIcon
                     icon={Alert01Icon}
@@ -438,7 +477,7 @@ export const ChatContent = ({
                   />
                   <p className="min-w-0">
                     Something went wrong reaching the assistant. Your message
-                    wasn&apos;t lost — try again.
+                    wasn&apos;t lost, so you can try again.
                   </p>
                 </div>
                 <Button
@@ -475,11 +514,11 @@ export const ChatContent = ({
             aria-label="Ask the assistant"
             // 16px at every breakpoint — below 16px iOS/iPadOS Safari zooms
             // the whole page when the input is focused
-            className="font-sans text-base md:text-base"
+            className="font-sans text-base shadow-none focus-visible:shadow-none md:text-base"
           />
           <PromptInputFooter>
             {messages.length === 0 && (
-              <span className="text-muted-foreground hidden text-xs md:inline">
+              <span className="text-muted-foreground text-caption hidden md:inline">
                 Shift+Enter for new line
               </span>
             )}

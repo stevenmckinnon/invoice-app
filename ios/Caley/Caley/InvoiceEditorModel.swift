@@ -8,6 +8,20 @@ final class InvoiceEditorModel {
         var description = ""
         var quantity = 1
         var unitPrice = ""
+
+        var price: AmountInput { AmountInput.parse(unitPrice) }
+    }
+
+    /// What a person has entered, to tell whether Cancel would throw anything away
+    struct Entered: Equatable {
+        let clientId: String?
+        let showName: String
+        let invoiceNumber: String
+        let invoiceDate: Date
+        let notes: String
+        let attention: String?
+        let painted: Painted
+        let expenses: [ExpenseDraft]
     }
 
     struct PreviewKey: Hashable {
@@ -51,6 +65,8 @@ final class InvoiceEditorModel {
     var attempted = false
     /// Counts every tap on Save, so the screen can react to each failed one, not just the first
     private(set) var attempts = 0
+    /// What the editor opened with (the next invoice number included, once it arrives)
+    private var opened: Entered?
 
     /// `copying` starts a new invoice from an old one: the client, job name, notes and expenses carry
     /// over, the days don't (they'd be the old job's dates) and the number is the next free one.
@@ -86,7 +102,16 @@ final class InvoiceEditorModel {
             draft.unitPrice = "\($0.unitPrice.value)"
             return draft
         }
+        opened = entered
     }
+
+    var entered: Entered {
+        Entered(clientId: clientId, showName: showName, invoiceNumber: invoiceNumber, invoiceDate: invoiceDate,
+                notes: notes, attention: attention, painted: painted, expenses: expenses)
+    }
+
+    /// Whether anything has been entered or changed since the editor opened
+    var hasChanges: Bool { entered != opened }
 
     // MARK: Derived
 
@@ -101,15 +126,20 @@ final class InvoiceEditorModel {
     var billable: [BillableDay] { DayEditor.billableDays(painted) }
     var initialMonth: String { billable.first?.date ?? DateOnly.isoLocal(invoiceDate) }
 
+    /// The expenses to price and save. One whose price isn't an amount is left out here and stops the
+    /// save (see `checks`), so it is never sent as a different amount or dropped without a word.
     var parsedExpenses: [ExpensePayload] {
         expenses
-            .filter { !$0.description.trimmingCharacters(in: .whitespaces).isEmpty || (Double($0.unitPrice) ?? 0) != 0 }
+            .filter { !$0.price.isInvalid }
+            .filter { !$0.description.trimmingCharacters(in: .whitespaces).isEmpty || ($0.price.value ?? 0) != 0 }
             .map {
                 let name = $0.description.trimmingCharacters(in: .whitespaces)
                 return ExpensePayload(description: name.isEmpty ? "Expense" : name, quantity: max($0.quantity, 1),
-                                      unitPrice: Double($0.unitPrice.replacingOccurrences(of: ",", with: ".")) ?? 0)
+                                      unitPrice: $0.price.value ?? 0)
             }
     }
+
+    var hasInvalidExpense: Bool { expenses.contains { $0.price.isInvalid } }
 
     var previewKey: PreviewKey { PreviewKey(clientId: clientId, days: billable, expenses: parsedExpenses) }
 
@@ -138,6 +168,9 @@ final class InvoiceEditorModel {
         else if let client, !client.canBill, !sameClient { list.append(Check(message: "This client has no day rate yet.", short: "give the client a day rate")) }
         if showName.trimmingCharacters(in: .whitespaces).isEmpty { list.append(Check(message: "Name the job.", short: "name the job")) }
         if invoiceNumber.trimmingCharacters(in: .whitespaces).isEmpty { list.append(Check(message: "Give it an invoice number.", short: "give it an invoice number")) }
+        if hasInvalidExpense {
+            list.append(Check(message: "An expense's price isn't an amount.", short: "fix an expense's price"))
+        }
         if billable.isEmpty && parsedExpenses.isEmpty { list.append(Check(message: "Paint at least one day.", short: "paint a day")) }
         if let previewError { list.append(Check(message: previewError, short: "")) }
         if !profileGapText.isEmpty {
@@ -185,7 +218,16 @@ final class InvoiceEditorModel {
             clients = try await auth.api.clients()
             if editing == nil {
                 profile = try await auth.api.profile()
-                if invoiceNumber.isEmpty { invoiceNumber = try await auth.api.nextInvoiceNumber() }
+                if invoiceNumber.isEmpty {
+                    let next = try await auth.api.nextInvoiceNumber()
+                    invoiceNumber = next
+                    // The number filled in for you isn't something you entered
+                    if let o = opened {
+                        opened = Entered(clientId: o.clientId, showName: o.showName, invoiceNumber: next,
+                                         invoiceDate: o.invoiceDate, notes: o.notes, attention: o.attention,
+                                         painted: o.painted, expenses: o.expenses)
+                    }
+                }
             }
             loaded = true
             loadError = nil

@@ -24,21 +24,23 @@ export const ConsentForm = () => {
   };
 
   return (
-    <div className="mt-6 flex gap-3">
+    // The decision sits in the surface's quiet foot band, Allow on the right
+    // as in every other dialog
+    <div className="bg-surface-sub flex flex-col-reverse gap-2 border-t px-6 py-4 sm:flex-row sm:justify-end sm:px-8">
       <Button
-        className="flex-1"
-        disabled={pending !== null}
-        onClick={() => answer(true)}
-      >
-        {pending === "accept" ? "Connecting…" : "Allow"}
-      </Button>
-      <Button
-        className="flex-1"
         variant="outline"
+        className="max-sm:h-11"
         disabled={pending !== null}
         onClick={() => answer(false)}
       >
         Cancel
+      </Button>
+      <Button
+        className="max-sm:h-11"
+        disabled={pending !== null}
+        onClick={() => answer(true)}
+      >
+        {pending === "accept" ? "Connecting…" : "Allow"}
       </Button>
     </div>
   );

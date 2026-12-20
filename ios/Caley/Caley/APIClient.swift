@@ -4,11 +4,14 @@ enum APIError: LocalizedError {
     case unauthorized
     case server(String)
     case network(Error)
+    /// The reply didn't decode: the server has changed in a way this build doesn't know about
+    case unreadable
 
     var errorDescription: String? {
         switch self {
         case .unauthorized: "Your session has expired. Sign in again."
         case .server(let message): message
+        case .unreadable: ServerMessage.unreadable
         case .network(let error):
             (error as? URLError)?.isOffline == true
                 ? "You're offline. Check your connection and try again."
@@ -47,15 +50,20 @@ struct APIClient {
         return req
     }
 
-    private func perform(_ req: URLRequest) async throws -> (Data, HTTPURLResponse) {
+    /// `refusalOn401` names the body's `error` that means "your password was wrong" rather than
+    /// "your session has gone", for the one route that answers a wrong password with 401
+    private func perform(_ req: URLRequest, refusalOn401: String? = nil) async throws -> (Data, HTTPURLResponse) {
         do {
             let (data, response) = try await Self.session.data(for: req)
             guard let http = response as? HTTPURLResponse else { throw APIError.server("Bad response") }
-            if http.statusCode == 401 { throw APIError.unauthorized }
+            let body = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+            if http.statusCode == 401 {
+                if let refusalOn401, body?["error"] as? String == refusalOn401 { throw APIError.server(refusalOn401) }
+                throw APIError.unauthorized
+            }
             guard (200..<300).contains(http.statusCode) else {
-                let message = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])
-                    .flatMap { ($0["error"] ?? $0["message"]) as? String }
-                throw APIError.server(message ?? "Request failed (\(http.statusCode))")
+                let message = (body?["error"] ?? body?["message"]) as? String
+                throw APIError.server(ServerMessage.text(status: http.statusCode, code: body?["code"] as? String, message: message))
             }
             // Any answer at all means the connection works, so saved copies are no longer what's showing
             await Connectivity.shared.reachedServer()
@@ -73,7 +81,12 @@ struct APIClient {
             let (data, _) = try await perform(try request(path, method: method, body: body))
             let value: T
             do { value = try decoder.decode(T.self, from: data) }
-            catch { throw APIError.server("Unexpected response: \(error)") }
+            catch {
+                #if DEBUG
+                print("APIClient: couldn't decode \(T.self) from \(path): \(error)")
+                #endif
+                throw APIError.unreadable
+            }
             if saves { DiskCache.write(data, for: path) }
             return value
         } catch APIError.network(let underlying) where saves && (underlying as? URLError)?.isOffline == true {
@@ -98,12 +111,48 @@ struct APIClient {
             (_, http) = try await client.perform(req)
         } catch APIError.unauthorized {
             // No session exists yet, so a 401 here means the credentials were refused
-            throw APIError.server("Email or password is incorrect.")
+            throw APIError.server(ServerMessage.wrongCredentials)
         }
         guard let token = http.value(forHTTPHeaderField: "set-auth-token") else {
             throw APIError.server("The server did not return a session token.")
         }
         return token
+    }
+
+    /// Creates an account with the fields the web's sign-up sends. Returns the bearer token when the
+    /// server signs the new account straight in, or nil when the email has to be confirmed first
+    /// (production): then it opens no session and sends a link instead.
+    static func signUp(firstName: String, lastName: String, email: String, password: String) async throws -> String? {
+        let client = APIClient(token: nil)
+        struct Body: Encodable {
+            let email: String
+            let password: String
+            let name: String
+            let firstName: String
+            let lastName: String
+            let fullName: String
+            /// Where the confirmation link lands, signed in, as on the web
+            let callbackURL: String
+        }
+        let fullName = "\(firstName) \(lastName)".trimmingCharacters(in: .whitespaces)
+        let body = Body(email: email, password: password, name: fullName, firstName: firstName, lastName: lastName,
+                        fullName: fullName, callbackURL: "/dashboard")
+        let req = try client.request("api/auth/sign-up/email", method: "POST", body: body)
+        let (_, http) = try await client.perform(req)
+        guard let token = http.value(forHTTPHeaderField: "set-auth-token"), !token.isEmpty else { return nil }
+        return token
+    }
+
+    /// Deletes the account and everything in it. A wrong password is refused with nothing deleted.
+    func deleteAccount(password: String) async throws {
+        struct Body: Encodable { let password: String; let confirmation: String }
+        let req = try request("api/account/delete", method: "POST",
+                              body: Body(password: password, confirmation: "DELETE MY ACCOUNT"))
+        do {
+            _ = try await perform(req, refusalOn401: "Invalid password")
+        } catch APIError.server(let message) where message == "Invalid password" {
+            throw APIError.server(AccountDeletionCopy.wrongPassword)
+        }
     }
 
     func session() async throws -> Session? {

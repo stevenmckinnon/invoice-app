@@ -45,7 +45,7 @@ export const EditorEditCard = ({
 
   return (
     <div
-      className={cn("rounded-2xl px-3 py-2.5 text-sm", className)}
+      className={cn("rounded-panel px-3 py-2.5 text-sm", className)}
       aria-live="polite"
     >
       <div className="flex items-center gap-2">
@@ -78,7 +78,7 @@ export const EditorEditCard = ({
         )}
       </div>
       {(failed || rejected.length > 0) && (
-        <ul className="text-destructive mt-1 space-y-0.5 pl-7 text-xs">
+        <ul className="text-destructive text-label mt-1 space-y-0.5 pl-7">
           {failed && <li>{part.errorText}</li>}
           {rejected.map((reason) => (
             <li key={reason}>{reason}</li>
@@ -86,7 +86,7 @@ export const EditorEditCard = ({
         </ul>
       )}
       {output && (
-        <p className="text-muted-foreground mt-1 pl-7 text-xs">
+        <p className="text-muted-foreground text-label mt-1 pl-7">
           In the editor, not saved yet
         </p>
       )}

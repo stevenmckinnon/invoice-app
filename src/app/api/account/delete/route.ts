@@ -3,6 +3,17 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { checkRateLimit, type RateLimitWindow } from "@/lib/rate-limit";
+import { readJson, routeError } from "@/lib/route-error";
+
+/**
+ * Password guesses per account. Whoever holds a stolen session cookie could
+ * otherwise guess the password here without limit, and with it take the
+ * account for good. Counted in Postgres, so it holds across instances.
+ */
+const ACCOUNT_DELETE_RATE_LIMITS: RateLimitWindow[] = [
+  { name: "account-delete", limit: 5, windowMs: 10 * 60 * 1000 },
+];
 
 export const POST = async (req: NextRequest) => {
   try {
@@ -14,14 +25,30 @@ export const POST = async (req: NextRequest) => {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const body = await req.json();
-    const { password, confirmation } = body;
+    const body = await readJson(req);
+    const { password, confirmation } = (
+      typeof body === "object" && body !== null ? body : {}
+    ) as { password?: unknown; confirmation?: unknown };
 
     // Verify confirmation text
     if (confirmation !== "DELETE MY ACCOUNT") {
       return NextResponse.json(
         { error: "Invalid confirmation text" },
         { status: 400 },
+      );
+    }
+
+    const limit = await checkRateLimit(session.user.id, ACCOUNT_DELETE_RATE_LIMITS);
+    if (!limit.ok) {
+      const minutes = Math.ceil(limit.retryAfterSeconds / 60);
+      return NextResponse.json(
+        {
+          error: `Too many password attempts. Try again in ${minutes} minute${minutes === 1 ? "" : "s"}.`,
+        },
+        {
+          status: 429,
+          headers: { "Retry-After": String(limit.retryAfterSeconds) },
+        },
       );
     }
 
@@ -59,11 +86,7 @@ export const POST = async (req: NextRequest) => {
       success: true,
       message: "Account deleted successfully",
     });
-  } catch (error) {
-    console.error("Error deleting account:", error);
-    return NextResponse.json(
-      { error: "Failed to delete account" },
-      { status: 500 },
-    );
+  } catch (err) {
+    return await routeError(err, { fallback: "Failed to delete account" });
   }
 };

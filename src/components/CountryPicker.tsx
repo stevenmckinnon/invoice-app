@@ -22,7 +22,6 @@ import {
 } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 
-
 // Transform countries data
 const countryOptions = countries
   .map((country) => ({
@@ -37,12 +36,17 @@ interface CountryPickerProps {
   value?: string;
   onChange: (value: string) => void;
   disabled?: boolean;
+  /** Passed on by FormControl, so the field's label names the picker */
+  id?: string;
+  "aria-describedby"?: string;
+  "aria-invalid"?: boolean;
 }
 
 export function CountryPicker({
   value,
   onChange,
   disabled,
+  ...control
 }: CountryPickerProps) {
   const [open, setOpen] = React.useState(false);
 
@@ -58,24 +62,31 @@ export function CountryPicker({
             variant="outline"
             role="combobox"
             aria-expanded={open}
-            className="w-full justify-between bg-transparent"
+            className="w-full justify-between px-3 font-normal has-[>svg]:px-3"
             disabled={disabled}
+            {...control}
           />
         }
       >
         {selectedCountry ? (
-          <span className="flex items-center gap-2">
-            <span className="text-lg">{selectedCountry.flag}</span>
-            {selectedCountry.label}
+          <span className="flex min-w-0 items-center gap-2">
+            <span aria-hidden="true">{selectedCountry.flag}</span>
+            <span className="truncate">{selectedCountry.label}</span>
           </span>
         ) : (
-          "Select country..."
+          <span className="text-muted-foreground">Select country…</span>
         )}
-        <HugeiconsIcon icon={ArrowUpDownIcon} className="ml-2 h-4 w-4 shrink-0 opacity-50" />
+        <HugeiconsIcon
+          icon={ArrowUpDownIcon}
+          className="text-muted-foreground ml-2 size-4 shrink-0"
+        />
       </PopoverTrigger>
       <PopoverContent className="w-full p-0" align="start">
         <Command>
-          <CommandInput placeholder="Search country..." />
+          <CommandInput
+            placeholder="Search countries…"
+            aria-label="Search countries"
+          />
           <CommandList>
             <CommandEmpty>No country found.</CommandEmpty>
             <CommandGroup>
@@ -88,11 +99,16 @@ export function CountryPicker({
                     setOpen(false);
                   }}
                 >
-                  <HugeiconsIcon icon={Tick01Icon} className={cn(
-                                            "mr-2 h-4 w-4",
-                                            value === country.value ? "opacity-100" : "opacity-0",
-                                          )} />
-                  <span className="mr-2 text-lg">{country.flag}</span>
+                  <HugeiconsIcon
+                    icon={Tick01Icon}
+                    className={cn(
+                      "text-primary mr-2 size-4",
+                      value === country.value ? "opacity-100" : "opacity-0",
+                    )}
+                  />
+                  <span className="mr-2" aria-hidden="true">
+                    {country.flag}
+                  </span>
                   {country.label}
                 </CommandItem>
               ))}

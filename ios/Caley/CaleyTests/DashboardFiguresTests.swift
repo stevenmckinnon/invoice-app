@@ -49,10 +49,39 @@ final class DashboardFiguresTests: XCTestCase {
 
     func testInvoicedThisMonthGoesByTheInvoiceDate() throws {
         let invoices = [
-            try item("2026-11-01", "200", "draft"),
+            try item("2026-11-01", "200", "sent"),
             try item("2026-10-31", "999", "sent"),
         ]
         XCTAssertEqual(DashboardSummary(invoices: invoices, now: now).invoicedThisMonth, 200)
+    }
+
+    /// A draft this month changes none of the money figures, and shows as its own line. The web's
+    /// "drafts never count as invoiced" holds the same.
+    func testADraftThisMonthIsNotInvoiced() throws {
+        let sent = [
+            try item("2026-05-18", "1000", "paid"),
+            try item("2026-11-01", "400", "sent"),
+            try item("2026-10-02", "600", "overdue"),
+            try item("2025-11-01", "500", "paid"),
+        ]
+        let withDraft = sent + [
+            try item("2026-11-02", "5000", "draft"),
+            try item("2026-11-02", "900", "void"),
+        ]
+        let before = DashboardSummary(invoices: sent, now: now)
+        let after = DashboardSummary(invoices: withDraft, now: now)
+        XCTAssertEqual(after.invoiced, 2000)
+        XCTAssertEqual(after.invoiced, before.invoiced)
+        XCTAssertEqual(after.invoicedThisMonth, 400)
+        XCTAssertEqual(after.invoicedThisMonth, before.invoicedThisMonth)
+        XCTAssertEqual(after.monthBars, before.monthBars)
+        XCTAssertEqual(after.monthBars[7].value, 400)
+        XCTAssertEqual(after.issuedInYear.count, 3)
+        XCTAssertEqual(after.outstanding, before.outstanding)
+        XCTAssertEqual(after.paid, before.paid)
+        XCTAssertEqual(DashboardSummary.total(after.list(.draft)), 5000)
+        // The widgets read the same figure
+        XCTAssertEqual(WidgetSnapshot(invoices: withDraft, now: now).invoiced, 2000)
     }
 
     func testBarsRunAprilToMarchWithMonthsToComeEmpty() throws {

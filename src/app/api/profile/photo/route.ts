@@ -4,8 +4,15 @@ import sharp from "sharp";
 
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { RequestError, routeError } from "@/lib/route-error";
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
+/** Formats sharp may read; the label the browser sends isn't trusted */
+const READABLE_FORMATS = new Set(["jpeg", "png", "webp"]);
+/** A 40-megapixel photo is plenty; past that it's a decompression bomb */
+const MAX_INPUT_PIXELS = 40_000_000;
+const UNREADABLE_MESSAGE =
+  "That file isn't an image we can read. Upload a JPEG, PNG or WebP.";
 const ACCEPTED_FILE_TYPES = [
   "image/jpeg",
   "image/jpg",
@@ -62,10 +69,12 @@ export const POST = async (req: NextRequest) => {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const formData = await req.formData();
-    const file = formData.get("file") as File;
+    const formData = await req.formData().catch(() => {
+      throw new RequestError("Send the photo as a file upload.");
+    });
+    const file = formData.get("file");
 
-    if (!file) {
+    if (!(file instanceof File)) {
       return NextResponse.json({ error: "No file provided" }, { status: 400 });
     }
 
@@ -91,13 +100,26 @@ export const POST = async (req: NextRequest) => {
 
     // 256px at quality 80 — the old 128px/q70 existed to keep the base64 small
     // enough for the session cookie, which no longer applies
-    const optimizedBuffer = await sharp(buffer)
-      .resize(256, 256, {
-        fit: "cover",
-        position: "center",
-      })
-      .jpeg({ quality: 80 })
-      .toBuffer();
+    // A corrupt file, or one labelled PNG that isn't (a renamed HEIC), is
+    // the caller's to fix, not a fault of ours
+    let optimizedBuffer: Buffer;
+    try {
+      const image = sharp(buffer, { limitInputPixels: MAX_INPUT_PIXELS });
+      const { format } = await image.metadata();
+      if (!format || !READABLE_FORMATS.has(format)) {
+        throw new RequestError(UNREADABLE_MESSAGE);
+      }
+      optimizedBuffer = await image
+        .resize(256, 256, {
+          fit: "cover",
+          position: "center",
+        })
+        .jpeg({ quality: 80 })
+        .toBuffer();
+    } catch (err) {
+      if (err instanceof RequestError) throw err;
+      throw new RequestError(UNREADABLE_MESSAGE);
+    }
 
     // Prisma's Bytes maps to Uint8Array<ArrayBuffer>; Node's Buffer is typed
     // over the wider ArrayBufferLike, so copy into a plain view
@@ -128,12 +150,8 @@ export const POST = async (req: NextRequest) => {
     ]);
 
     return NextResponse.json(updatedUser);
-  } catch (error) {
-    console.error("Error uploading photo:", error);
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 },
-    );
+  } catch (err) {
+    return await routeError(err, { fallback: "Failed to upload your photo" });
   }
 };
 
@@ -157,11 +175,7 @@ export const DELETE = async () => {
     ]);
 
     return NextResponse.json(updatedUser);
-  } catch (error) {
-    console.error("Error deleting photo:", error);
-    return NextResponse.json(
-      { error: "Internal server error" },
-      { status: 500 },
-    );
+  } catch (err) {
+    return await routeError(err, { fallback: "Failed to remove your photo" });
   }
 };

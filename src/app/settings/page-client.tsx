@@ -1,7 +1,11 @@
 "use client";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
-import { Alert01Icon, Camera01Icon, ComputerIcon, Delete02Icon, Key01Icon, Loading02Icon, MoonIcon, Settings01Icon, Shield01Icon, Sun01Icon } from "@hugeicons/core-free-icons";
+import {
+  Camera01Icon,
+  Delete02Icon,
+  Loading02Icon,
+} from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
@@ -9,6 +13,8 @@ import { useRouter } from "next/navigation";
 import { useTheme } from "next-themes";
 import { toast } from "sonner";
 
+import { FormSection } from "@/components/FormSection";
+import { LoadError } from "@/components/LoadError";
 import { PageHeader } from "@/components/PageHeader";
 import {
   AlertDialog,
@@ -21,14 +27,8 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -40,11 +40,22 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useThemeTransition } from "@/components/ui/shadcn-io/theme-toggle-button";
-import { Switch } from "@/components/ui/switch";
 import { useRevokeSession, useSessions } from "@/hooks/use-sessions";
 import { changePassword, signOut, useSession } from "@/lib/auth-client";
 import { AVATAR_TINT_CLASS, avatarTintStyle } from "@/lib/avatar";
+import { radioKeyTarget } from "@/lib/day-keyboard";
 import { cn } from "@/lib/utils";
+
+import { ConnectedApps } from "./ConnectedApps";
+import { ExportData } from "./ExportData";
+
+const THEMES = [
+  { value: "light", label: "Light" },
+  { value: "dark", label: "Dark" },
+  { value: "system", label: "Match system" },
+] as const;
+
+type ThemeChoice = (typeof THEMES)[number]["value"];
 
 const SettingsPage = () => {
   const { startTransition } = useThemeTransition();
@@ -52,7 +63,14 @@ const SettingsPage = () => {
   const { data: session } = useSession();
   const router = useRouter();
   const queryClient = useQueryClient();
-  const { data: sessions = [], isLoading: loadingSessions } = useSessions();
+  const {
+    data: sessions = [],
+    isLoading: loadingSessions,
+    isError: sessionsFailed,
+    refetch: refetchSessions,
+    isRefetching: refetchingSessions,
+  } = useSessions();
+  const themeRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const revokeSessionMutation = useRevokeSession();
 
   // Password Change State
@@ -79,15 +97,15 @@ const SettingsPage = () => {
 
   const handlePasswordChange = async () => {
     if (passwordData.newPassword !== passwordData.confirmPassword) {
-      toast.error("Passwords don't match", {
-        description: "Please make sure both passwords are the same.",
+      toast.error("The new passwords don't match", {
+        description: "Type the same new password in both boxes.",
       });
       return;
     }
 
     if (passwordData.newPassword.length < 8) {
-      toast.error("Password too short", {
-        description: "Password must be at least 8 characters long.",
+      toast.error("That password is too short", {
+        description: "Use at least 8 characters.",
       });
       return;
     }
@@ -101,18 +119,17 @@ const SettingsPage = () => {
       });
 
       if (result.error) {
-        toast.error("Failed to change password", {
+        toast.error("Your password wasn't changed", {
           description:
             result.error.message ||
-            "Please check your current password and try again.",
+            "Check your current password and try again.",
         });
         setChangingPassword(false);
         return;
       }
 
-      toast.success("Password changed successfully!", {
-        description:
-          "Your password has been updated. Other sessions have been revoked.",
+      toast.success("Password changed", {
+        description: "You've been signed out everywhere else.",
       });
 
       setShowPasswordDialog(false);
@@ -124,8 +141,8 @@ const SettingsPage = () => {
       queryClient.invalidateQueries({ queryKey: ["sessions"] }); // Refresh sessions list
     } catch (error) {
       console.error("Error changing password:", error);
-      toast.error("Failed to change password", {
-        description: "An unexpected error occurred. Please try again.",
+      toast.error("Your password wasn't changed", {
+        description: "Check your connection and try again.",
       });
     } finally {
       setChangingPassword(false);
@@ -138,9 +155,7 @@ const SettingsPage = () => {
 
   const handleDeleteAccount = async () => {
     if (deleteData.confirmation !== "DELETE MY ACCOUNT") {
-      toast.error("Invalid confirmation", {
-        description: 'Please type "DELETE MY ACCOUNT" to confirm.',
-      });
+      toast.error("Type DELETE MY ACCOUNT to confirm");
       return;
     }
 
@@ -153,10 +168,7 @@ const SettingsPage = () => {
       });
 
       if (response.ok) {
-        toast.success("Account deleted", {
-          description:
-            "Your account and all data have been permanently deleted.",
-        });
+        toast.success("Your account has been deleted");
 
         // Sign out, drop the deleted account's cached queries, and leave
         // settings out of history so Back can't return to it
@@ -165,31 +177,39 @@ const SettingsPage = () => {
         router.replace("/");
       } else {
         const error = await response.json();
-        toast.error("Failed to delete account", {
+        toast.error("Your account wasn't deleted", {
           description: error.error,
         });
         setDeletingAccount(false);
       }
     } catch (error) {
       console.error("Error deleting account:", error);
-      toast.error("Failed to delete account");
+      toast.error("Your account wasn't deleted", {
+        description: "Check your connection and try again.",
+      });
       setDeletingAccount(false);
     }
   };
 
+  // Most specific first: Edge's agent says Chrome, and Chrome's says Safari
   const getBrowserInfo = (userAgent: string | null) => {
-    if (!userAgent) return "Unknown Browser";
-
-    if (userAgent.includes("Chrome")) return "Chrome";
+    if (!userAgent) return "Unknown browser";
+    if (userAgent.includes("Caley")) return "Caley for iPhone";
+    if (userAgent.includes("Edg")) return "Edge";
     if (userAgent.includes("Firefox")) return "Firefox";
+    if (userAgent.includes("Chrome")) return "Chrome";
     if (userAgent.includes("Safari")) return "Safari";
-    if (userAgent.includes("Edge")) return "Edge";
-    return "Unknown Browser";
+    return "Unknown browser";
   };
 
-  const handleThemeToggle = (theme: "light" | "dark") => {
+  const handleThemeToggle = (theme: ThemeChoice) => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setTheme(theme);
+      return;
+    }
     // Inject animation styles for theme transitions
-    const styleId = `theme-transition-${Date.now()}`;
+    const styleId = "theme-transition";
+    document.getElementById(styleId)?.remove();
     const style = document.createElement("style");
     style.id = styleId;
 
@@ -253,13 +273,15 @@ const SettingsPage = () => {
         window.location.reload();
       } else {
         const error = await response.json();
-        toast.error("Failed to upload photo", {
+        toast.error("Your photo wasn't uploaded", {
           description: error.error,
         });
       }
     } catch (error) {
       console.error("Error uploading photo:", error);
-      toast.error("Failed to upload photo");
+      toast.error("Your photo wasn't uploaded", {
+        description: "Check your connection and try again.",
+      });
     } finally {
       setUploadingPhoto(false);
     }
@@ -278,13 +300,15 @@ const SettingsPage = () => {
         window.location.reload();
       } else {
         const error = await response.json();
-        toast.error("Failed to delete photo", {
+        toast.error("Your photo wasn't removed", {
           description: error.error,
         });
       }
     } catch (error) {
       console.error("Error deleting photo:", error);
-      toast.error("Failed to delete photo");
+      toast.error("Your photo wasn't removed", {
+        description: "Check your connection and try again.",
+      });
     } finally {
       setDeletingPhoto(false);
     }
@@ -295,298 +319,284 @@ const SettingsPage = () => {
   if (!session?.user) {
     return (
       <div className="flex min-h-[100dvh] items-center justify-center">
-        <HugeiconsIcon icon={Loading02Icon} className="h-8 w-8 animate-spin" />
+        <HugeiconsIcon
+          icon={Loading02Icon}
+          className="text-muted-foreground size-6 animate-spin motion-reduce:animate-none"
+          aria-label="Loading"
+        />
       </div>
     );
   }
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-6 p-6 py-10 md:pb-8">
-      <PageHeader
-        title="Account Settings"
-        subtitle="Manage your account security and preferences"
-      />
+    <div className="mx-auto grid w-full max-w-4xl grid-cols-1 gap-6 p-6 py-10 md:pb-8">
+      <PageHeader title="Account" />
 
-      {/* General Preferences */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <HugeiconsIcon icon={Settings01Icon} className="h-5 w-5" />
-            General Preferences
-          </CardTitle>
-          <CardDescription>Manage your preferences</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="flex items-center justify-between">
-            <div className="space-y-0.5">
-              <Label htmlFor="theme">Theme</Label>
-              <p className="text-muted-foreground text-sm">
-                Change the theme of the app
-              </p>
-            </div>
-            <div
-              className="group inline-flex items-center gap-2"
-              data-state={theme === "dark" ? "checked" : "unchecked"}
-            >
-              <span
-                id="theme-light"
-                className="group-data-[state=checked]:text-muted-foreground/70 cursor-pointer text-left text-sm font-medium"
-                aria-controls="theme"
-                onClick={() => handleThemeToggle("light")}
-              >
-                <HugeiconsIcon icon={Sun01Icon} className="size-4" aria-hidden="true" />
-              </span>
-              <Switch
-                id="theme"
-                checked={theme === "dark"}
-                onCheckedChange={(checked) =>
-                  handleThemeToggle(checked ? "dark" : "light")
-                }
-                aria-labelledby="theme-dark theme-light"
-                aria-label="Toggle between dark and light mode"
-              />
-              <span
-                id="theme-dark"
-                className="group-data-[state=unchecked]:text-muted-foreground/70 cursor-pointer text-right text-sm font-medium"
-                aria-controls="theme"
-                onClick={() => handleThemeToggle("dark")}
-              >
-                <HugeiconsIcon icon={MoonIcon} className="size-4" aria-hidden="true" />
-              </span>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* Account Information */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <HugeiconsIcon icon={Shield01Icon} className="h-5 w-5" />
-            Account Information
-          </CardTitle>
-          <CardDescription>
-            Your account details and email address
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {/* Profile Photo */}
-          <div>
-            <Label>Profile Photo</Label>
-            <div className="mt-3 flex items-center gap-4">
-              <Avatar className="h-20 w-20">
-                <AvatarImage
-                  src={session.user.image || undefined}
-                  alt="Profile photo"
-                />
-                <AvatarFallback
-                  className={cn("text-xl font-semibold", AVATAR_TINT_CLASS)}
-                  style={avatarTintStyle(session.user.id)}
-                >
-                  {(session.user.name ||
-                    session.user.email ||
-                    "U")[0].toUpperCase()}
-                </AvatarFallback>
-              </Avatar>
-              <div className="space-y-2">
-                <div className="flex gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={uploadingPhoto}
-                    className="relative"
-                  >
-                    <HugeiconsIcon icon={Camera01Icon} className="mr-2 h-4 w-4" />
-                    {uploadingPhoto ? "Uploading..." : "Upload Photo"}
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/jpg,image/png,image/webp"
-                      onChange={handlePhotoUpload}
-                      disabled={uploadingPhoto}
-                      className="absolute inset-0 cursor-pointer opacity-0"
-                    />
-                  </Button>
-                  {session.user.image && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={deletingPhoto || uploadingPhoto}
-                      onClick={handlePhotoDelete}
-                    >
-                      {deletingPhoto ? (
-                        <>
-                          <HugeiconsIcon icon={Loading02Icon} className="mr-2 h-4 w-4 animate-spin" />
-                          Removing...
-                        </>
-                      ) : (
-                        <>
-                          <HugeiconsIcon icon={Delete02Icon} className="mr-2 h-4 w-4" />
-                          Remove
-                        </>
-                      )}
-                    </Button>
+      {/* You and this app: how it looks, your photo, how you sign in */}
+      <Card className="gap-0 py-0">
+        <FormSection title="Theme">
+          {/* A radio group is one Tab stop; the arrows choose within it */}
+          <div
+            role="radiogroup"
+            aria-label="Theme"
+            className="bg-muted inset-ring-border inline-flex max-w-full gap-0.5 rounded-[10px] p-[3px] inset-ring"
+            onKeyDown={(e) => {
+              const index = THEMES.findIndex((t) => t.value === theme);
+              const next = radioKeyTarget(
+                THEMES.length,
+                Math.max(index, 0),
+                e.key,
+              );
+              if (next === null) return;
+              e.preventDefault();
+              handleThemeToggle(THEMES[next]!.value);
+              themeRefs.current[next]?.focus();
+            }}
+          >
+            {THEMES.map((option, index) => {
+              const checked =
+                theme === option.value || (!theme && option.value === "system");
+              return (
+                <button
+                  key={option.value}
+                  ref={(el) => {
+                    themeRefs.current[index] = el;
+                  }}
+                  type="button"
+                  role="radio"
+                  aria-checked={checked}
+                  tabIndex={checked ? 0 : -1}
+                  onClick={() => handleThemeToggle(option.value)}
+                  className={cn(
+                    // 38px, so the track makes a 44px target
+                    "focus-visible:ring-ring rounded-control h-[38px] px-3.5 text-sm font-medium whitespace-nowrap transition-[color,background-color,box-shadow] duration-120 outline-none focus-visible:ring-2 motion-reduce:transition-none",
+                    checked
+                      ? "bg-card dark:bg-tile text-foreground shadow-raised"
+                      : "text-foreground-2 hover:text-foreground",
                   )}
-                </div>
-                <p className="text-muted-foreground text-xs">
-                  JPG, PNG or WebP. Max 512KB. Will be optimized to 128x128px.
-                </p>
-              </div>
+                >
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
+        </FormSection>
+
+        <FormSection
+          title="Profile photo"
+          description="JPG, PNG or WebP, up to 512 KB. Resized to 128 × 128 px."
+        >
+          <div className="flex flex-wrap items-center gap-4">
+            <Avatar className="size-14">
+              <AvatarImage
+                src={session.user.image || undefined}
+                alt="Your profile photo"
+              />
+              <AvatarFallback
+                className={cn("text-lg font-semibold", AVATAR_TINT_CLASS)}
+                style={avatarTintStyle(session.user.id)}
+              >
+                {(session.user.name ||
+                  session.user.email ||
+                  "U")[0].toUpperCase()}
+              </AvatarFallback>
+            </Avatar>
+            <div className="flex flex-wrap gap-2">
+              {/* A real label for the file input, so it's one Tab stop
+                  with a name and a visible focus ring */}
+              <label
+                className={cn(
+                  buttonVariants({ variant: "outline" }),
+                  "focus-within:ring-ring focus-within:ring-offset-background cursor-pointer focus-within:ring-2 focus-within:ring-offset-2 max-sm:h-11",
+                  uploadingPhoto && "pointer-events-none opacity-45",
+                )}
+              >
+                <HugeiconsIcon icon={Camera01Icon} />
+                {uploadingPhoto ? "Uploading…" : "Upload photo"}
+                <input
+                  type="file"
+                  accept="image/jpeg,image/jpg,image/png,image/webp"
+                  onChange={handlePhotoUpload}
+                  disabled={uploadingPhoto}
+                  className="sr-only"
+                />
+              </label>
+              {session.user.image && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="max-sm:h-11"
+                  disabled={deletingPhoto || uploadingPhoto}
+                  onClick={handlePhotoDelete}
+                >
+                  {deletingPhoto ? (
+                    <>
+                      <HugeiconsIcon
+                        icon={Loading02Icon}
+                        className="animate-spin motion-reduce:animate-none"
+                      />
+                      Removing…
+                    </>
+                  ) : (
+                    <>
+                      <HugeiconsIcon icon={Delete02Icon} />
+                      Remove
+                    </>
+                  )}
+                </Button>
+              )}
             </div>
           </div>
-          <div>
-            <Label>Email Address</Label>
-            <Input
-              value={session.user.email || ""}
-              disabled
-              className="mt-1.5"
-            />
-            <p className="text-muted-foreground mt-1 text-sm">
-              Your email address cannot be changed
-            </p>
+        </FormSection>
+
+        <FormSection
+          title="Email and password"
+          description="Your email can't be changed."
+        >
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+            <div className="min-w-0">
+              <p className="text-muted-foreground text-label">Email</p>
+              <p className="font-medium break-all">{session.user.email}</p>
+            </div>
+            <Button
+              onClick={() => setShowPasswordDialog(true)}
+              variant="outline"
+              className="max-sm:h-11"
+            >
+              Change password
+            </Button>
           </div>
-          <div>
-            <Label>Account ID</Label>
-            <Input
-              value={session.user.id}
-              disabled
-              className="mt-1.5 font-mono text-xs"
-            />
-          </div>
-        </CardContent>
+        </FormSection>
       </Card>
 
-      {/* Password & Security */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <HugeiconsIcon icon={Key01Icon} className="h-5 w-5" />
-            Password & Security
-          </CardTitle>
-          <CardDescription>
-            Manage your password and account security
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Button onClick={() => setShowPasswordDialog(true)} variant="outline">
-            Change Password
-          </Button>
-        </CardContent>
-      </Card>
-
-      {/* Active Sessions */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <HugeiconsIcon icon={ComputerIcon} className="h-5 w-5" />
-            Active Sessions
-          </CardTitle>
-          <CardDescription>
-            Manage devices and sessions where you&apos;re currently signed in
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
+      {/* Where your account reaches: devices, apps, and a copy of it all */}
+      <Card className="gap-0 py-0">
+        <FormSection
+          title="Where you're signed in"
+          description="Revoking signs that device out."
+        >
           {loadingSessions ? (
             <div className="text-muted-foreground flex items-center gap-2">
-              <HugeiconsIcon icon={Loading02Icon} className="h-4 w-4 animate-spin" />
-              <span className="text-sm">Loading sessions...</span>
+              <HugeiconsIcon
+                icon={Loading02Icon}
+                className="size-4 animate-spin motion-reduce:animate-none"
+              />
+              <span className="text-sm">Loading…</span>
             </div>
-          ) : sessions.length === 0 ? (
-            <p className="text-muted-foreground text-sm">
-              No active sessions found
-            </p>
+          ) : sessionsFailed ? (
+            <LoadError
+              title="Couldn't load where you're signed in"
+              detail="Check your connection and try again."
+              onRetry={() => void refetchSessions()}
+              retrying={refetchingSessions}
+            />
           ) : (
-            <div className="space-y-3">
-              {sessions.map((sess) => {
-                const isCurrentSession = sess.id === currentSessionId;
-                return (
-                  <div
-                    key={sess.id}
-                    className="flex items-center justify-between gap-4 rounded-lg border p-3"
-                  >
-                    <div className="flex-1">
-                      <div className="flex items-center gap-2">
-                        <p className="text-sm font-medium">
-                          {getBrowserInfo(sess.userAgent)}
+            <ul className="-my-3 divide-y">
+              {/* This device first: it's the one you can't revoke */}
+              {[...sessions]
+                .sort(
+                  (a, b) =>
+                    Number(b.id === currentSessionId) -
+                    Number(a.id === currentSessionId),
+                )
+                .map((sess) => {
+                  const isCurrentSession = sess.id === currentSessionId;
+                  const browser = getBrowserInfo(sess.userAgent);
+                  const signedIn = format(
+                    new Date(sess.createdAt),
+                    "d MMM yyyy 'at' HH:mm",
+                  );
+                  return (
+                    <li
+                      key={sess.id}
+                      className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 py-3"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                          <p className="font-medium">{browser}</p>
+                          {isCurrentSession && (
+                            <span className="text-foreground-2 text-label flex items-center gap-1.5">
+                              <span
+                                aria-hidden="true"
+                                className="bg-primary size-[7px] rounded-full"
+                              />
+                              This device
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-muted-foreground text-label mt-0.5 [overflow-wrap:anywhere] break-words">
+                          Signed in {signedIn}
+                          {sess.ipAddress ? ` · ${sess.ipAddress}` : ""}
                         </p>
-                        {isCurrentSession && (
-                          <span className="bg-primary/10 text-primary rounded-full px-2 py-0.5 text-xs">
-                            Current
-                          </span>
-                        )}
                       </div>
-                      <p className="text-muted-foreground mt-1 text-xs">
-                        {sess.ipAddress || "Unknown IP"} • Signed in{" "}
-                        {format(
-                          new Date(sess.createdAt),
-                          "d MMM yyyy 'at' HH:mm",
-                        )}
-                      </p>
-                      <p className="text-muted-foreground text-xs">
-                        Expires {format(new Date(sess.expiresAt), "d MMM yyyy")}
-                      </p>
-                    </div>
-                    {!isCurrentSession && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => handleRevokeSession(sess.id)}
-                      >
-                        Revoke
-                      </Button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
+                      {!isCurrentSession && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          className="max-sm:h-11"
+                          aria-label={`Revoke ${browser}, signed in ${signedIn}`}
+                          onClick={() => handleRevokeSession(sess.id)}
+                          disabled={
+                            revokeSessionMutation.isPending &&
+                            revokeSessionMutation.variables === sess.id
+                          }
+                        >
+                          Revoke
+                        </Button>
+                      )}
+                    </li>
+                  );
+                })}
+            </ul>
           )}
-        </CardContent>
+        </FormSection>
+
+        <FormSection title="Connected apps">
+          <ConnectedApps />
+        </FormSection>
+
+        <FormSection
+          title="Your data"
+          description="A JSON file of your details, clients, invoices, pencils and chats."
+        >
+          <ExportData />
+        </FormSection>
       </Card>
 
-      {/* Danger Zone */}
-      <Card className="border-destructive">
-        <CardHeader>
-          <CardTitle className="text-destructive flex items-center gap-2">
-            <HugeiconsIcon icon={Alert01Icon} className="h-5 w-5" />
-            Danger Zone
-          </CardTitle>
-          <CardDescription>
-            Irreversible actions that will permanently affect your account
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-3">
-            <div>
-              <h4 className="mb-1 text-sm font-medium">Delete Account</h4>
-              <p className="text-muted-foreground mb-3 text-sm">
-                Permanently delete your account and all associated data. This
-                action cannot be undone.
-              </p>
-              <Button
-                variant="destructive"
-                onClick={() => setShowDeleteDialog(true)}
-              >
-                <HugeiconsIcon icon={Delete02Icon} className="mr-2 h-4 w-4" />
-                Delete Account
-              </Button>
-            </div>
+      {/* Quiet until you mean it: the red is saved for the last step */}
+      <Card className="gap-0 py-0">
+        <FormSection
+          title="Delete account"
+          description="It can't be undone, so export your data first if you want a copy."
+        >
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+            <p className="text-foreground-2 max-w-[52ch] text-sm text-pretty">
+              Deletes your account and everything in it: your details, clients,
+              invoices, pencils and chats.
+            </p>
+            <Button
+              variant="outline"
+              className="text-destructive hover:text-destructive max-sm:h-11"
+              onClick={() => setShowDeleteDialog(true)}
+            >
+              Delete account
+            </Button>
           </div>
-        </CardContent>
+        </FormSection>
       </Card>
 
       {/* Password Change Dialog */}
       <Dialog open={showPasswordDialog} onOpenChange={setShowPasswordDialog}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Change Password</DialogTitle>
+            <DialogTitle>Change password</DialogTitle>
             <DialogDescription>
-              Enter your current password and choose a new one
+              You&apos;ll stay signed in here and be signed out everywhere else.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-4 py-4">
-            <div>
-              <Label htmlFor="current-password">Current Password</Label>
+          <div className="space-y-4 py-2">
+            <div className="grid gap-2">
+              <Label htmlFor="current-password">Current password</Label>
               <Input
                 id="current-password"
                 type="password"
@@ -598,11 +608,10 @@ const SettingsPage = () => {
                     currentPassword: e.target.value,
                   })
                 }
-                className="mt-1.5"
               />
             </div>
-            <div>
-              <Label htmlFor="new-password">New Password</Label>
+            <div className="grid gap-2">
+              <Label htmlFor="new-password">New password</Label>
               <Input
                 id="new-password"
                 type="password"
@@ -614,14 +623,13 @@ const SettingsPage = () => {
                     newPassword: e.target.value,
                   })
                 }
-                className="mt-1.5"
               />
-              <p className="text-muted-foreground mt-1 text-xs">
-                Must be at least 8 characters long
+              <p className="text-muted-foreground text-label">
+                At least 8 characters
               </p>
             </div>
-            <div>
-              <Label htmlFor="confirm-password">Confirm New Password</Label>
+            <div className="grid gap-2">
+              <Label htmlFor="confirm-password">New password again</Label>
               <Input
                 id="confirm-password"
                 type="password"
@@ -633,7 +641,6 @@ const SettingsPage = () => {
                     confirmPassword: e.target.value,
                   })
                 }
-                className="mt-1.5"
               />
             </div>
           </div>
@@ -655,11 +662,14 @@ const SettingsPage = () => {
             <Button onClick={handlePasswordChange} disabled={changingPassword}>
               {changingPassword ? (
                 <>
-                  <HugeiconsIcon icon={Loading02Icon} className="mr-2 h-4 w-4 animate-spin" />
-                  Changing...
+                  <HugeiconsIcon
+                    icon={Loading02Icon}
+                    className="animate-spin motion-reduce:animate-none"
+                  />
+                  Changing…
                 </>
               ) : (
-                "Change Password"
+                "Change password"
               )}
             </Button>
           </DialogFooter>
@@ -670,29 +680,15 @@ const SettingsPage = () => {
       <Dialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle className="text-destructive">
-              Delete Account
-            </DialogTitle>
+            <DialogTitle>Delete your account?</DialogTitle>
             <DialogDescription>
-              This action cannot be undone. All your data will be permanently
-              deleted.
+              Your details, clients, invoices, pencils and chats are deleted,
+              and you&apos;re signed out everywhere. This can&apos;t be undone.
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-4 py-4">
-            <div className="bg-destructive/10 border-destructive/20 rounded-lg border p-4">
-              <h4 className="mb-2 flex items-center gap-2 text-sm font-medium">
-                <HugeiconsIcon icon={Alert01Icon} className="h-4 w-4" />
-                Warning
-              </h4>
-              <ul className="text-muted-foreground list-inside list-disc space-y-1 text-sm">
-                <li>All your invoices will be deleted</li>
-                <li>Your profile information will be removed</li>
-                <li>All sessions will be terminated</li>
-                <li>This action cannot be reversed</li>
-              </ul>
-            </div>
-            <div>
-              <Label htmlFor="delete-password">Confirm Your Password</Label>
+          <div className="space-y-4 py-2">
+            <div className="grid gap-2">
+              <Label htmlFor="delete-password">Your password</Label>
               <Input
                 id="delete-password"
                 type="password"
@@ -701,11 +697,9 @@ const SettingsPage = () => {
                 onChange={(e) =>
                   setDeleteData({ ...deleteData, password: e.target.value })
                 }
-                className="mt-1.5"
-                placeholder="Enter your password"
               />
             </div>
-            <div>
+            <div className="grid gap-2">
               <Label htmlFor="delete-confirmation">
                 Type &quot;DELETE MY ACCOUNT&quot; to confirm
               </Label>
@@ -715,7 +709,6 @@ const SettingsPage = () => {
                 onChange={(e) =>
                   setDeleteData({ ...deleteData, confirmation: e.target.value })
                 }
-                className="mt-1.5"
                 placeholder="DELETE MY ACCOUNT"
               />
             </div>
@@ -752,11 +745,9 @@ const SettingsPage = () => {
       <AlertDialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Are you absolutely sure?</AlertDialogTitle>
+            <AlertDialogTitle>Delete your account now?</AlertDialogTitle>
             <AlertDialogDescription>
-              This is your last chance. Once you confirm, your account and all
-              associated data will be permanently deleted. This action cannot be
-              undone.
+              Everything in it is deleted for good.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -772,12 +763,18 @@ const SettingsPage = () => {
             <AlertDialogAction
               onClick={handleDeleteAccount}
               disabled={deletingAccount}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90 dark:bg-destructive/60 dark:hover:bg-destructive/70"
+              className={cn(
+                buttonVariants({ variant: "destructive" }),
+                "active:bg-destructive-hover",
+              )}
             >
               {deletingAccount ? (
                 <>
-                  <HugeiconsIcon icon={Loading02Icon} className="mr-2 h-4 w-4 animate-spin" />
-                  Deleting...
+                  <HugeiconsIcon
+                    icon={Loading02Icon}
+                    className="animate-spin motion-reduce:animate-none"
+                  />
+                  Deleting…
                 </>
               ) : (
                 "Yes, delete my account"

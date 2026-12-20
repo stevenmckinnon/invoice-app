@@ -23,7 +23,8 @@ final class WidgetTests: XCTestCase {
             try item("3", "2026-09-03", "400", "overdue"), try item("4", "2026-09-04", "800", "paid"),
         ]
         let summary = DashboardSummary(invoices: invoices, now: now)
-        XCTAssertEqual(summary.invoiced, 1500)
+        // The draft isn't invoiced until it goes out
+        XCTAssertEqual(summary.invoiced, 1400)
         XCTAssertEqual(summary.paid, 800)
         XCTAssertEqual(summary.outstanding, 600)
         XCTAssertEqual(summary.overdueCount, 1)
