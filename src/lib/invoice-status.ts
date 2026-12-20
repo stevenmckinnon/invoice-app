@@ -13,19 +13,25 @@ import type { IconSvgElement } from "@hugeicons/react";
 interface InvoiceStatusConfig {
   value: InvoiceStatus;
   label: string;
-  /** Solid dot used in status lists, selects and badges */
+  /** The status mark: a small dot (hollow for draft, a dash for void). Size
+   *  it where it's used; the shape and colour come from here */
   dotClass: string;
-  /** Tinted pill styling for the status badge */
+  /** Colour of the status word beside the mark (InvoiceStatusBadge) */
   badgeClass: string;
   /** Leading icon for list rows */
   icon: IconSvgElement;
-  /** Tinted square behind the row icon — colour always means the status */
+  /** Square behind a row icon. Neutral: the design says status with the
+   *  mark and the word, so colour isn't spent on tiles */
   tileClass: string;
 }
 
+const TILE = "bg-muted text-foreground-2";
+
 /**
- * Single source of truth for invoice status display — every dot, badge and
+ * Single source of truth for invoice status display: every mark, word and
  * select option derives from this so the colour language stays consistent.
+ * Draft is hollow, sent is the accent, paid green, overdue red with a halo,
+ * void a dash in the meta colour.
  */
 export const INVOICE_STATUSES: (InvoiceStatusConfig & {
   value: Exclude<InvoiceStatus, "void">;
@@ -33,39 +39,34 @@ export const INVOICE_STATUSES: (InvoiceStatusConfig & {
   {
     value: "draft",
     label: "Draft",
-    dotClass: "bg-gray-500",
-    badgeClass:
-      "bg-gray-100 text-gray-700 border-gray-200 dark:bg-gray-900 dark:text-gray-400 dark:border-gray-700",
+    dotClass: "rounded-full bg-transparent inset-ring-[1.5px] inset-ring-muted-foreground",
+    badgeClass: "text-foreground-2",
     icon: FileEditIcon,
-    tileClass: "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300",
+    tileClass: TILE,
   },
   {
     value: "sent",
     label: "Sent",
-    dotClass: "bg-blue-500",
-    badgeClass:
-      "bg-blue-100 text-blue-700 border-blue-200 dark:bg-blue-950 dark:text-blue-400 dark:border-blue-800",
+    dotClass: "rounded-full bg-primary",
+    badgeClass: "text-foreground-2",
     icon: SentIcon,
-    tileClass: "bg-blue-100 text-blue-600 dark:bg-blue-950 dark:text-blue-300",
+    tileClass: TILE,
   },
   {
     value: "paid",
     label: "Paid",
-    dotClass: "bg-green-500",
-    badgeClass:
-      "bg-green-100 text-green-700 border-green-200 dark:bg-green-950 dark:text-green-400 dark:border-green-800",
+    dotClass: "rounded-full bg-success",
+    badgeClass: "text-foreground-2",
     icon: CheckmarkCircle02Icon,
-    tileClass:
-      "bg-green-100 text-green-600 dark:bg-green-950 dark:text-green-300",
+    tileClass: TILE,
   },
   {
     value: "overdue",
     label: "Overdue",
-    dotClass: "bg-red-500",
-    badgeClass:
-      "bg-red-100 text-red-700 border-red-200 dark:bg-red-950 dark:text-red-400 dark:border-red-800",
+    dotClass: "rounded-full bg-destructive ring-[3px] ring-destructive-tint",
+    badgeClass: "text-destructive",
     icon: AlertCircleIcon,
-    tileClass: "bg-red-100 text-red-600 dark:bg-red-950 dark:text-red-300",
+    tileClass: TILE,
   },
 ];
 
@@ -76,21 +77,20 @@ export const INVOICE_STATUSES: (InvoiceStatusConfig & {
 export const VOID_STATUS: InvoiceStatusConfig = {
   value: "void",
   label: "Void",
-  dotClass: "bg-stone-400",
-  badgeClass:
-    "bg-stone-100 text-stone-600 border-stone-200 line-through dark:bg-stone-900 dark:text-stone-400 dark:border-stone-700",
+  // A dash, not a dot: void is the absence of a status. `!h-[1.5px]` beats
+  // the square size a caller gives the dot
+  dotClass: "!h-[1.5px] rounded-[1px] bg-muted-foreground",
+  badgeClass: "text-muted-foreground",
   icon: CancelCircleIcon,
-  tileClass:
-    "bg-stone-100 text-stone-500 dark:bg-stone-800 dark:text-stone-400",
+  tileClass: TILE,
 };
 
 export const getInvoiceStatusConfig = (status: string): InvoiceStatusConfig =>
   [...INVOICE_STATUSES, VOID_STATUS].find((s) => s.value === status) ?? {
     value: "draft",
     label: status,
-    dotClass: "bg-gray-500",
-    badgeClass:
-      "bg-gray-100 text-gray-700 border-gray-200 dark:bg-gray-900 dark:text-gray-400 dark:border-gray-700",
+    dotClass: INVOICE_STATUSES[0].dotClass,
+    badgeClass: INVOICE_STATUSES[0].badgeClass,
     icon: FileEditIcon,
-    tileClass: "bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300",
+    tileClass: TILE,
   };

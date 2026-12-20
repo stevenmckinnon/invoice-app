@@ -9,6 +9,11 @@ import { ChatProvider } from "@/components/ai/ChatProvider";
 import { AppHeader } from "@/components/AppHeader";
 import { AppRail } from "@/components/AppRail";
 import { MobileBottomNav } from "@/components/MobileBottomNav";
+import { useSession } from "@/lib/auth-client";
+import { cn } from "@/lib/utils";
+
+/** Public pages: a signed-out visitor gets the marketing chrome on these */
+const PUBLIC_PAGES = ["/privacy", "/terms", "/cookies"];
 
 interface ConditionalLayoutProps {
   children: React.ReactNode;
@@ -17,6 +22,7 @@ interface ConditionalLayoutProps {
 export const ConditionalLayout = ({ children }: ConditionalLayoutProps) => {
   const pathname = usePathname();
   const panelRef = useRef<HTMLElement>(null);
+  const { data: session, isPending } = useSession();
 
   // From md up the content panel is its own scroll container, so Next's
   // scroll-to-top on navigation (which targets the document) never reaches it
@@ -33,7 +39,13 @@ export const ConditionalLayout = ({ children }: ConditionalLayoutProps) => {
     "/consent",
   ];
 
-  const isLandingPage = pathname === "/";
+  // Until the session is known a public page keeps the marketing chrome,
+  // so a signed-out visitor never sees the app's rail flash in
+  const isPublicPage = PUBLIC_PAGES.some(
+    (page) => pathname === page || pathname.startsWith(`${page}/`),
+  );
+  const isLandingPage =
+    pathname === "/" || (isPublicPage && (isPending || !session));
   const isAuthRoute = authRoutes.some((route) => pathname.startsWith(route));
   const isChatPage = pathname === "/chat";
 
@@ -59,15 +71,38 @@ export const ConditionalLayout = ({ children }: ConditionalLayoutProps) => {
 
   return (
     <ChatProvider>
+      {/* First Tab stop: past the rail's nine stops to the page itself */}
+      <a
+        href="#main-content"
+        onClick={(event) => {
+          event.preventDefault();
+          panelRef.current?.focus();
+        }}
+        className="text-foreground focus-visible:ring-ring/50 focus:bg-card sr-only text-sm font-medium outline-none focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:rounded-xl focus:px-4 focus:py-2 focus:shadow-md focus-visible:ring-[3px]"
+      >
+        Skip to content
+      </a>
       {/* From md up the rail carries navigation; the header is mobile chrome */}
       <AppHeader className="md:hidden" />
-      <div className="app-frame bg-sidebar fixed inset-0 hidden md:block" />
       <AppRail />
-      {/* Inset panel: the frame is bg-sidebar and the panel is the usual
-          canvas, so white cards inside it keep their surface contrast */}
+      {/* The page sits straight on the canvas beside the rail: surfaces
+          inside it carry their own edge and shadow, so there's no frame.
+          From md up it's still its own scroll container, so the rail stays
+          put and the chat drawer can dock beside it (--chat-dock).
+          Below md the bottom bar is in the flow (sticky), so it never
+          covers the end of the page and needs no spacer. */}
       <main
         ref={panelRef}
-        className="md:bg-background dark:md:border-border rail-expanded:left-[calc(14rem+env(safe-area-inset-left))] mx-auto min-h-dvh pt-12 md:fixed md:inset-y-2 md:right-[max(0.5rem,env(safe-area-inset-right))] md:left-[calc(4rem+env(safe-area-inset-left))] md:min-h-0 md:overflow-y-auto md:rounded-2xl md:border md:border-transparent md:pt-0 md:shadow-sm motion-safe:md:transition-[left] motion-safe:md:duration-200 motion-safe:md:ease-out motion-safe:xl:transition-[left,right] xl:right-[var(--chat-dock,max(0.5rem,env(safe-area-inset-right)))] dark:md:shadow-none"
+        id="main-content"
+        tabIndex={-1}
+        className={cn(
+          // Below md the page plus the bottom bar (61px and the safe area)
+          // fill the screen exactly, so a short page doesn't scroll
+          isChatPage
+            ? "min-h-dvh"
+            : "min-h-[calc(100dvh-61px-2*env(safe-area-inset-bottom))]",
+          "rail-expanded:left-[calc(14rem+env(safe-area-inset-left))] mx-auto pt-14 outline-none md:fixed md:inset-y-0 md:right-[env(safe-area-inset-right)] md:left-[calc(4.5rem+env(safe-area-inset-left))] md:min-h-0 md:overflow-y-auto md:pt-0 motion-safe:md:transition-[left] motion-safe:md:duration-200 motion-safe:md:ease-out xl:right-[var(--chat-dock,env(safe-area-inset-right))] motion-safe:xl:transition-[left,right]",
+        )}
       >
         {/* Bottom-nav taps go through here (dashboard/invoices/clients/chat).
             Deliberately not wrapped in ViewTransition: it triggers a native

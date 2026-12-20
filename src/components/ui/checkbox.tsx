@@ -20,13 +20,13 @@ function Checkbox({
     <CheckboxPrimitive.Root
       data-slot="checkbox"
       className={cn(
-        "peer border-input dark:bg-input/30 relative flex size-4 shrink-0 items-center justify-center rounded-[5px] border shadow-xs transition-[color,background-color,border-color,box-shadow] outline-none",
+        "peer bg-card shadow-[0_0_0_1px_var(--muted-foreground)] relative flex size-4 shrink-0 items-center justify-center rounded-[5px] transition-[color,background-color,box-shadow] duration-120 outline-none",
         // A 16px box is too small a target, so the hit area extends past it
         "after:absolute after:-inset-2.5 after:content-['']",
-        "focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]",
-        "data-[checked]:bg-primary data-[checked]:border-primary data-[checked]:text-primary-foreground",
-        "data-[indeterminate]:bg-primary data-[indeterminate]:border-primary data-[indeterminate]:text-primary-foreground",
-        "aria-invalid:border-destructive disabled:cursor-not-allowed disabled:opacity-50",
+        "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+        "data-[checked]:bg-primary data-[checked]:shadow-button data-[checked]:text-primary-foreground",
+        "data-[indeterminate]:bg-primary data-[indeterminate]:shadow-button data-[indeterminate]:text-primary-foreground",
+        "aria-invalid:shadow-[0_0_0_1px_var(--destructive)] disabled:cursor-not-allowed disabled:opacity-50",
         className
       )}
       {...props}

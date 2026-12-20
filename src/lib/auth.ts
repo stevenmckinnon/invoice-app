@@ -9,9 +9,12 @@ import { bearer, jwt } from "better-auth/plugins";
 import { networkInterfaces } from "node:os";
 import { Resend } from "resend";
 
+import { revokeAllConnections } from "@/lib/connections";
 import { prisma } from "@/lib/db";
-import { checkRateLimit } from "@/lib/rate-limit";
+import { MIN_PASSWORD_LENGTH } from "@/lib/password-policy";
+import { authRateLimitStorage, checkRateLimit } from "@/lib/rate-limit";
 import {
+  SIGNIN_EMAIL_RATE_LIMITS,
   SIGNUP_RATE_LIMITS,
   clientIp,
   isDisposableEmail,
@@ -75,6 +78,9 @@ export const MCP_SCOPES = [
   "invoices:write",
 ];
 
+/** Re-exported for server code; pages import it from password-policy.ts */
+export { MIN_PASSWORD_LENGTH };
+
 /**
  * A new account must confirm its email before it can sign in. Production
  * only (or `REQUIRE_EMAIL_VERIFICATION=1` to try it locally): the seed and
@@ -92,8 +98,15 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     requireEmailVerification,
+    minPasswordLength: MIN_PASSWORD_LENGTH,
     // A reset is how a user locks out whoever has their password
     revokeSessionsOnPasswordReset: true,
+    // ...and every connected app (Claude's connector) too: its refresh
+    // tokens survive a session revoke, so whoever approved one in a borrowed
+    // browser would otherwise keep reading invoices
+    onPasswordReset: async ({ user }) => {
+      await revokeAllConnections(user.id);
+    },
     sendResetPassword: async ({ user, url }) => {
       // Always log in development
       if (process.env.NODE_ENV === "development") {
@@ -202,9 +215,44 @@ export const auth = betterAuth({
     },
   },
   hooks: {
+    // Changing the password disconnects every connected app, as a reset does
+    // (see onPasswordReset). Only once the change has gone through.
+    after: createAuthMiddleware(async (ctx) => {
+      if (ctx.path !== "/change-password") return;
+      const returned = ctx.context.returned;
+      if (!returned || returned instanceof APIError) return;
+      const userId = (returned as { user?: { id?: unknown } }).user?.id;
+      if (typeof userId === "string") await revokeAllConnections(userId);
+    }),
     // Sign-up is open to anyone, so refuse throwaway inboxes and cap how many
     // accounts one IP can make (see signup-guard.ts)
     before: createAuthMiddleware(async (ctx) => {
+      // Guesses at one account's password, from however many IPs: the
+      // per-IP limit below doesn't slow credential stuffing at all
+      if (ctx.path === "/sign-in/email") {
+        if (process.env.NODE_ENV !== "production") return;
+        const email =
+          typeof ctx.body?.email === "string"
+            ? ctx.body.email.trim().toLowerCase()
+            : "";
+        if (!email) return;
+        const limit = await checkRateLimit(
+          `email:${email}`,
+          SIGNIN_EMAIL_RATE_LIMITS,
+        );
+        if (!limit.ok) {
+          throw new APIError(
+            "TOO_MANY_REQUESTS",
+            {
+              code: "SIGNIN_RATE_LIMITED",
+              message:
+                "Too many sign-in attempts for this account. Please wait a few minutes and try again.",
+            },
+            { "Retry-After": String(limit.retryAfterSeconds) },
+          );
+        }
+        return;
+      }
       if (ctx.path !== "/sign-up/email") return;
 
       const email = typeof ctx.body?.email === "string" ? ctx.body.email : "";
@@ -259,6 +307,14 @@ export const auth = betterAuth({
     }),
     cimd({ fetchClientMetadataResource, metadataProfile: "mcp-2026-07-28" }),
   ],
+  // better-auth's own limiter (3 sign-in or sign-up attempts per 10 seconds
+  // per IP, 100 requests per 10 seconds elsewhere; production only). Its
+  // default store is memory, which counts per serverless instance, so the
+  // sensitive paths are counted in Postgres instead, in the existing
+  // RateLimit table (see authRateLimitStorage). No new table is needed.
+  rateLimit: {
+    customStorage: authRateLimitStorage,
+  },
   session: {
     // Serve getSession from a signed cookie instead of hitting the DB on
     // every request. Revocations can lag by up to maxAge.

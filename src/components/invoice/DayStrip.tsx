@@ -1,6 +1,7 @@
 import { Airplane01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 
+import { Money } from "@/components/Money";
 import type { InvoiceTerms } from "@/lib/billing";
 import {
   type StripDay,
@@ -14,6 +15,7 @@ import {
 import { type Summary, summaryTotals } from "@/lib/invoice-summary";
 import { cn, formatCurrency } from "@/lib/utils";
 
+
 import {
   DARK_FILL,
   OT_AFTER_FILL,
@@ -21,9 +23,9 @@ import {
   OT_PX_PER_HOUR,
   SLIVER,
   TRAVEL_FILL,
+  WORK_FILL,
 } from "./day-fills";
 import { OvertimeCap } from "./OvertimeCap";
-
 
 const ruleText = (terms: InvoiceTerms) => {
   const tier = terms.overtimeTier
@@ -77,18 +79,19 @@ export const DayStrip = ({
   };
 
   return (
-    <section className="bg-card rounded-2xl p-5 shadow-sm md:p-6 dark:border">
+    <section className="bg-card rounded-surface shadow-surface">
+      <div className="surface-section">
       <div className="mb-5 flex items-baseline justify-between gap-4">
         <div>
-          <h2 className="text-sm font-semibold">The job</h2>
-          <p className="text-muted-foreground text-xs">
+          <h2 className="text-heading">The job</h2>
+          <p className="text-muted-foreground text-label">
             {dateRange(days[0].date, days.at(-1)!.date)} · {columns - off}{" "}
             billed {columns - off === 1 ? "day" : "days"}
             {off ? ` · ${off} off` : ""}
           </p>
         </div>
         {terms && (
-          <div className="text-muted-foreground hidden text-right text-xs sm:block">
+          <div className="text-muted-foreground text-caption hidden text-right sm:block">
             {ruleText(terms).map((line) => (
               <p key={line}>{line}</p>
             ))}
@@ -128,7 +131,7 @@ export const DayStrip = ({
       <div
         className={cn(
           columns > 7 &&
-            "-mx-5 overflow-x-auto overscroll-x-contain px-5 md:mx-0 md:px-0",
+            "-mx-4 overflow-x-auto overscroll-x-contain px-4 md:mx-0 md:px-0",
         )}
       >
         <div
@@ -138,12 +141,12 @@ export const DayStrip = ({
           <div className="grid" style={gridColumns}>
             {days.map((day) => (
               <div key={day.date} className="text-center">
-                <p className="text-muted-foreground text-[11px]">
+                <p className="text-muted-foreground text-micro">
                   {weekdayShort(day.date)}
                 </p>
                 <p
                   className={cn(
-                    "font-mono text-sm font-semibold tabular-nums",
+                    "text-label figures font-semibold",
                     day.type === "off" && "text-muted-foreground font-normal",
                   )}
                 >
@@ -171,9 +174,9 @@ export const DayStrip = ({
                   <div
                     key={leg.start}
                     style={span}
-                    className="border-border flex h-10 items-center justify-center border-b border-dashed"
+                    className="border-input flex h-10 items-center justify-center border-b border-dashed"
                   >
-                    <span className="text-muted-foreground text-[11px]">
+                    <span className="text-muted-foreground text-micro">
                       Off
                     </span>
                   </div>
@@ -208,9 +211,9 @@ export const DayStrip = ({
                     }),
                   }}
                   className={cn(
-                    "relative flex h-10 items-center gap-1.5 rounded-lg",
+                    "relative flex h-10 items-center gap-1.5 rounded-tile",
                     single ? "justify-center px-1" : "px-3",
-                    leg.type === "work" && "bg-primary text-primary-foreground",
+                    leg.type === "work" && WORK_FILL,
                     leg.type === "travel" && cn("text-primary", TRAVEL_FILL),
                     leg.type === "dark" && DARK_FILL,
                   )}
@@ -222,7 +225,7 @@ export const DayStrip = ({
                         key={`ot${i}`}
                         at15={ot.at15}
                         at2={ot.at2}
-                        className="absolute bottom-full rounded-t-[6px]"
+                        className="[&>span]:text-foreground absolute bottom-full rounded-t-[4px]"
                         style={{
                           left: `calc(100% / ${leg.days} * ${i})`,
                           width: `calc(100% / ${leg.days})`,
@@ -310,58 +313,72 @@ export const DayStrip = ({
 
       {/* Legend doubles as the summary. Overtime is one item with a two-part
           swatch: as two items the legend wrapped and orphaned "2×". */}
-      <dl className="border-border/60 mt-5 grid grid-cols-2 gap-x-6 gap-y-4 border-t pt-4 sm:grid-cols-3 lg:grid-cols-6">
+      </div>
+      <dl className="surface-section grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-3 lg:grid-cols-6">
         {[
           {
-            swatch: <span className="bg-primary size-2.5 rounded-[3px]" />,
+            swatch: <span className="bg-primary rounded-mark h-3 w-2.5" />,
             label: "Work",
             detail: `${summary.work.days} ${summary.work.days === 1 ? "day" : "days"}${
               summary.comboDays ? ` · ${summary.comboDays} with travel` : ""
             }`,
             amount: summary.work.amount,
           },
-          {
-            swatch: (
-              <span className={cn("size-2.5 rounded-[3px]", TRAVEL_FILL)} />
-            ),
-            label: "Travel",
-            detail: `${summary.travel.days} ${summary.travel.days === 1 ? "day" : "days"}`,
-            amount: summary.travel.amount,
-          },
-          {
-            swatch: (
-              <span className={cn("size-2.5 rounded-[3px]", DARK_FILL)} />
-            ),
-            label: "Dark",
-            detail: summary.dark.days
-              ? `${summary.dark.days} ${summary.dark.days === 1 ? "day" : "days"}`
-              : "None",
-            amount: summary.dark.amount,
-          },
-          {
-            swatch: (
-              <span className="flex size-2.5 flex-col overflow-hidden rounded-[3px]">
-                <span className={cn("flex-1", OT_AFTER_FILL)} />
-                <span className={cn("flex-1", OT_FIRST_FILL)} />
-              </span>
-            ),
-            label: "Overtime",
-            detail:
-              [
-                summary.overtime.first && `${summary.overtime.first}h at 1.5×`,
-                summary.overtime.after && `${summary.overtime.after}h at 2×`,
+          // Travel, dark and overtime only when there are some, like per
+          // diems and expenses below
+          ...(summary.travel.days > 0
+            ? [
+                {
+                  swatch: (
+                    <span
+                      className={cn("rounded-mark h-3 w-2.5", TRAVEL_FILL)}
+                    />
+                  ),
+                  label: "Travel",
+                  detail: `${summary.travel.days} ${summary.travel.days === 1 ? "day" : "days"}`,
+                  amount: summary.travel.amount,
+                },
               ]
-                .filter(Boolean)
-                .join(" · ") || "None",
-            amount: summary.overtime.amount,
-          },
-          // Only when there is one: a job with no per diems or expenses
-          // keeps the four it always had
+            : []),
+          ...(summary.dark.days > 0
+            ? [
+                {
+                  swatch: (
+                    <span className={cn("rounded-mark h-3 w-2.5", DARK_FILL)} />
+                  ),
+                  label: "Dark",
+                  detail: `${summary.dark.days} ${summary.dark.days === 1 ? "day" : "days"}`,
+                  amount: summary.dark.amount,
+                },
+              ]
+            : []),
+          ...(summary.overtime.first || summary.overtime.after
+            ? [
+                {
+                  swatch: (
+                    <span className="rounded-mark flex h-3 w-2.5 flex-col overflow-hidden">
+                      <span className={cn("flex-1", OT_AFTER_FILL)} />
+                      <span className={cn("flex-1", OT_FIRST_FILL)} />
+                    </span>
+                  ),
+                  label: "Overtime",
+                  detail: [
+                    summary.overtime.first &&
+                      `${summary.overtime.first}h at 1.5×`,
+                    summary.overtime.after &&
+                      `${summary.overtime.after}h at 2×`,
+                  ]
+                    .filter(Boolean)
+                    .join(" · "),
+                  amount: summary.overtime.amount,
+                },
+              ]
+            : []),
           ...(totals.perDiems > 0
             ? [
                 {
                   swatch: (
-                    <span className="border-muted-foreground size-2.5 rounded-[3px] border" />
+                    <span className="border-muted-foreground rounded-mark h-3 w-2.5 border" />
                   ),
                   label: "Per diems",
                   detail: `${perDiemDays} ${perDiemDays === 1 ? "day" : "days"}`,
@@ -373,7 +390,7 @@ export const DayStrip = ({
             ? [
                 {
                   swatch: (
-                    <span className="bg-muted-foreground/60 size-2.5 rounded-[3px]" />
+                    <span className="bg-muted-foreground/60 rounded-mark h-3 w-2.5" />
                   ),
                   label: "Expenses",
                   detail: "Receipts and fees",
@@ -383,25 +400,23 @@ export const DayStrip = ({
             : []),
         ].map((item) => (
           <div key={item.label}>
-            <dt className="flex items-center gap-2 text-xs font-medium">
+            <dt className="text-label text-foreground-2 flex items-center gap-2 font-medium">
               {item.swatch}
               {item.label}
             </dt>
-            <dd className="mt-0.5 pl-[18px] font-mono text-sm tabular-nums">
-              {item.amount ? money(item.amount) : "—"}
+            <dd className="figures text-foreground mt-0.5 pl-[18px] text-sm font-semibold">
+              {item.amount ? money(item.amount) : "–"}
             </dd>
-            <dd className="text-muted-foreground pl-[18px] text-[11px] text-pretty">
+            <dd className="text-muted-foreground text-caption pl-[18px] text-pretty">
               {item.detail}
             </dd>
           </div>
         ))}
       </dl>
 
-      <div className="border-border/60 mt-4 flex items-baseline justify-between gap-4 border-t pt-3">
-        <span className="text-sm font-semibold">Total</span>
-        <span className="font-mono text-sm font-semibold tabular-nums">
-          {money(totals.total)}
-        </span>
+      <div className="surface-section bg-surface-sub flex items-baseline justify-between gap-4 rounded-b-[inherit]">
+        <span className="text-foreground-2 text-sm font-medium">Total</span>
+        <Money amount={totals.total} currency={currency} />
       </div>
     </section>
   );

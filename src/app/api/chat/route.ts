@@ -2,6 +2,7 @@ import {
   anthropic,
   type AnthropicLanguageModelOptions,
 } from "@ai-sdk/anthropic";
+import * as Sentry from "@sentry/nextjs";
 import {
   convertToModelMessages,
   createUIMessageStreamResponse,
@@ -14,7 +15,13 @@ import {
 } from "ai";
 import { headers } from "next/headers";
 
+import {
+  assistantBudgetRefusal,
+  recordAssistantUsage,
+  tokensUsed,
+} from "@/lib/assistant-budget";
 import { auth } from "@/lib/auth";
+import { MAX_CONVERSATION_BYTES } from "@/lib/chat-conversations";
 import { prisma } from "@/lib/db";
 import {
   EDIT_OPEN_INVOICE_TOOL,
@@ -33,6 +40,16 @@ import { clientOvertimeRule } from "@/lib/overtime";
 import { checkRateLimit, type RateLimitWindow } from "@/lib/rate-limit";
 import { formatFy, getFyStart } from "@/lib/tax-year";
 import { formatCurrency } from "@/lib/utils";
+
+/**
+ * Room for one reply: adaptive thinking, the text and a tool call or two all
+ * count against it. A normal reply is a few hundred tokens; this only stops
+ * a runaway step from spending without limit.
+ */
+const MAX_OUTPUT_TOKENS = 8000;
+
+const TOO_LONG_MESSAGE =
+  "This conversation is too long to send. Start a new chat.";
 
 const CHAT_RATE_LIMITS: RateLimitWindow[] = [
   { name: "chat:burst", limit: 20, windowMs: 10 * 60 * 1000 },
@@ -68,14 +85,44 @@ export const POST = async (req: Request) => {
     );
   }
 
+  // The spend ceiling: tokens already used today, this month and by everyone
+  // this month (assistant-budget.ts). Checked before the model is called.
+  const overBudget = await assistantBudgetRefusal(session.user.id);
+  if (overBudget) return overBudget;
+
   // The body comes from the browser or the iOS app, so check its shape before
   // touching it: a malformed one answers 400 rather than crashing the route.
-  const body: unknown = await req.json().catch(() => null);
+  // Every request sends the whole conversation to the model, so its size is
+  // capped at what a saved chat may be (512 KB). The raw body gets a little
+  // more room for the open editor riding along with it.
+  const raw = await req.text();
+  if (Buffer.byteLength(raw) > MAX_CONVERSATION_BYTES * 2) {
+    return Response.json(
+      { error: "too_long", message: TOO_LONG_MESSAGE },
+      { status: 413 },
+    );
+  }
+  let body: unknown = null;
+  try {
+    body = JSON.parse(raw);
+  } catch {
+    // Answered below like any other body that isn't an object
+  }
   if (typeof body !== "object" || body === null) {
     return Response.json({ error: "invalid_body" }, { status: 400 });
   }
+  const rawMessages = (body as { messages?: unknown }).messages;
+  if (
+    Buffer.byteLength(JSON.stringify(rawMessages ?? null)) >
+    MAX_CONVERSATION_BYTES
+  ) {
+    return Response.json(
+      { error: "too_long", message: TOO_LONG_MESSAGE },
+      { status: 413 },
+    );
+  }
   const validated = await safeValidateUIMessages({
-    messages: (body as { messages?: unknown }).messages,
+    messages: rawMessages,
   });
   if (!validated.success) {
     return Response.json({ error: "invalid_messages" }, { status: 400 });
@@ -306,6 +353,21 @@ ${
     instructions: systemPrompt,
     messages: await convertToModelMessages(messages),
     stopWhen: isStepCount(5),
+    maxOutputTokens: MAX_OUTPUT_TOKENS,
+    // Closing the chat or pressing Stop ends the reply here too, so nothing
+    // keeps spending for a reader who has gone
+    abortSignal: req.signal,
+    // Each model step's tokens go on the budget as soon as the step ends, so
+    // a reply that is stopped or disconnected still counts the steps that
+    // finished. A step cut off mid-way reports no usage and isn't counted.
+    onStepEnd: async (step) => {
+      try {
+        await recordAssistantUsage(userId, tokensUsed(step.usage));
+      } catch (err) {
+        console.error("Failed to record assistant usage", err);
+        Sentry.captureException(err);
+      }
+    },
     providerOptions: {
       anthropic: {
         // Haiku 5.5 thinks by default and its thinking blocks are only valid

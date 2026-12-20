@@ -137,7 +137,8 @@ final class ChatStore {
 
     func send(_ text: String, auth: AuthStore, invoices: InvoiceStore) {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, !sending else { return }
+        // The screen asks first (AssistantNotice); this makes sure nothing is sent without that answer
+        guard !text.isEmpty, !sending, AssistantNotice.accepted else { return }
         error = nil
         messages.append(ChatMessage(id: UUID().uuidString, role: .user, parts: [.text(id: UUID().uuidString, text)]))
         // The request carries everything up to and including this question, but not the reply being written

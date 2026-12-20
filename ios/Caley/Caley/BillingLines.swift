@@ -70,37 +70,69 @@ enum BillingLines {
     }
 }
 
-/// The grouped lines and a total; the caller supplies the card around it.
+/// The grouped lines as hairline rows, then the total on the quiet band: the web's `EditorBill`.
+/// Sections of a `Surface`; the caller supplies the surface (and anything above the lines).
 struct BillingBreakdown: View {
     let groups: [BillingGroup]
     let total: Decimal
     let currency: String
+    /// Said beside "Total" on the band, e.g. "5 days"
+    var totalNote: String?
 
     var body: some View {
-        VStack(spacing: 14) {
-            ForEach(groups) { group in
-                VStack(spacing: 8) {
-                    Text(group.title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    ForEach(group.lines) { line in
-                        HStack(alignment: .firstTextBaseline) {
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(line.title)
-                                Text(line.detail).font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Text(line.amount.money(currency)).monospacedDigit()
-                        }
-                        .font(.subheadline)
+        VStack(spacing: 0) {
+            SurfaceSection(padding: EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16)) {
+                ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
+                    if index > 0 { Rectangle().fill(Color.rule).frame(height: Theme.hairline).accessibilityHidden(true) }
+                    Text(group.title)
+                        .caleyFont(.caption, weight: .medium)
+                        .foregroundStyle(.ink3)
+                        .padding(.top, 12)
+                        .padding(.bottom, 2)
+                        .accessibilityAddTraits(.isHeader)
+                    ForEach(Array(group.lines.enumerated()), id: \.element.id) { lineIndex, line in
+                        if lineIndex > 0 { SurfaceDivider() }
+                        BillLineRow(line: line, currency: currency)
                     }
                 }
             }
-            Divider()
-            HStack {
-                Text("Total").font(.headline)
-                Spacer()
-                Text(total.money(currency)).font(.headline).monospacedDigit()
+            SurfaceDivider()
+            SurfaceSection(tone: .sub) {
+                HStack(alignment: .lastTextBaseline, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("Total").caleyFont(.label, weight: .medium).foregroundStyle(.ink2)
+                        if let totalNote { Text(totalNote).caleyFont(.caption).foregroundStyle(.ink3) }
+                    }
+                    Spacer(minLength: 8)
+                    MoneyText(total, currency: currency, size: .figure)
+                }
+                .accessibilityElement(children: .combine)
             }
         }
+    }
+}
+
+/// One billed line: what it is and how it was reached, its amount on the right
+private struct BillLineRow: View {
+    let line: BillingLine
+    let currency: String
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+        layout {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(line.title).caleyFont(.label, weight: .medium).foregroundStyle(.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(line.detail).caleyFont(.caption, figures: true).foregroundStyle(.ink3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
+            MoneyText(line.amount, currency: currency)
+        }
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 }

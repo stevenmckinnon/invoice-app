@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 
 import { auth } from "@/lib/auth";
 import { generateNextInvoiceNumber } from "@/lib/invoice-number";
+import { routeError } from "@/lib/route-error";
 
 export const GET = async () => {
   try {
@@ -14,11 +15,9 @@ export const GET = async () => {
 
     const nextNumber = await generateNextInvoiceNumber(session.user.id);
     return NextResponse.json({ invoiceNumber: nextNumber });
-  } catch (err: unknown) {
-    const error = err as Error;
-    return NextResponse.json(
-      { error: error.message ?? "Failed to generate invoice number" },
-      { status: 500 },
-    );
+  } catch (err) {
+    return await routeError(err, {
+      fallback: "Failed to generate invoice number",
+    });
   }
 };

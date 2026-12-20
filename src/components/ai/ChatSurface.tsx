@@ -59,14 +59,12 @@ export const ChatSurface = ({
 
   return (
     <>
-      <div
-        className={cn(
-          "flex shrink-0 items-center gap-2 px-4 py-3.5",
-          onCanvas && "mx-auto w-full max-w-3xl",
-        )}
-      >
+      <div className="flex min-h-14 shrink-0 items-center gap-2 px-4 py-2.5">
         {leading}
-        <HugeiconsIcon icon={SparklesIcon} className="text-primary size-4 shrink-0" />
+        <HugeiconsIcon
+          icon={SparklesIcon}
+          className="text-primary size-4 shrink-0"
+        />
         {title}
         <div className="ml-auto flex shrink-0 items-center gap-1">
           {hasDraft && (
@@ -74,7 +72,10 @@ export const ChatSurface = ({
               variant="ghost"
               size="sm"
               onClick={() => setDraftPanelOpen(!draftPanelOpen)}
-              className={cn("gap-1.5", draftPanelOpen && "bg-muted text-foreground")}
+              className={cn(
+                "gap-1.5 max-md:h-11",
+                draftPanelOpen && "bg-foreground/5 text-foreground",
+              )}
               // No aria-controls: the panel renders in two different places
               // depending on breakpoint, so there is no single id to point at.
               aria-expanded={draftPanelOpen}
@@ -83,22 +84,29 @@ export const ChatSurface = ({
               Draft
             </Button>
           )}
-          {/* Nothing to start over from until something has been said */}
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            onClick={newChat}
-            disabled={messages.length === 0}
-            aria-label="New chat"
-            title="New chat"
-          >
-            <HugeiconsIcon icon={PlusSignIcon} className="size-4" />
-          </Button>
+          {/* Nothing to start over from until something has been said, and
+              the history panel has its own New chat */}
+          {!historyOpen && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              onClick={newChat}
+              className="max-md:size-11"
+              disabled={messages.length === 0}
+              aria-label="New chat"
+              title="New chat"
+            >
+              <HugeiconsIcon icon={PlusSignIcon} className="size-4" />
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="icon-sm"
             onClick={() => setHistoryOpen(!historyOpen)}
-            className={cn(historyOpen && "bg-muted text-foreground")}
+            className={cn(
+              "max-md:size-11",
+              historyOpen && "bg-foreground/5 text-foreground",
+            )}
             aria-label="Chat history"
             aria-expanded={historyOpen}
             title="Chat history"
@@ -118,8 +126,8 @@ export const ChatSurface = ({
               editor" stay pinned instead of sitting below the fold. */}
           <div
             className={cn(
-              "flex max-h-[45vh] flex-col overflow-hidden rounded-xl",
-              onCanvas ? "bg-card shadow-sm dark:border" : "bg-muted/40",
+              "rounded-surface flex max-h-[45vh] flex-col overflow-hidden",
+              onCanvas ? "bg-card shadow-surface" : "bg-surface-sub",
             )}
           >
             <DraftInvoicePreview
@@ -140,8 +148,8 @@ export const ChatSurface = ({
             className={cn(
               "hidden w-64 shrink-0 flex-col overflow-hidden lg:flex",
               onCanvas
-                ? "bg-card mb-4 ml-3 rounded-2xl shadow-sm dark:border"
-                : "bg-muted/40",
+                ? "bg-card rounded-surface shadow-surface mb-4 ml-3"
+                : "bg-surface-sub border-r",
             )}
           >
             <ChatHistoryPanel />
@@ -156,8 +164,8 @@ export const ChatSurface = ({
               "hidden w-[21rem] shrink-0 lg:flex lg:flex-col",
               // On the canvas the draft is its own object, so it gets a card
               onCanvas
-                ? "bg-card mb-4 overflow-hidden rounded-2xl shadow-sm dark:border"
-                : "bg-muted/40",
+                ? "bg-card rounded-surface shadow-surface mr-3 mb-4 overflow-hidden"
+                : "bg-surface-sub border-l",
             )}
           >
             <DraftInvoicePreview
@@ -183,14 +191,14 @@ export const ChatSurface = ({
           >
             <nav
               aria-label="Chat history"
-              className="bg-card flex h-full w-[min(20rem,85%)] flex-col border-r shadow-xl"
+              className="bg-card shadow-float flex h-full w-[min(20rem,85%)] flex-col"
             >
               <ChatHistoryPanel onDone={() => setHistoryOpen(false)} />
             </nav>
             <button
               type="button"
               aria-label="Close chat history"
-              className="bg-background/60 min-w-0 flex-1 backdrop-blur-[1px]"
+              className="min-w-0 flex-1 bg-[oklch(0.2_0.01_60/0.32)] dark:bg-black/55"
               onClick={() => setHistoryOpen(false)}
             />
           </div>

@@ -32,6 +32,16 @@ final class ClientStore {
         }
     }
 
+    /// After a client is added from inside an editor: loads the list again and returns the new one, so
+    /// the editor can select it. `known` is the list the editor was showing; a client missing from it
+    /// with the name just saved is the one, else any client missing from it.
+    func added(named name: String, known: Set<String>, auth: AuthStore) async -> Client? {
+        await load(auth: auth)
+        guard error == nil else { return nil }
+        let new = clients.filter { !known.contains($0.id) }
+        return new.first { $0.name == name } ?? new.first
+    }
+
     func delete(_ client: Client, auth: AuthStore) async {
         do {
             try await auth.api.deleteClient(id: client.id)

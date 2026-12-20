@@ -2,9 +2,10 @@
 
 import { useTheme } from "next-themes";
 
+/** The canvas (--background) in each theme, so the browser chrome meets it */
 const THEME_COLORS: Record<string, string> = {
-  light: "#ffffff",
-  dark: "#000000",
+  light: "#f5f2ed",
+  dark: "#120f0d",
 };
 
 /**

@@ -28,6 +28,15 @@ const STORAGE_KEY = "caley-chat-session";
 
 const newConversationId = () => crypto.randomUUID();
 
+/** Forget this browser's copy of the open chat (on sign-out) */
+export const clearStoredChatSession = () => {
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+};
+
 /** What this browser keeps of the open chat. Older versions stored just the
  *  messages, so that shape is still read (and given an id). */
 const readStoredSession = (): { id: string; messages: UIMessage[] } | null => {
@@ -138,6 +147,8 @@ type ChatContextValue = ReturnType<typeof useChat> & {
   /** Reopen a saved chat; false if it couldn't be loaded */
   openConversation: (id: string) => Promise<boolean>;
   deleteConversation: (id: string) => Promise<void>;
+  /** Empty the chat and forget it here, without saving: the person is leaving */
+  resetForSignOut: () => void;
   /** Drawer open state, shared so any surface can open the assistant */
   open: boolean;
   setOpen: (open: boolean) => void;
@@ -299,6 +310,18 @@ export const ChatProvider = ({ children }: { children: React.ReactNode }) => {
     }
   };
 
+  const resetForSignOut = () => {
+    unsaved.current = false;
+    stop();
+    clearError();
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    setMessages([]);
+    setConversationId(newConversationId());
+    setOpen(false);
+    setHistoryOpen(false);
+    clearStoredChatSession();
+  };
+
   const openConversation = async (id: string) => {
     if (id === conversationId) return true;
     leaveCurrentChat();
@@ -339,6 +362,7 @@ export const ChatProvider = ({ children }: { children: React.ReactNode }) => {
         newChat,
         openConversation,
         deleteConversation,
+        resetForSignOut,
         open,
         setOpen,
       }}

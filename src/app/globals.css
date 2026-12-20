@@ -1,6 +1,11 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
+/* The assistant's replies are rendered by streamdown, whose Tailwind classes
+   live in node_modules, which Tailwind doesn't scan by default. Without this
+   its lists have no bullets and its headings no size. */
+@source "../../node_modules/streamdown/dist/*.js";
+
 @custom-variant dark (&:is(.dark *));
 
 /* The desktop rail is icons by default and shows labels only when the user
@@ -14,194 +19,278 @@
   }
 }
 
+/* ==========================================================================
+   DESIGN TOKENS (direction D, "Ledger", approved 20 Dec 2026)
+
+   Instrument Sans on warm stone, one accent. Surfaces are white with a
+   hairline edge, a top highlight and a tight two-layer warm shadow; inside
+   a surface, sections are divided by hairlines, not stacked cards. Money is
+   always in ink. Source: .claude/design-directions/d-hybrid/index.html.
+
+   Names the app's classes already use keep their meaning, re-pointed at the
+   design. New names are listed here. Light / dark, all OKLCH.
+
+   Colour (Tailwind: bg-*, text-*, border-*)
+     background         canvas, warm stone        0.962 0.0068 76 / 0.172 0.0058 66
+     card, popover      raised surface            0.995 0.0018 80 / 0.214 0.0066 66
+     surface-sub  NEW   band inside a surface      0.978 0.0045 78 / 0.232 0.007 66
+                        (table head, totals, drafts row)
+     inset        NEW   recessed panel holding     0.956 0.0065 76 / 0.19 0.006 66
+                        tiles (calendar well); pair with inset-ring-border
+     tile         NEW   calendar day tile          0.999 0.001 80 / 0.262 0.0072 66
+     hover        NEW   row hover                  0.972 0.006 76 / 0.245 0.007 66
+     muted              quiet fill, segmented      0.948 0.0068 76 / 0.255 0.007 66
+                        track, skeletons
+     accent             (shadcn meaning) hover     0.948 0.0068 76 / 0.262 0.0072 66
+                        fill for menu items and quiet buttons; NOT the
+                        brand blue, which is `primary`
+     foreground         ink: text and money        0.215 0.012 60 / 0.953 0.0055 82
+     foreground-2 NEW   secondary text             0.43 0.012 62 / 0.8 0.008 80
+     muted-foreground   meta, placeholders         0.53 0.011 64 / 0.69 0.009 78
+       (= foreground-3)
+     border             hairline inside surfaces   0.918 0.0065 76 / 0.285 0.007 66
+     input              control edge, strong rule  0.862 0.008 76 / 0.355 0.008 66
+     primary            the one accent, FIXED      0.51 0.1606 245 / 0.6692 0.1607 245
+     primary-hover NEW                             0.465 0.155 245 / 0.72 0.15 245
+     primary-press NEW                             0.43 0.15 245 / 0.63 0.155 245
+     primary-foreground on the accent              0.995 0 0 / 0.17 0.03 245
+     primary-tint NEW   accent wash (travel fill)  primary at 12% / 16%
+     primary-line NEW   accent hairline (travel    primary at 75% / 70%
+                        hatch and outline)
+     success            paid                       0.5 0.115 152 / 0.76 0.13 152
+     destructive        overdue, delete            0.52 0.175 27 / 0.72 0.155 27
+     destructive-hover NEW                         0.475 0.17 27 / 0.76 0.145 27
+     destructive-tint NEW                          destructive at 8% / 12%
+     destructive-foreground                        0.99 0 0 / 0.18 0.03 27
+     warning            amber notices              0.5 0.13 58 / 0.7684 0.1533 62
+     day-dark     NEW   dark-day mark, graphite    0.34 0.012 58 / 0.53 0.01 62
+     day-dark-foreground NEW                       0.97 0.004 80 / 0.97 0.004 80
+     bar          NEW   revenue bars               0.86 0.011 72 / 0.36 0.008 66
+     hatch        NEW   months still to come       0.89 0.008 76 / 0.29 0.007 66
+     sidebar*           the rail: sits on the canvas, so sidebar = background
+     ink, ink-*         UNCHANGED: the fixed dark brand block of the
+                        marketing pages, not text. Text ink is `foreground`.
+
+   Day marks (utilities below): day-work (primary), day-travel (primary
+   hatch on tint with a primary-line edge), day-dark (graphite), and the
+   overtime mark is a 3px foreground dot above the day.
+
+   Shadows (Tailwind: shadow-*)
+     shadow-surface NEW  containers: edge + highlight + 2 warm layers
+     shadow-raised  NEW  active nav item, segmented thumb, day tile
+     shadow-float   NEW  dialogs, menus, toasts
+     shadow-control NEW  inputs, secondary buttons: a rule-strong edge
+     shadow-button  NEW  the primary button's bevel
+     The old scale follows: shadow-xs = control, shadow-sm = surface,
+     shadow / shadow-md = raised, shadow-lg and up = float.
+
+   Radii (Tailwind: rounded-*)
+     rounded-surface 14px containers   rounded-panel 10px inner panels, menus
+     rounded-control  8px controls     rounded-tile   5px day tiles
+     rounded-mark     2px day marks
+     The shadcn scale follows: sm 6, md 8, lg 10, xl and 2xl 14.
+
+   Type (Tailwind: text-*, font-*)
+     text-hero 52/600 (42 on phones), text-figure 26/600 (22), text-title 26/600
+     (24), text-heading 15/600, text-label 13, text-caption 12, text-micro 11.
+     Weights are the variable font's: normal 420, medium 520, semibold 610.
+     figures (tabular, width 92), figures-figure (width 85),
+     figures-hero (width 82): narrowed tabular money. See Money.tsx.
+   ========================================================================== */
+
 :root {
-  /* Warm cream canvas with pure-white cards floating on top: separation comes
-     from surface contrast and soft shadow rather than hairline borders. */
-  --background: oklch(0.9801 0.0089 83);
-  --foreground: oklch(0.1884 0.0128 248.5103);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.1884 0.0128 248.5103);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.1884 0.0128 248.5103);
-  /* L 0.51, not the brighter 0.67 this used to be: at 0.67 white-on-blue
-     measured 2.97:1 and blue-as-text on the cream canvas 2.47:1, so both the
-     primary button's label and every `text-primary` figure failed AA. 0.51 is
-     the point where the blue clears 4.5:1 in both directions *and* on the
-     `--muted` inset tiles, which are the darkest surface it lands on. */
+  --background: oklch(0.962 0.0068 76);
+  --foreground: oklch(0.215 0.012 60);
+  --foreground-2: oklch(0.43 0.012 62);
+  --card: oklch(0.995 0.0018 80);
+  --card-foreground: oklch(0.215 0.012 60);
+  --popover: oklch(0.995 0.0018 80);
+  --popover-foreground: oklch(0.215 0.012 60);
+  --surface-sub: oklch(0.978 0.0045 78);
+  --inset: oklch(0.956 0.0065 76);
+  --tile: oklch(0.999 0.001 80);
+  --hover: oklch(0.972 0.006 76);
+  /* The accent is fixed. L 0.51 is the point where white-on-blue and
+     blue-as-text both clear 4.5:1, on the canvas, the surface and the
+     muted fill (the darkest place it lands, 4.77:1). */
   --primary: oklch(0.51 0.1606 245);
-  --primary-foreground: oklch(1 0 0);
-  --secondary: oklch(0.1884 0.0128 248.5103);
-  --secondary-foreground: oklch(1 0 0);
-  --muted: oklch(0.9418 0.0098 83);
-  --muted-foreground: oklch(0.51 0.0138 250);
-  --accent: oklch(0.9392 0.0166 250.8453);
-  --accent-foreground: oklch(0.5 0.1606 245);
-  /* L 0.53 clears 4.5:1 as text on --muted, the darkest surface it lands on,
-     and as a fill behind white. Was 0.62, which failed both (3.5 and 4.1). */
-  --destructive: oklch(0.53 0.2 25.77);
-  --destructive-foreground: oklch(1 0 0);
-  --success: oklch(0.5 0.1287 152.5);
-  --warning: oklch(0.53 0.1533 58);
-  --border: oklch(0.9166 0.0102 83);
-  --input: oklch(0.8981 0.0113 83);
+  --primary-hover: oklch(0.465 0.155 245);
+  --primary-press: oklch(0.43 0.15 245);
+  --primary-foreground: oklch(0.995 0 0);
+  --primary-tint: oklch(0.51 0.1606 245 / 0.12);
+  /* 75%, not the mockup's 55%: at 55% the travel mark's edge measured
+     2.3:1 against the surface, under the 3:1 a meaningful graphic needs */
+  --primary-line: oklch(0.51 0.1606 245 / 0.75);
+  --secondary: oklch(0.948 0.0068 76);
+  --secondary-foreground: oklch(0.215 0.012 60);
+  /* Quiet fill. muted-foreground still clears 4.5:1 on it (4.54) */
+  --muted: oklch(0.948 0.0068 76);
+  --muted-foreground: oklch(0.53 0.011 64);
+  --accent: oklch(0.948 0.0068 76);
+  --accent-foreground: oklch(0.215 0.012 60);
+  --destructive: oklch(0.52 0.175 27);
+  --destructive-hover: oklch(0.475 0.17 27);
+  --destructive-tint: oklch(0.52 0.175 27 / 0.08);
+  --destructive-foreground: oklch(0.99 0 0);
+  --success: oklch(0.5 0.115 152);
+  /* L 0.50, not 0.53: amber as text needs the extra depth on the muted fill */
+  --warning: oklch(0.5 0.13 58);
+  --border: oklch(0.918 0.0065 76);
+  --input: oklch(0.862 0.008 76);
   --ring: oklch(0.51 0.1606 245);
-  --chart-1: oklch(0.6723 0.1606 244.9955);
+  --day-dark: oklch(0.34 0.012 58);
+  --day-dark-foreground: oklch(0.97 0.004 80);
+  --bar: oklch(0.86 0.011 72);
+  --hatch: oklch(0.89 0.008 76);
+  --chart-1: oklch(0.51 0.1606 245);
   --chart-2: oklch(0.6907 0.1554 160.3454);
   --chart-3: oklch(0.8214 0.16 82.5337);
   --chart-4: oklch(0.7064 0.1822 151.7125);
   --chart-5: oklch(0.5919 0.2186 10.5826);
-  /* The frame around the inset content panel: one step deeper than the canvas */
-  --sidebar: oklch(0.948 0.0105 83);
-  --sidebar-foreground: oklch(0.1884 0.0128 248.5103);
+  /* The rail sits straight on the canvas: no frame, no inset panel */
+  --sidebar: oklch(0.962 0.0068 76);
+  --sidebar-foreground: oklch(0.215 0.012 60);
   --sidebar-primary: oklch(0.51 0.1606 245);
-  --sidebar-primary-foreground: oklch(1 0 0);
-  --sidebar-accent: oklch(0.9392 0.0166 250.8453);
-  --sidebar-accent-foreground: oklch(0.5 0.1606 245);
-  --sidebar-border: oklch(0.9166 0.0102 83);
+  --sidebar-primary-foreground: oklch(0.995 0 0);
+  --sidebar-accent: oklch(0.215 0.012 60 / 0.05);
+  --sidebar-accent-foreground: oklch(0.215 0.012 60);
+  --sidebar-border: oklch(0.918 0.0065 76);
   --sidebar-ring: oklch(0.51 0.1606 245);
   --font-sans:
-    var(--font-satoshi), ui-sans-serif, system-ui, -apple-system, Segoe UI,
-    Roboto, Noto Sans, Ubuntu, Cantarell, Helvetica Neue, Arial,
-    "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol";
+    var(--font-instrument-sans), ui-sans-serif, system-ui, -apple-system,
+    Segoe UI, Roboto, Helvetica Neue, Arial, "Apple Color Emoji",
+    "Segoe UI Emoji", "Segoe UI Symbol";
   --font-mono:
     var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
   --radius: 0.875rem;
-  --shadow-x: 0px;
-  --shadow-y: 2px;
-  --shadow-blur: 8px;
-  --shadow-spread: 0px;
-  --shadow-opacity: 0.1;
-  /* Shadows are tinted toward the canvas hue — neutral black shadows read as
-     grime against a warm background. */
-  --shadow-color: rgba(76, 62, 47, 0.12);
-  --shadow-2xs: 0px 1px 2px 0px rgba(76, 62, 47, 0.04);
-  --shadow-xs:
-    0px 1px 3px 0px rgba(76, 62, 47, 0.05), 0px 1px 2px -1px rgba(76, 62, 47, 0.05);
-  --shadow-sm:
-    0px 1px 2px 0px rgba(76, 62, 47, 0.04), 0px 4px 12px -2px rgba(76, 62, 47, 0.06);
-  --shadow:
-    0px 2px 4px -1px rgba(76, 62, 47, 0.05), 0px 6px 16px -3px rgba(76, 62, 47, 0.07);
-  --shadow-md:
-    0px 4px 8px -2px rgba(76, 62, 47, 0.06), 0px 12px 24px -6px rgba(76, 62, 47, 0.09);
-  --shadow-lg:
-    0px 8px 16px -4px rgba(76, 62, 47, 0.07),
-    0px 20px 36px -10px rgba(76, 62, 47, 0.11);
-  --shadow-xl:
-    0px 12px 24px -6px rgba(76, 62, 47, 0.09),
-    0px 28px 48px -14px rgba(76, 62, 47, 0.13);
-  --shadow-2xl:
-    0px 20px 40px -10px rgba(76, 62, 47, 0.12),
-    0px 40px 72px -20px rgba(76, 62, 47, 0.16);
-  --tracking-normal: 0em;
-  --spacing: 0.25rem;
 
-  /* Full-bleed dark brand blocks (the bento hero card, the closing CTA).
-     Tinted to the canvas hue 83 for the same reason the shadows are: a
-     pure-neutral black reads as grime beside warm cream. Deliberately not
-     redeclared in `.dark` - these blocks are a brand constant, the one part
-     of the page that looks identical in both themes.
+  /* Edges and shadows. Tinted toward the canvas hue: neutral black shadows
+     read as grime on warm stone. */
+  --edge: oklch(0.25 0.02 60 / 0.085);
+  --edge-hi: oklch(1 0 0 / 0.85);
+  --shadow-surface:
+    0 0 0 1px var(--edge), inset 0 1px 0 var(--edge-hi),
+    0 1px 1px rgb(60 40 20 / 0.035), 0 2px 5px -2px rgb(60 40 20 / 0.05),
+    0 10px 22px -14px rgb(60 40 20 / 0.12);
+  --shadow-raised:
+    0 0 0 1px var(--edge), inset 0 1px 0 var(--edge-hi),
+    0 1px 2px rgb(60 40 20 / 0.06);
+  --shadow-float:
+    0 0 0 1px var(--edge), inset 0 1px 0 var(--edge-hi),
+    0 4px 8px -2px rgb(60 40 20 / 0.06), 0 18px 40px -12px rgb(60 40 20 / 0.2);
+  --shadow-button:
+    inset 0 1px 0 oklch(1 0 0 / 0.16), inset 0 -1px 0 oklch(0 0 0 / 0.1),
+    0 0 0 1px oklch(0.42 0.15 245), 0 1px 2px rgb(60 40 20 / 0.16);
+  --shadow-control: 0 0 0 1px var(--input), 0 1px 1px rgb(60 40 20 / 0.035);
 
-     Because the colour is fixed, it lands at CIE L* 2.8, which is *below* the
-     dark canvas (4.4), so in dark mode these blocks recede rather than lift.
-     That is fine for the full-bleed CTA band, which reads as a deliberate
-     darker stripe. It is not fine for the bento card, which floats among
-     `bg-card` siblings, so that one carries `dark:border-border` in the JSX -
-     the same defining edge `Card` gets, for the same reason. */
+  /* Full-bleed dark brand blocks on the marketing pages (the bento hero
+     card, the closing CTA). Not text: the app's text ink is --foreground.
+     Deliberately not redeclared in `.dark`: these blocks are a brand
+     constant, identical in both themes. Being fixed, they land below the
+     dark canvas, so in dark mode they recede; the bento card carries
+     `dark:border-border` in its JSX for that reason. */
   --ink: oklch(0.145 0.008 83);
   --ink-foreground: oklch(1 0 0);
   --ink-muted: oklch(0.708 0.014 83);
-  /* Ink surfaces are dark in *both* themes, so they need the dark-mode blue.
-     `text-primary` there follows the active theme, and in light mode that is
-     now the deep L 0.51 blue, which drops icons on ink to 3.55:1 — passing,
-     but visibly dulled. This is the same blue `.dark` uses: 6.65:1 on ink. */
+  /* Ink surfaces are dark in both themes, so they take the dark-mode blue:
+     6.65:1 on ink, where the light-mode 0.51 blue is a dull 3.55:1. */
   --ink-accent: oklch(0.6692 0.1607 245.011);
 }
 
 .dark {
-  --background: oklch(0.169 0.0045 83);
-  --foreground: oklch(0.9328 0.0025 228.7857);
-  --card: oklch(0.228 0.0055 83);
-  --card-foreground: oklch(0.8853 0 0);
-  --popover: oklch(0.228 0.0055 83);
-  --popover-foreground: oklch(0.9328 0.0025 228.7857);
-  /* Dark keeps the bright blue — as text it already clears 4.5:1 on every dark
-     surface, and darkening it to fix the button would have broken that. The
-     fill is fixed from the other side instead: an ink label on blue, 6.65:1.
-     Every `text-primary-foreground` in the app sits on `bg-primary`, so this
-     only ever lands where it is meant to. */
-  --primary: oklch(0.6692 0.1607 245.011);
-  --primary-foreground: oklch(0.145 0.008 83);
-  --secondary: oklch(0.9622 0.0035 219.5331);
-  --secondary-foreground: oklch(0.1884 0.0128 248.5103);
-  /* Must stay clearly lighter than --card: this is the inset surface used for
-     tiles *inside* cards, and at equal lightness they disappear. */
-  --muted: oklch(0.28 0.0055 83);
-  --muted-foreground: oklch(0.65 0.0078 248);
-  --accent: oklch(0.278 0.045 243);
-  --accent-foreground: oklch(0.6692 0.1607 245.011);
-  /* Bright enough to read as text on every dark surface (4.6:1 on --muted).
-     Fills stay at /60 over the card so white labels keep 6:1+. */
-  --destructive: oklch(0.68 0.2 25.77);
-  --destructive-foreground: oklch(1 0 0);
-  --success: oklch(0.7226 0.1548 152.5);
+  --background: oklch(0.172 0.0058 66);
+  --foreground: oklch(0.953 0.0055 82);
+  --foreground-2: oklch(0.8 0.008 80);
+  --card: oklch(0.214 0.0066 66);
+  --card-foreground: oklch(0.953 0.0055 82);
+  --popover: oklch(0.214 0.0066 66);
+  --popover-foreground: oklch(0.953 0.0055 82);
+  --surface-sub: oklch(0.232 0.007 66);
+  --inset: oklch(0.19 0.006 66);
+  --tile: oklch(0.262 0.0072 66);
+  --hover: oklch(0.245 0.007 66);
+  /* Dark keeps the bright blue: as text it clears 4.5:1 on every dark
+     surface (5.2:1 on a tile, the lightest). The fill is fixed from the
+     other side: a dark label on blue, 6.4:1. */
+  --primary: oklch(0.6692 0.1607 245);
+  --primary-hover: oklch(0.72 0.15 245);
+  --primary-press: oklch(0.63 0.155 245);
+  --primary-foreground: oklch(0.17 0.03 245);
+  --primary-tint: oklch(0.6692 0.1607 245 / 0.16);
+  --primary-line: oklch(0.6692 0.1607 245 / 0.7);
+  --secondary: oklch(0.255 0.007 66);
+  --secondary-foreground: oklch(0.953 0.0055 82);
+  /* Lighter than the card, unlike --inset: a quiet fill must still show
+     where nothing draws an edge round it */
+  --muted: oklch(0.255 0.007 66);
+  --muted-foreground: oklch(0.69 0.009 78);
+  --accent: oklch(0.262 0.0072 66);
+  --accent-foreground: oklch(0.953 0.0055 82);
+  --destructive: oklch(0.72 0.155 27);
+  --destructive-hover: oklch(0.76 0.145 27);
+  --destructive-tint: oklch(0.72 0.155 27 / 0.12);
+  --destructive-foreground: oklch(0.18 0.03 27);
+  --success: oklch(0.76 0.13 152);
   --warning: oklch(0.7684 0.1533 62);
-  --border: oklch(0.312 0.006 83);
-  --input: oklch(0.33 0.006 83);
-  --ring: oklch(0.6818 0.1584 243.354);
-  --chart-1: oklch(0.6723 0.1606 244.9955);
+  --border: oklch(0.285 0.007 66);
+  --input: oklch(0.355 0.008 66);
+  --ring: oklch(0.6692 0.1607 245);
+  /* L 0.53, not the mockup's 0.40: at 0.40 a dark-day mark measured 1.9:1
+     on the surface; this is 3.3:1 and its label still reads at 4.9:1 */
+  --day-dark: oklch(0.53 0.01 62);
+  --day-dark-foreground: oklch(0.97 0.004 80);
+  --bar: oklch(0.36 0.008 66);
+  --hatch: oklch(0.29 0.007 66);
+  --chart-1: oklch(0.6692 0.1607 245);
   --chart-2: oklch(0.6907 0.1554 160.3454);
   --chart-3: oklch(0.8214 0.16 82.5337);
   --chart-4: oklch(0.7064 0.1822 151.7125);
   --chart-5: oklch(0.5919 0.2186 10.5826);
-  --sidebar: oklch(0.125 0.004 83);
-  --sidebar-foreground: oklch(0.8853 0 0);
-  --sidebar-primary: oklch(0.6818 0.1584 243.354);
-  --sidebar-primary-foreground: oklch(0.145 0.008 83);
-  --sidebar-accent: oklch(0.278 0.045 243);
-  --sidebar-accent-foreground: oklch(0.6692 0.1607 245.011);
-  --sidebar-border: oklch(0.312 0.006 83);
-  --sidebar-ring: oklch(0.6818 0.1584 243.354);
-  --font-sans:
-    var(--font-satoshi), ui-sans-serif, system-ui, -apple-system, Segoe UI,
-    Roboto, Noto Sans, Ubuntu, Cantarell, Helvetica Neue, Arial,
-    "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol";
-  --font-mono:
-    var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
-  --radius: 0.875rem;
-  --shadow-x: 0px;
-  --shadow-y: 2px;
-  --shadow-blur: 8px;
-  --shadow-spread: 0px;
-  --shadow-opacity: 0.15;
-  --shadow-color: rgba(29, 161, 242, 0.25);
-  --shadow-2xs: 0px 1px 2px 0px rgba(0, 0, 0, 0.15);
-  --shadow-xs:
-    0px 1px 3px 0px rgba(0, 0, 0, 0.2), 0px 1px 2px -1px rgba(0, 0, 0, 0.2);
-  --shadow-sm:
-    0px 2px 4px -1px rgba(0, 0, 0, 0.25), 0px 4px 6px -1px rgba(0, 0, 0, 0.15);
-  --shadow:
-    0px 4px 6px -1px rgba(0, 0, 0, 0.25), 0px 2px 4px -2px rgba(0, 0, 0, 0.15);
-  --shadow-md:
-    0px 10px 15px -3px rgba(0, 0, 0, 0.3), 0px 4px 6px -4px rgba(0, 0, 0, 0.2);
-  --shadow-lg:
-    0px 15px 25px -5px rgba(0, 0, 0, 0.35), 0px 8px 10px -6px rgba(0, 0, 0, 0.2);
-  --shadow-xl:
-    0px 20px 30px -5px rgba(0, 0, 0, 0.4),
-    0px 10px 15px -8px rgba(0, 0, 0, 0.25);
-  --shadow-2xl:
-    0px 25px 50px -12px rgba(0, 0, 0, 0.5),
-    0px 12px 20px -10px rgba(0, 0, 0, 0.3);
+  --sidebar: oklch(0.172 0.0058 66);
+  --sidebar-foreground: oklch(0.953 0.0055 82);
+  --sidebar-primary: oklch(0.6692 0.1607 245);
+  --sidebar-primary-foreground: oklch(0.17 0.03 245);
+  --sidebar-accent: oklch(0.953 0.0055 82 / 0.05);
+  --sidebar-accent-foreground: oklch(0.953 0.0055 82);
+  --sidebar-border: oklch(0.285 0.007 66);
+  --sidebar-ring: oklch(0.6692 0.1607 245);
+
+  --edge: oklch(1 0 0 / 0.075);
+  --edge-hi: oklch(1 0 0 / 0.05);
+  --shadow-surface:
+    0 0 0 1px var(--edge), inset 0 1px 0 var(--edge-hi),
+    0 1px 2px rgb(0 0 0 / 0.3), 0 10px 24px -12px rgb(0 0 0 / 0.55);
+  --shadow-raised:
+    0 0 0 1px var(--edge), inset 0 1px 0 oklch(1 0 0 / 0.06),
+    0 1px 2px rgb(0 0 0 / 0.35);
+  --shadow-float:
+    0 0 0 1px oklch(1 0 0 / 0.1), inset 0 1px 0 oklch(1 0 0 / 0.06),
+    0 4px 8px -2px rgb(0 0 0 / 0.4), 0 20px 44px -12px rgb(0 0 0 / 0.65);
+  --shadow-button:
+    inset 0 1px 0 oklch(1 0 0 / 0.25), inset 0 -1px 0 oklch(0 0 0 / 0.12),
+    0 0 0 1px oklch(0.6 0.15 245), 0 1px 2px rgb(0 0 0 / 0.4);
+  --shadow-control: 0 0 0 1px var(--input), 0 1px 1px rgb(0 0 0 / 0.2);
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-foreground-2: var(--foreground-2);
+  --color-foreground-3: var(--muted-foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
+  --color-surface-sub: var(--surface-sub);
+  --color-inset: var(--inset);
+  --color-tile: var(--tile);
+  --color-hover: var(--hover);
   --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-press: var(--primary-press);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-tint: var(--primary-tint);
+  --color-primary-line: var(--primary-line);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
@@ -209,12 +298,18 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-destructive: var(--destructive);
+  --color-destructive-hover: var(--destructive-hover);
+  --color-destructive-tint: var(--destructive-tint);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-success: var(--success);
   --color-warning: var(--warning);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-day-dark: var(--day-dark);
+  --color-day-dark-foreground: var(--day-dark-foreground);
+  --color-bar: var(--bar);
+  --color-hatch: var(--hatch);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
@@ -237,27 +332,132 @@
   --font-sans: var(--font-sans);
   --font-mono: var(--font-mono);
 
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 2px);
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+  --radius-2xl: 14px;
+  --radius-surface: 14px;
+  --radius-panel: 10px;
+  --radius-control: 8px;
+  --radius-tile: 5px;
+  --radius-mark: 2px;
 
-  --shadow-2xs: var(--shadow-2xs);
-  --shadow-xs: var(--shadow-xs);
-  --shadow-sm: var(--shadow-sm);
-  --shadow: var(--shadow);
-  --shadow-md: var(--shadow-md);
-  --shadow-lg: var(--shadow-lg);
-  --shadow-xl: var(--shadow-xl);
-  --shadow-2xl: var(--shadow-2xl);
+  --shadow-surface: var(--shadow-surface);
+  --shadow-raised: var(--shadow-raised);
+  --shadow-float: var(--shadow-float);
+  --shadow-control: var(--shadow-control);
+  --shadow-button: var(--shadow-button);
+  --shadow-2xs: 0 0 0 1px var(--edge);
+  --shadow-xs: var(--shadow-control);
+  --shadow-sm: var(--shadow-surface);
+  --shadow: var(--shadow-raised);
+  --shadow-md: var(--shadow-raised);
+  --shadow-lg: var(--shadow-float);
+  --shadow-xl: var(--shadow-float);
+  --shadow-2xl: var(--shadow-float);
+
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* The type scale. Not `inline`, so the phone sizes below can re-point it */
+@theme {
+  --text-hero: 3.25rem;
+  --text-hero--line-height: 1;
+  --text-hero--letter-spacing: -0.035em;
+  --text-hero--font-weight: 610;
+  --text-figure: 1.625rem;
+  --text-figure--line-height: 1.1;
+  --text-figure--letter-spacing: -0.025em;
+  --text-figure--font-weight: 610;
+  --text-title: 1.625rem;
+  --text-title--line-height: 1.15;
+  --text-title--letter-spacing: -0.022em;
+  --text-title--font-weight: 610;
+  --text-heading: 0.9375rem;
+  --text-heading--line-height: 1.35;
+  --text-heading--letter-spacing: -0.008em;
+  --text-heading--font-weight: 610;
+  --text-label: 0.8125rem;
+  --text-label--line-height: 1.35;
+  --text-caption: 0.75rem;
+  --text-caption--line-height: 1.35;
+  --text-caption--letter-spacing: 0.004em;
+  --text-micro: 0.6875rem;
+  --text-micro--line-height: 1.2;
+
+  /* Instrument Sans is variable from 400 to 700: these are its own steps */
+  --font-weight-normal: 420;
+  --font-weight-medium: 520;
+  --font-weight-semibold: 610;
+}
+
+@media (max-width: 47.5rem) {
+  :root {
+    --text-hero: 2.625rem;
+    --text-figure: 1.375rem;
+    --text-title: 1.5rem;
+  }
+}
+
+/* Narrowed tabular figures for money. font-stretch drives the font's wdth
+   axis (next/font declares its 75-100% range), leaving weight to font-weight */
+@utility figures {
+  font-variant-numeric: tabular-nums;
+  font-stretch: 92%;
+}
+@utility figures-figure {
+  font-variant-numeric: tabular-nums;
+  font-stretch: 85%;
+}
+@utility figures-hero {
+  font-variant-numeric: tabular-nums;
+  font-stretch: 82%;
+}
+
+/* Day marks: one vocabulary for list strips, the bill and the calendar */
+@utility day-work {
+  background-color: var(--primary);
+}
+@utility day-travel {
+  background: repeating-linear-gradient(
+    135deg,
+    var(--primary-line) 0 1.5px,
+    var(--primary-tint) 1.5px 4px
+  );
+  box-shadow: inset 0 0 0 1px var(--primary-line);
+}
+@utility day-dark {
+  background-color: var(--day-dark);
+}
+
+/* A section inside one surface: sections are divided by hairlines rather
+   than stacked as cards. Card's CardSection uses this. */
+@utility surface-section {
+  padding: 1.25rem 1.5rem;
+  & + & {
+    border-top: 1px solid var(--border);
+  }
+  @media (max-width: 47.5rem) {
+    padding: 1rem;
+  }
 }
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
+  }
+  /* A fallback ring for anything that doesn't draw its own: components
+     replace it with theirs (outline-none + ring), which outranks this */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
   }
   body {
     @apply bg-background text-foreground;
+    /* Tabular figures throughout: amounts, dates and counts line up in
+       every column without each screen asking */
+    font-variant-numeric: tabular-nums;
     /* iOS safe area insets */
     padding-top: env(safe-area-inset-top);
     padding-bottom: env(safe-area-inset-bottom);
@@ -265,13 +465,9 @@
     padding-right: env(safe-area-inset-right);
   }
 
-  /* The frame layer is fixed to the layout viewport, so the body's safe-area
-     padding can leave a strip of canvas below it in the installed app. Paint
-     that canvas the frame colour. */
-  @media (min-width: 768px) {
-    html:has(.app-frame) {
-      background-color: var(--sidebar);
-    }
+  /* The canvas reaches under the safe-area padding in the installed app */
+  html {
+    background-color: var(--background);
   }
 
   /* iOS-style smooth scrolling, unless the viewer asked for less motion */
@@ -289,7 +485,7 @@
   }
 
   /* Press feedback is owned by the components that need it (see Button's
-     `active:scale-[0.96]`). A global `button:active` rule here would need a
+     `active:translate-y-px`). A global `button:active` rule here would need a
      matching `transition` on the resting state to be symmetric, and any
      component-level `transition-*` utility would then silently override it. */
 }

@@ -1,24 +1,19 @@
 "use client";
 import { Suspense, useState } from "react";
 
-import { ArrowLeft01Icon, Loading02Icon } from "@hugeicons/core-free-icons";
+import { Loading02Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { toast } from "sonner";
 
-import CaleyLogo from "@/components/CaleyLogo";
 import { Button } from "@/components/ui/button";
-import {
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { resetPassword } from "@/lib/auth-client";
+import { MIN_PASSWORD_LENGTH } from "@/lib/password-policy";
 
+import { AuthFooter, AuthHeading, FieldError, PasswordInput } from "../auth-ui";
+
+type Errors = { password?: string; confirm?: string; form?: string };
 
 const ResetPasswordForm = () => {
   const router = useRouter();
@@ -26,62 +21,51 @@ const ResetPasswordForm = () => {
   const token = searchParams.get("token");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [shown, setShown] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [errors, setErrors] = useState<Errors>({});
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      setErrors({
+        password: `Use at least ${MIN_PASSWORD_LENGTH} characters.`,
+      });
+      return;
+    }
     if (password !== confirmPassword) {
-      toast.error("Passwords don't match", {
-        description: "Please make sure both passwords are the same.",
-      });
+      setErrors({ confirm: "The two passwords don't match." });
       return;
     }
 
-    if (password.length < 8) {
-      toast.error("Password too short", {
-        description: "Password must be at least 8 characters long.",
-      });
-      return;
-    }
-
-    if (!token) {
-      toast.error("Invalid reset link", {
-        description: "The password reset link is invalid or has expired.",
-      });
-      return;
-    }
-
+    setErrors({});
     setIsLoading(true);
 
     try {
       const result = await resetPassword({
         newPassword: password,
-        token,
+        token: token!,
       });
 
       if (result.error) {
-        toast.error("Error", {
-          description:
-            result.error.message ||
-            "Failed to reset password. The link may have expired.",
+        setErrors({
+          form:
+            result.error.code === "INVALID_TOKEN"
+              ? "This link has expired or has already been used. Ask for a new one."
+              : result.error.message ||
+                "Your password wasn't changed. Try again in a moment.",
         });
         setIsLoading(false);
         return;
       }
 
-      toast.success("Password reset successful!", {
-        description:
-          "Your password has been updated. Redirecting to sign in...",
-      });
-
-      setTimeout(() => {
-        router.push("/auth/signin");
-      }, 1500);
+      // Every session ends on a reset, so the next step is signing in
+      router.push("/auth/signin?reset=1");
     } catch (error) {
       console.error("Reset password exception:", error);
-      toast.error("Error", {
-        description: "Something went wrong. Please try again.",
+      setErrors({
+        form: "Your password wasn't changed. Check your connection and try again.",
       });
       setIsLoading(false);
     }
@@ -89,118 +73,105 @@ const ResetPasswordForm = () => {
 
   if (!token) {
     return (
-      <div className="flex h-screen w-full items-center justify-center p-6">
-        <div className="w-full max-w-md">
-          <CardHeader className="mb-4 text-center">
-            <div className="mb-4 flex flex-col items-center gap-2">
-              <Button
-                variant="outline"
-                nativeButton={false}
-                render={
-                  <Link href="/">
-                    <HugeiconsIcon icon={ArrowLeft01Icon} /> Back Home
-                  </Link>
-                }
-              />
-              <CaleyLogo className="h-24 w-24" />
-            </div>
-            <CardTitle>
-              <h1 className="text-2xl">Invalid reset link</h1>
-            </CardTitle>
-            <CardDescription>
-              This password reset link is invalid or has expired.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <p className="text-muted-foreground text-center text-sm">
-              Please request a new password reset link.
-            </p>
-            <div className="text-center">
-              <Link href="/auth/forgot-password">
-                <Button className="w-full">Request new link</Button>
-              </Link>
-            </div>
-          </CardContent>
-        </div>
-      </div>
+      <>
+        <AuthHeading title="This link doesn't work">
+          A reset link works once, for an hour. Ask for a new one and use the
+          latest email.
+        </AuthHeading>
+        <Button
+          className="h-11 w-full font-medium"
+          size="lg"
+          nativeButton={false}
+          render={<Link href="/auth/forgot-password">Send a new link</Link>}
+        />
+      </>
     );
   }
 
   return (
-    <div className="flex h-screen w-full items-center justify-center p-6">
-      <div className="w-full max-w-md">
-        <CardHeader className="mb-4 text-center">
-          <div className="mb-4 flex flex-col items-center gap-2">
-            <Button
-              variant="outline"
-              nativeButton={false}
-              render={
-                <Link href="/">
-                  <HugeiconsIcon icon={ArrowLeft01Icon} /> Back Home
-                </Link>
-              }
-            />
-            <CaleyLogo className="h-24 w-24" />
-          </div>
-          <CardTitle>
-            <h1 className="text-2xl">Reset your password</h1>
-          </CardTitle>
-          <CardDescription>Enter your new password below.</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="password">New Password</Label>
-              <Input
-                id="password"
-                type="password"
-                autoComplete="new-password"
-                placeholder="••••••••"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                minLength={8}
+    <>
+      <AuthHeading title="Choose a new password" />
+
+      <form onSubmit={handleSubmit} className="space-y-5">
+        <div className="space-y-2">
+          <Label htmlFor="password">New password</Label>
+          <PasswordInput
+            id="password"
+            name="password"
+            autoComplete="new-password"
+            value={password}
+            onChange={(e) => {
+              setPassword(e.target.value);
+              setErrors({});
+            }}
+            required
+            minLength={MIN_PASSWORD_LENGTH}
+            shown={shown}
+            onToggle={() => setShown((prev) => !prev)}
+            aria-invalid={Boolean(errors.password) || undefined}
+            aria-describedby={
+              errors.password ? "password-error password-hint" : "password-hint"
+            }
+          />
+          <FieldError id="password-error">{errors.password}</FieldError>
+          <p id="password-hint" className="text-muted-foreground text-label">
+            At least {MIN_PASSWORD_LENGTH} characters
+          </p>
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="confirmPassword">Type it again</Label>
+          <PasswordInput
+            id="confirmPassword"
+            name="confirmPassword"
+            autoComplete="new-password"
+            value={confirmPassword}
+            onChange={(e) => {
+              setConfirmPassword(e.target.value);
+              setErrors({});
+            }}
+            required
+            minLength={MIN_PASSWORD_LENGTH}
+            shown={shown}
+            onToggle={() => setShown((prev) => !prev)}
+            aria-invalid={Boolean(errors.confirm) || undefined}
+            aria-describedby={errors.confirm ? "confirm-error" : undefined}
+          />
+          <FieldError id="confirm-error">{errors.confirm}</FieldError>
+        </div>
+
+        <FieldError id="form-error">{errors.form}</FieldError>
+
+        <Button
+          type="submit"
+          className="h-11 w-full font-medium"
+          size="lg"
+          disabled={isLoading}
+        >
+          {isLoading ? (
+            <>
+              <HugeiconsIcon
+                icon={Loading02Icon}
+                className="animate-spin motion-reduce:animate-none"
               />
-              <p className="text-muted-foreground text-xs">
-                Must be at least 8 characters long
-              </p>
-            </div>
+              Saving
+            </>
+          ) : (
+            "Save new password"
+          )}
+        </Button>
+      </form>
 
-            <div className="space-y-2">
-              <Label htmlFor="confirmPassword">Confirm Password</Label>
-              <Input
-                id="confirmPassword"
-                type="password"
-                autoComplete="new-password"
-                placeholder="••••••••"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                required
-                minLength={8}
-              />
-            </div>
-
-            <Button type="submit" className="w-full" disabled={isLoading}>
-              {isLoading ? (
-                <>
-                  <HugeiconsIcon icon={Loading02Icon} className="mr-2 h-4 w-4 animate-spin" />
-                  Resetting password...
-                </>
-              ) : (
-                "Reset password"
-              )}
-            </Button>
-          </form>
-
-          <div className="text-muted-foreground text-center text-sm">
-            Remember your password?{" "}
-            <Link href="/auth/signin" className="text-primary hover:underline">
-              Sign in
-            </Link>
-          </div>
-        </CardContent>
-      </div>
-    </div>
+      <AuthFooter>
+        <span className="text-foreground-2">Remembered it? </span>
+        <Link
+          href="/auth/signin"
+          className="text-primary font-medium underline-offset-4 hover:underline"
+        >
+          Sign in
+        </Link>
+      </AuthFooter>
+    </>
   );
 };
 
@@ -208,9 +179,12 @@ export default function ResetPasswordPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen flex-col items-center justify-center gap-4">
-          <HugeiconsIcon icon={Loading02Icon} className="text-primary h-8 w-8 animate-spin" />
-          <p className="text-muted-foreground text-sm">Loading...</p>
+        <div className="flex justify-center py-12">
+          <HugeiconsIcon
+            icon={Loading02Icon}
+            className="text-muted-foreground size-6 animate-spin motion-reduce:animate-none"
+            aria-label="Loading"
+          />
         </div>
       }
     >

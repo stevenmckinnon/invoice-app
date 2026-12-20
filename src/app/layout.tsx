@@ -1,7 +1,6 @@
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
-import { JetBrains_Mono } from "next/font/google";
-import localFont from "next/font/local";
+import { Instrument_Sans, JetBrains_Mono } from "next/font/google";
 
 import { ConditionalLayout } from "@/components/ConditionalLayout";
 import { Providers } from "@/components/Providers";
@@ -10,20 +9,16 @@ import { Toaster } from "@/components/ui/sonner";
 import type { Metadata, Viewport } from "next";
 
 import "./globals.css";
-// fonts: Satoshi (body + headings), JetBrains Mono (invoice numbers, code)
+// fonts: Instrument Sans (everything), JetBrains Mono (invoice numbers, code).
+// The PDF and the social card keep Satoshi, from src/fonts/pdf.
 
-const satoshi = localFont({
-  src: [
-    {
-      path: "../fonts/Satoshi-Variable.woff2",
-      style: "normal",
-    },
-    {
-      path: "../fonts/Satoshi-VariableItalic.woff2",
-      style: "italic",
-    },
-  ],
-  variable: "--font-satoshi",
+// Self-hosted by next/font at build time, with a metric-matched fallback so
+// nothing shifts when it arrives. The width axis comes too: money is set
+// narrowed (font-stretch 82-92%, see the `figures` utilities in globals.css)
+const instrumentSans = Instrument_Sans({
+  subsets: ["latin", "latin-ext"],
+  axes: ["wdth"],
+  variable: "--font-instrument-sans",
   display: "swap",
 });
 
@@ -46,31 +41,34 @@ const getMetadataBase = () => {
   return "http://localhost:3000";
 };
 
+const TITLE = "Caley: invoicing for freelancers who bill by the day";
+const DESCRIPTION =
+  "Mark the days you worked and Caley prices them at your client's day rate, per diems, travel and dark days and overtime, then makes the PDF. Free while in beta.";
+
 export const metadata: Metadata = {
   metadataBase: new URL(getMetadataBase()),
   title: {
-    default: "Caley - Professional Invoice Management",
+    default: TITLE,
     template: "%s | Caley",
   },
-  description:
-    "Create and manage professional invoices with ease. Track overtime, expenses, and revenue for freelancers and businesses.",
+  description: DESCRIPTION,
   applicationName: "Caley",
   keywords: [
-    "invoice",
-    "freelancer",
-    "billing",
     "invoicing",
-    "expense tracking",
-    "revenue management",
+    "day rate",
+    "freelancer",
+    "per diem",
+    "overtime",
+    "crew",
+    "film and TV",
+    "live events",
   ],
-  authors: [{ name: "Steve McKinnon", url: "https://stevemckinnon.co.uk" }],
+  authors: [{ name: "Steve McKinnon", url: "https://stevenmckinnon.co.uk" }],
   creator: "Steve McKinnon",
+  // favicon.ico, icon0.svg and icon1.png in src/app are picked up by
+  // convention; these are the extra sizes in public/
   icons: {
-    icon: [
-      { url: "/favicon.ico", sizes: "any" },
-      { url: "/favicon.svg", type: "image/svg+xml" },
-      { url: "/favicon-96x96.png", sizes: "96x96", type: "image/png" },
-    ],
+    icon: [{ url: "/favicon-96x96.png", sizes: "96x96", type: "image/png" }],
     apple: [
       { url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
     ],
@@ -87,28 +85,19 @@ export const metadata: Metadata = {
   formatDetection: {
     telephone: false,
   },
+  // The image comes from src/app/opengraph-image.tsx
   openGraph: {
     type: "website",
     siteName: "Caley",
-    title: "Caley - Professional Invoice Management",
-    description:
-      "Create and manage professional invoices with ease. Track overtime, expenses, and revenue.",
+    title: TITLE,
+    description: DESCRIPTION,
     url: "/",
-    locale: "en_US",
-    images: [
-      {
-        url: "/opengraph-image.png",
-        width: 1200,
-        height: 630,
-        alt: "Caley",
-        type: "image/png",
-      },
-    ],
+    locale: "en_GB",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Caley",
-    description: "Professional invoice management for freelancers",
+    title: TITLE,
+    description: DESCRIPTION,
   },
 };
 
@@ -134,14 +123,14 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  // Both font variables must land on <html>: --font-mono is declared on :root,
-  // so a --font-jetbrains-mono set on <body> is out of scope there and the
-  // whole declaration falls back to the inherited family.
+  // Both font variables must land on <html>: --font-sans and --font-mono are
+  // declared on :root, so a variable set on <body> is out of scope there and
+  // the whole declaration falls back to the inherited family.
   return (
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${satoshi.variable} ${jetbrainsMono.variable}`}
+      className={`${instrumentSans.variable} ${jetbrainsMono.variable}`}
       data-scroll-behavior="smooth"
     >
       <body className="font-sans antialiased">

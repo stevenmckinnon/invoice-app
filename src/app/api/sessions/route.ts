@@ -1,8 +1,17 @@
 import { headers } from "next/headers";
 import { NextResponse } from "next/server";
+import { z } from "zod";
 
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { readJson, routeError } from "@/lib/route-error";
+
+const revokeSchema = z.object({
+  sessionId: z
+    .string("Session is required.")
+    .min(1, "Session is required.")
+    .max(200, "Session must be 200 characters or fewer."),
+});
 
 export const GET = async () => {
   try {
@@ -31,12 +40,8 @@ export const GET = async () => {
     });
 
     return NextResponse.json(sessions);
-  } catch (error) {
-    console.error("Error fetching sessions:", error);
-    return NextResponse.json(
-      { error: "Failed to fetch sessions" },
-      { status: 500 },
-    );
+  } catch (err) {
+    return await routeError(err, { fallback: "Failed to fetch sessions" });
   }
 };
 
@@ -50,14 +55,7 @@ export const DELETE = async (req: Request) => {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { sessionId } = await req.json();
-
-    if (!sessionId) {
-      return NextResponse.json(
-        { error: "Session ID required" },
-        { status: 400 },
-      );
-    }
+    const { sessionId } = revokeSchema.parse(await readJson(req));
 
     // Don't allow deleting the current session
     if (sessionId === session.session.id) {
@@ -67,19 +65,20 @@ export const DELETE = async (req: Request) => {
       );
     }
 
-    await prisma.session.delete({
-      where: {
-        id: sessionId,
-        userId: session.user.id, // Ensure user owns this session
-      },
+    // Scoped to the user, so someone else's session id deletes nothing and
+    // answers as if it didn't exist
+    const { count } = await prisma.session.deleteMany({
+      where: { id: sessionId, userId: session.user.id },
     });
+    if (count === 0) {
+      return NextResponse.json(
+        { error: "That session has already ended." },
+        { status: 404 },
+      );
+    }
 
     return NextResponse.json({ success: true });
-  } catch (error) {
-    console.error("Error revoking session:", error);
-    return NextResponse.json(
-      { error: "Failed to revoke session" },
-      { status: 500 },
-    );
+  } catch (err) {
+    return await routeError(err, { fallback: "Failed to revoke session" });
   }
 };

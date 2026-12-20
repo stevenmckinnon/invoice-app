@@ -9,11 +9,13 @@ import Link from "next/link";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 
-import { CountryPicker } from "@/components/CountryPicker";
+import { AddressFields } from "@/components/AddressFields";
+import { FormSection, RequiredMark } from "@/components/FormSection";
+import { LoadError } from "@/components/LoadError";
 import { PageHeader } from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardSection } from "@/components/ui/card";
 import {
   Form,
   FormControl,
@@ -24,7 +26,11 @@ import {
   FormMessage,
 } from "@/components/ui/form";
 import { Input } from "@/components/ui/input";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import {
   Select,
   SelectContent,
@@ -44,24 +50,29 @@ const CURRENCY_ITEMS = [
   { value: "AUD", label: "AUD ($)" },
 ];
 
-const profileSchema = z.object({
-  firstName: z.string().min(1, "First name is required"),
-  lastName: z.string().min(1, "Last name is required"),
-  email: z.email(),
-  addressLine1: z.string().min(1, "Address is required"),
-  addressLine2: z.string().optional(),
-  city: z.string().min(1, "City is required"),
-  state: z.string().optional(),
-  postalCode: z.string().min(1, "Postal code is required"),
-  country: z.string().min(1, "Country is required"),
-  dateOfBirth: z.string().optional(),
-  iban: z.string().optional(),
-  swiftBic: z.string().optional(),
-  accountNumber: z.string().optional(),
-  sortCode: z.string().optional(),
-  bankAddress: z.string().optional(),
-  currency: z.string().optional(),
-})
+/** One column for every state of the page, capped so fields don't stretch */
+const COLUMN =
+  "mx-auto grid w-full max-w-4xl grid-cols-1 gap-6 p-6 py-10 md:pb-8";
+
+const profileSchema = z
+  .object({
+    firstName: z.string().min(1, "First name is required"),
+    lastName: z.string().min(1, "Last name is required"),
+    email: z.email(),
+    addressLine1: z.string().min(1, "Add the first line of your address."),
+    addressLine2: z.string().optional(),
+    city: z.string().min(1, "Add your town or city."),
+    state: z.string().optional(),
+    postalCode: z.string().min(1, "Add your postcode."),
+    country: z.string().min(1, "Pick your country."),
+    dateOfBirth: z.string().optional(),
+    iban: z.string().optional(),
+    swiftBic: z.string().optional(),
+    accountNumber: z.string().optional(),
+    sortCode: z.string().optional(),
+    bankAddress: z.string().optional(),
+    currency: z.string().optional(),
+  })
   // One whole pair, as invoices need (hasBankDetails). The message goes on
   // the half-filled field, or on sort code when nothing is filled in.
   .superRefine((values, ctx) => {
@@ -73,7 +84,9 @@ const profileSchema = z.object({
         ["iban", "swiftBic"],
         ["swiftBic", "iban"],
       ] as const
-    ).find(([filled, empty]) => values[filled]?.trim() && !values[empty]?.trim());
+    ).find(
+      ([filled, empty]) => values[filled]?.trim() && !values[empty]?.trim(),
+    );
     ctx.addIssue({
       code: "custom",
       path: [half ? half[1] : "sortCode"],
@@ -86,7 +99,13 @@ const profileSchema = z.object({
 type ProfileFormValues = z.infer<typeof profileSchema>;
 
 export default function ProfilePage() {
-  const { data: profile, isLoading: loading } = useProfile();
+  const {
+    data: profile,
+    isLoading: loading,
+    isError,
+    refetch,
+    isRefetching,
+  } = useProfile();
   const updateProfileMutation = useUpdateProfile();
   const saving = updateProfileMutation.isPending;
 
@@ -149,87 +168,75 @@ export default function ProfilePage() {
 
   if (loading) {
     return (
-      <div className="mx-auto w-full max-w-6xl p-6 py-10 md:pb-8">
-        <div className="mb-6 space-y-2">
-          <Skeleton className="h-9 w-64" />
-          <Skeleton className="h-4 w-96" />
+      <div className={COLUMN}>
+        <div className="flex items-end md:min-h-16">
+          <Skeleton className="h-8 w-48" />
         </div>
-
-        <div className="space-y-6">
-          {/* Personal Information Card Skeleton */}
-          <Card>
-            <CardHeader>
-              <Skeleton className="h-6 w-48" />
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <Skeleton className="h-10 w-full" />
-                <Skeleton className="h-10 w-full" />
+        <Card className="gap-0 py-0">
+          {[1, 2, 3].map((i) => (
+            <CardSection
+              key={i}
+              className="grid gap-4 md:grid-cols-[13rem_minmax(0,1fr)] md:gap-8"
+            >
+              <Skeleton className="h-5 w-24" />
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 gap-4">
+                  <Skeleton className="h-9.5 w-full" />
+                  <Skeleton className="h-9.5 w-full" />
+                </div>
+                <Skeleton className="h-9.5 w-full" />
               </div>
-              <Skeleton className="h-10 w-full" />
-            </CardContent>
-          </Card>
+            </CardSection>
+          ))}
+        </Card>
+      </div>
+    );
+  }
 
-          {/* Address Card Skeleton */}
-          <Card>
-            <CardHeader>
-              <Skeleton className="h-6 w-32" />
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <Skeleton className="h-10 w-full" />
-              <div className="grid grid-cols-2 gap-4">
-                <Skeleton className="h-10 w-full" />
-                <Skeleton className="h-10 w-full" />
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Banking Card Skeleton */}
-          <Card>
-            <CardHeader>
-              <Skeleton className="h-6 w-40" />
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <Skeleton className="h-10 w-full" />
-                <Skeleton className="h-10 w-full" />
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Save Button Skeleton */}
-          <div className="flex justify-end">
-            <Skeleton className="h-10 w-32" />
-          </div>
-        </div>
+  // No form until the profile has loaded: saving an empty one would write
+  // blanks over the real details (PUT /api/profile writes every field)
+  if (isError || !profile) {
+    return (
+      <div className={COLUMN}>
+        <PageHeader title="Your details" />
+        <Card className="gap-0 py-0">
+          <LoadError
+            title="Couldn't load your details"
+            detail="Check your connection and try again. Nothing has been changed."
+            onRetry={() => void refetch()}
+            retrying={isRefetching}
+          />
+        </Card>
       </div>
     );
   }
 
   return (
-    <div className="mx-auto grid w-full max-w-6xl grid-cols-1 gap-6 p-6 py-10 md:pb-8">
-      <PageHeader
-        title="Profile Settings"
-        subtitle="Manage your personal information that appears on invoices"
-      />
+    <div className={COLUMN}>
+      <PageHeader title="Your details" />
 
       <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
-          {/* Personal Information */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Personal Information</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
+        <form onSubmit={form.handleSubmit(onSubmit)}>
+          {/* One surface, a hairlined section per group, the save in the
+              quiet band at the foot */}
+          <Card className="gap-0 py-0">
+            <FormSection title="About you">
               <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
                 <FormField
                   control={form.control}
                   name="firstName"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>First Name *</FormLabel>
+                      <FormLabel>
+                        First name
+                        <RequiredMark />
+                      </FormLabel>
                       <FormControl>
-                        <Input placeholder="John" autoComplete="given-name" {...field} />
+                        <Input
+                          placeholder="John"
+                          autoComplete="given-name"
+                          {...field}
+                        />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -241,9 +248,16 @@ export default function ProfilePage() {
                   name="lastName"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Last Name *</FormLabel>
+                      <FormLabel>
+                        Last name
+                        <RequiredMark />
+                      </FormLabel>
                       <FormControl>
-                        <Input placeholder="Doe" autoComplete="family-name" {...field} />
+                        <Input
+                          placeholder="Doe"
+                          autoComplete="family-name"
+                          {...field}
+                        />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -256,7 +270,7 @@ export default function ProfilePage() {
                 name="email"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Email *</FormLabel>
+                    <FormLabel>Email</FormLabel>
                     <FormControl>
                       <Input
                         type="email"
@@ -266,7 +280,7 @@ export default function ProfilePage() {
                       />
                     </FormControl>
                     <FormDescription>
-                      Your email cannot be changed here
+                      Your email can&apos;t be changed here.
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
@@ -278,20 +292,25 @@ export default function ProfilePage() {
                 name="dateOfBirth"
                 render={({ field }) => (
                   <FormItem className="flex flex-col">
-                    <FormLabel>Date of Birth</FormLabel>
+                    <FormLabel>Date of birth</FormLabel>
                     <Popover>
                       <PopoverTrigger
                         render={
                           <FormControl>
                             <Button
                               variant="outline"
-                              className="w-full justify-start bg-transparent text-left font-normal"
+                              className="w-full justify-start px-3 text-left font-normal has-[>svg]:px-3 md:w-64"
                             >
-                              <HugeiconsIcon icon={Calendar01Icon} className="mr-1 h-4 w-4" />
+                              <HugeiconsIcon
+                                icon={Calendar01Icon}
+                                className="text-muted-foreground"
+                              />
                               {field.value ? (
-                                format(parseISO(field.value), "PPP")
+                                format(parseISO(field.value), "d MMM yyyy")
                               ) : (
-                                <span>Select date</span>
+                                <span className="text-muted-foreground">
+                                  Select date
+                                </span>
                               )}
                             </Button>
                           </FormControl>
@@ -301,159 +320,51 @@ export default function ProfilePage() {
                         <Calendar
                           mode="single"
                           captionLayout="dropdown"
-                          startMonth={new Date(new Date().getFullYear() - 100, 0)}
+                          startMonth={
+                            new Date(new Date().getFullYear() - 100, 0)
+                          }
                           endMonth={new Date()}
                           disabled={{ after: new Date() }}
-                          selected={field.value ? parseISO(field.value) : undefined}
+                          selected={
+                            field.value ? parseISO(field.value) : undefined
+                          }
                           onSelect={(date) =>
-                            field.onChange(date ? format(date, "yyyy-MM-dd") : "")
+                            field.onChange(
+                              date ? format(date, "yyyy-MM-dd") : "",
+                            )
                           }
                           autoFocus
                         />
                       </PopoverContent>
                     </Popover>
                     <FormDescription>
-                      Optional: Some clients require this for international
-                      payments
+                      Optional. Some clients ask for it on international
+                      payments.
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
               />
-            </CardContent>
-          </Card>
+            </FormSection>
 
-          {/* Address Information */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Address</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <FormField
-                control={form.control}
-                name="addressLine1"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Address Line 1 *</FormLabel>
-                    <FormControl>
-                      <Input
-                        placeholder="123 Main Street"
-                        autoComplete="address-line1"
-                        {...field}
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
+            <FormSection title="Address">
+              <AddressFields control={form.control} required />
+            </FormSection>
 
-              <FormField
-                control={form.control}
-                name="addressLine2"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Address Line 2</FormLabel>
-                    <FormControl>
-                      <Input
-                        placeholder="Apt 4B"
-                        autoComplete="address-line2"
-                        {...field}
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-
-              <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
-                <FormField
-                  control={form.control}
-                  name="city"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>City *</FormLabel>
-                      <FormControl>
-                        <Input
-                          placeholder="London"
-                          autoComplete="address-level2"
-                          {...field}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={form.control}
-                  name="state"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>State/Province</FormLabel>
-                      <FormControl>
-                        <Input
-                          placeholder="Optional"
-                          autoComplete="address-level1"
-                          {...field}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              </div>
-
-              <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
-                <FormField
-                  control={form.control}
-                  name="postalCode"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Postal Code *</FormLabel>
-                      <FormControl>
-                        <Input
-                          placeholder="SW1A 1AA"
-                          autoComplete="postal-code"
-                          {...field}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={form.control}
-                  name="country"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Country *</FormLabel>
-                      <FormControl>
-                        <CountryPicker
-                          value={field.value}
-                          onChange={field.onChange}
-                        />
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-              </div>
-            </CardContent>
-          </Card>
-
-          {/* Banking Information */}
-          <Card>
-            <CardHeader>
-              <CardTitle>Banking Information</CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-4">
+            {/* Either pair is enough: a UK client pays by sort code, one abroad by IBAN */}
+            <FormSection
+              title="Bank details"
+              description="Add a sort code and account number, an IBAN and SWIFT/BIC, or both. Invoices show whichever you fill in."
+            >
               <FormField
                 control={form.control}
                 name="currency"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Currency *</FormLabel>
+                    <FormLabel>
+                      Currency
+                      <RequiredMark />
+                    </FormLabel>
                     <Select
                       items={CURRENCY_ITEMS}
                       onValueChange={field.onChange}
@@ -461,7 +372,7 @@ export default function ProfilePage() {
                       value={field.value}
                     >
                       <FormControl>
-                        <SelectTrigger>
+                        <SelectTrigger className="w-full md:w-64">
                           <SelectValue placeholder="Select currency" />
                         </SelectTrigger>
                       </FormControl>
@@ -477,12 +388,6 @@ export default function ProfilePage() {
                   </FormItem>
                 )}
               />
-
-              {/* Either pair is enough: a UK client pays by sort code, one abroad by IBAN */}
-              <p className="text-muted-foreground text-sm">
-                Add a sort code and account number, an IBAN and SWIFT/BIC, or
-                both. Invoices show whichever you fill in.
-              </p>
 
               {/* items-start on every row: an error line under one field
                   would otherwise stretch its neighbour and push its input down */}
@@ -515,9 +420,7 @@ export default function ProfilePage() {
                     </FormItem>
                   )}
                 />
-
               </div>
-
 
               <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
                 <FormField
@@ -532,7 +435,9 @@ export default function ProfilePage() {
                           {...field}
                         />
                       </FormControl>
-                      <FormDescription>For international payments</FormDescription>
+                      <FormDescription>
+                        For international payments
+                      </FormDescription>
                       <FormMessage />
                     </FormItem>
                   )}
@@ -559,7 +464,7 @@ export default function ProfilePage() {
                 name="bankAddress"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Bank Address</FormLabel>
+                    <FormLabel>Bank address</FormLabel>
                     <FormControl>
                       <Input
                         placeholder="Bank branch address (optional)"
@@ -570,20 +475,23 @@ export default function ProfilePage() {
                   </FormItem>
                 )}
               />
-            </CardContent>
-          </Card>
+            </FormSection>
 
-          <div className="flex justify-end gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              nativeButton={false}
-              render={<Link href="/dashboard">Cancel</Link>}
-            />
-            <Button type="submit" disabled={saving}>
-              {saving ? "Saving..." : "Save Profile"}
-            </Button>
-          </div>
+            <CardSection
+              tone="sub"
+              className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"
+            >
+              <Button
+                type="button"
+                variant="outline"
+                nativeButton={false}
+                render={<Link href="/dashboard">Cancel</Link>}
+              />
+              <Button type="submit" disabled={saving}>
+                {saving ? "Saving…" : "Save details"}
+              </Button>
+            </CardSection>
+          </Card>
         </form>
       </Form>
     </div>

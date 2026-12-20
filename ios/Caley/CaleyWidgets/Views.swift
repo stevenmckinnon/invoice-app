@@ -1,6 +1,11 @@
 import SwiftUI
 import WidgetKit
 
+// The widgets in the design's terms: Instrument Sans, money through `MoneyText` (always ink,
+// narrowed tabular figures, dots under the Face ID lock), status as a dot and a word, and the
+// surface colour behind the home screen families. The lock screen draws its own backdrop and
+// renders in its own vibrant style, so there only the type changes.
+
 private extension WidgetFamily {
     var isAccessory: Bool {
         switch self {
@@ -11,13 +16,30 @@ private extension WidgetFamily {
 }
 
 private extension View {
-    /// The warm canvas on the home screen; the lock screen draws its own backdrop
-    func caleyBackground(_ family: WidgetFamily, tint: Color = .canvas) -> some View {
+    /// The surface on the home screen; the lock screen draws its own backdrop
+    func caleyBackground(_ family: WidgetFamily, tint: Color = .surface) -> some View {
         containerBackground(for: .widget) { family.isAccessory ? Color.clear : tint }
     }
 }
 
 private func link(_ path: String) -> URL { URL(string: "caley://\(path)")! }
+
+/// A widget's small label: meta size, medium, secondary ink
+private struct WidgetLabel: View {
+    let text: String
+    var dot: Color?
+    init(_ text: String, dot: Color? = nil) {
+        self.text = text
+        self.dot = dot
+    }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if let dot { Circle().fill(dot).frame(width: 6, height: 6).accessibilityHidden(true) }
+            Text(text).caleyFont(.caption, weight: .medium).foregroundStyle(.ink2).lineLimit(1)
+        }
+    }
+}
 
 // MARK: Outstanding
 
@@ -53,27 +75,22 @@ struct OutstandingView: View {
 
     private func small(_ snapshot: WidgetSnapshot, stale: Bool) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("Outstanding").font(.footnote.weight(.medium)).foregroundStyle(.secondary)
-            Text(snapshot.amount(snapshot.outstanding, hidden: entry.hideAmounts))
-                .font(.system(.title, design: .rounded))
-                .fontWeight(.bold)
-                .monospacedDigit()
-                .minimumScaleFactor(0.5)
-                .lineLimit(1)
+            WidgetLabel("Outstanding")
+            MoneyText(snapshot.outstanding, currency: snapshot.currency, size: .figure, hidden: entry.hideAmounts)
             Spacer(minLength: 4)
             OverdueLine(count: snapshot.overdueCount)
             FootLine(snapshot: snapshot, stale: stale)
+                .padding(.top, 2)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func rectangular(_ snapshot: WidgetSnapshot) -> some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text("Outstanding").font(.caption2).foregroundStyle(.secondary)
-            Text(snapshot.amount(snapshot.outstanding, hidden: entry.hideAmounts))
-                .font(.headline).monospacedDigit().minimumScaleFactor(0.6).lineLimit(1)
+            Text("Outstanding").caleyFont(.micro, weight: .medium).foregroundStyle(.secondary)
+            MoneyText(snapshot.outstanding, currency: snapshot.currency, size: .compact, hidden: entry.hideAmounts)
             Text(snapshot.overdueCount > 0 ? "\(snapshot.overdueCount) overdue" : "Nothing overdue")
-                .font(.caption2)
+                .caleyFont(.micro)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -83,8 +100,8 @@ struct OutstandingView: View {
             AccessoryWidgetBackground()
             if snapshot.overdueCount > 0 {
                 VStack(spacing: 0) {
-                    Text("\(snapshot.overdueCount)").font(.title2.weight(.bold)).monospacedDigit()
-                    Text("overdue").font(.system(size: 9, weight: .medium))
+                    Text("\(snapshot.overdueCount)").caleyFont(.figure, figures: true)
+                    Text("overdue").font(.custom(CaleyWeight.medium.instanceName, fixedSize: 9))
                 }
             } else {
                 Image(systemName: "checkmark").font(.title2.weight(.bold))
@@ -93,6 +110,7 @@ struct OutstandingView: View {
     }
 
     private func inline(_ snapshot: WidgetSnapshot) -> some View {
+        // The system sets inline text in its own font
         Text("Owed \(snapshot.amount(snapshot.outstanding, hidden: entry.hideAmounts))" +
              (snapshot.overdueCount > 0 ? " · \(snapshot.overdueCount) overdue" : ""))
     }
@@ -131,18 +149,12 @@ struct PaidOwedView: View {
 
     private func small(_ snapshot: WidgetSnapshot, stale: Bool) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("Paid · \(snapshot.fyLabel)").font(.footnote.weight(.medium)).foregroundStyle(.secondary)
-            Text(paid(snapshot))
-                .font(.system(.title2, design: .rounded)).fontWeight(.bold).monospacedDigit()
-                .foregroundStyle(.green)
-                .minimumScaleFactor(0.5).lineLimit(1)
+            WidgetLabel("Paid · \(snapshot.fyLabel)", dot: .success)
+            MoneyText(snapshot.paid, currency: snapshot.currency, size: .figure, hidden: entry.hideAmounts)
             Spacer(minLength: 4)
-            if !entry.hideAmounts { ShareBar(share: snapshot.paidShare).padding(.bottom, 4) }
-            Text("Outstanding").font(.caption2).foregroundStyle(.secondary)
-            Text(owed(snapshot))
-                .font(.system(.callout, design: .rounded)).fontWeight(.bold).monospacedDigit()
-                .foregroundStyle(Color.brand)
-                .minimumScaleFactor(0.6).lineLimit(1)
+            if !entry.hideAmounts { ShareBar(share: snapshot.paidShare).padding(.bottom, 6) }
+            WidgetLabel("Outstanding", dot: .brand)
+            MoneyText(snapshot.outstanding, currency: snapshot.currency, size: .compact, hidden: entry.hideAmounts)
             if stale { OfflineTag(savedAt: snapshot.savedAt) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -150,20 +162,23 @@ struct PaidOwedView: View {
 
     private func medium(_ snapshot: WidgetSnapshot, stale: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: 16) {
-                column("Paid", paid(snapshot), tint: .green)
-                column("Outstanding", owed(snapshot), tint: Color.brand)
+            HStack(alignment: .top, spacing: 0) {
+                column("Paid", snapshot.paid, snapshot: snapshot, dot: .success)
+                Rectangle().fill(Color.hairline).frame(width: Theme.hairline).padding(.horizontal, 12)
+                    .accessibilityHidden(true)
+                column("Outstanding", snapshot.outstanding, snapshot: snapshot, dot: .brand)
             }
+            .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             if !entry.hideAmounts {
                 ShareBar(share: snapshot.paidShare)
                 HStack {
-                    Text(percent(snapshot)).font(.caption.weight(.medium))
+                    Text(percent(snapshot)).caleyFont(.caption, weight: .medium, figures: true).foregroundStyle(.ink)
                     Spacer(minLength: 8)
-                    Text(snapshot.fyLabel).font(.caption).foregroundStyle(.secondary)
+                    Text(snapshot.fyLabel).caleyFont(.caption).foregroundStyle(.ink3)
                 }
             } else {
-                Text(snapshot.fyLabel).font(.caption).foregroundStyle(.secondary)
+                Text(snapshot.fyLabel).caleyFont(.caption).foregroundStyle(.ink3)
             }
             HStack(spacing: 8) {
                 OverdueLine(count: snapshot.overdueCount)
@@ -173,21 +188,18 @@ struct PaidOwedView: View {
         }
     }
 
-    private func column(_ title: String, _ value: String, tint: Color) -> some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(title).font(.footnote.weight(.medium)).foregroundStyle(.secondary)
-            Text(value)
-                .font(.system(.title2, design: .rounded)).fontWeight(.bold).monospacedDigit()
-                .foregroundStyle(tint)
-                .minimumScaleFactor(0.5).lineLimit(1)
+    private func column(_ title: String, _ value: Decimal, snapshot: WidgetSnapshot, dot: Color) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            WidgetLabel(title, dot: dot)
+            MoneyText(value, currency: snapshot.currency, size: .figure, hidden: entry.hideAmounts)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func rectangular(_ snapshot: WidgetSnapshot) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text("Paid \(paid(snapshot))").font(.headline).monospacedDigit().minimumScaleFactor(0.6).lineLimit(1)
-            Text("Owed \(owed(snapshot))").font(.caption).monospacedDigit().minimumScaleFactor(0.6).lineLimit(1)
+            Text("Paid \(paid(snapshot))").caleyFont(.heading, figures: true).minimumScaleFactor(0.6).lineLimit(1)
+            Text("Owed \(owed(snapshot))").caleyFont(.caption, figures: true).minimumScaleFactor(0.6).lineLimit(1)
             if !entry.hideAmounts { Gauge(value: snapshot.paidShare) { EmptyView() }.gaugeStyle(.accessoryLinearCapacity) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -199,9 +211,9 @@ struct PaidOwedView: View {
                 ZStack { AccessoryWidgetBackground(); Image(systemName: "lock.fill").font(.title3) }
             } else {
                 Gauge(value: snapshot.paidShare) {
-                    Text("Paid")
+                    Text("Paid").caleyFont(.micro)
                 } currentValueLabel: {
-                    Text("\(Int((snapshot.paidShare * 100).rounded()))")
+                    Text("\(Int((snapshot.paidShare * 100).rounded()))").caleyFont(.label, weight: .semibold, figures: true)
                 }
                 .gaugeStyle(.accessoryCircularCapacity)
             }
@@ -209,15 +221,15 @@ struct PaidOwedView: View {
     }
 }
 
-/// Paid against outstanding as one bar: the green part is what has been paid
+/// Paid against outstanding as one bar: the green part is what has been paid, on a quiet track
 private struct ShareBar: View {
     let share: Double
 
     var body: some View {
         GeometryReader { proxy in
             ZStack(alignment: .leading) {
-                Capsule().fill(Color.brand.opacity(0.28))
-                Capsule().fill(Color.green).frame(width: max(proxy.size.width * share, share > 0 ? 6 : 0))
+                Capsule().fill(Color.muted)
+                Capsule().fill(Color.success).frame(width: max(proxy.size.width * share, share > 0 ? 6 : 0))
             }
         }
         .frame(height: 6)
@@ -247,15 +259,18 @@ struct SummaryView: View {
     }
 
     private func summary(_ snapshot: WidgetSnapshot, stale: Bool) -> some View {
-        HStack(alignment: .top, spacing: 16) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text(snapshot.fyLabel).font(.footnote.weight(.medium)).foregroundStyle(.secondary)
-                Stat(title: "Invoiced", value: snapshot.amount(snapshot.invoiced, hidden: entry.hideAmounts), tint: .primary)
-                Stat(title: "Paid", value: snapshot.amount(snapshot.paid, hidden: entry.hideAmounts), tint: .green)
-                Stat(title: "Outstanding", value: snapshot.amount(snapshot.outstanding, hidden: entry.hideAmounts), tint: .brand)
+        HStack(alignment: .top, spacing: 0) {
+            VStack(alignment: .leading, spacing: 7) {
+                Text(snapshot.fyLabel).caleyFont(.caption, weight: .semibold).foregroundStyle(.ink)
+                Stat(title: "Invoiced", value: snapshot.invoiced, snapshot: snapshot, hidden: entry.hideAmounts)
+                Stat(title: "Paid", value: snapshot.paid, snapshot: snapshot, hidden: entry.hideAmounts, dot: .success)
+                Stat(title: "Outstanding", value: snapshot.outstanding, snapshot: snapshot, hidden: entry.hideAmounts, dot: .brand)
                 Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+
+            Rectangle().fill(Color.hairline).frame(width: Theme.hairline).padding(.horizontal, 12)
+                .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 7) {
                 ForEach(snapshot.recent) { invoice in
@@ -279,19 +294,15 @@ struct SummaryView: View {
 
 private struct Stat: View {
     let title: String
-    let value: String
-    let tint: Color
+    let value: Decimal
+    let snapshot: WidgetSnapshot
+    let hidden: Bool
+    var dot: Color?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(title).font(.caption2).foregroundStyle(.secondary)
-            Text(value)
-                .font(.system(.callout, design: .rounded))
-                .fontWeight(.bold)
-                .monospacedDigit()
-                .foregroundStyle(tint)
-                .minimumScaleFactor(0.6)
-                .lineLimit(1)
+            WidgetLabel(title, dot: dot)
+            MoneyText(value, currency: snapshot.currency, size: .body, style: .body, hidden: hidden)
         }
     }
 }
@@ -304,13 +315,13 @@ private struct RecentRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 1) {
             HStack(spacing: 5) {
-                Circle().fill(invoice.status.tint).frame(width: 6, height: 6)
-                Text(invoice.number).font(.caption.weight(.semibold))
+                Circle().fill(invoice.status.tint).frame(width: 6, height: 6).accessibilityHidden(true)
+                Text(invoice.number).font(.caption2.monospaced().weight(.medium)).foregroundStyle(.ink).lineLimit(1)
                 Spacer(minLength: 4)
-                Text(snapshot.amount(invoice.total, hidden: hidden))
-                    .font(.caption.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+                MoneyText(invoice.total, currency: snapshot.currency, size: .body, style: .caption, hidden: hidden)
             }
-            Text(invoice.showName).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+            Text(invoice.showName).caleyFont(.micro).foregroundStyle(.ink2).lineLimit(1)
+                .padding(.leading, 11)
         }
     }
 }
@@ -329,12 +340,15 @@ struct NewInvoiceView: View {
                 }
             } else {
                 VStack(alignment: .leading, spacing: 0) {
-                    Image(systemName: "plus.circle.fill").font(.system(size: 34))
+                    Image(systemName: "plus")
+                        .font(.title3.weight(.semibold))
+                        .frame(width: 36, height: 36)
+                        .background(Color.onBrand.opacity(0.16), in: RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
                     Spacer(minLength: 0)
-                    Text("New invoice").font(.headline)
-                    Text("Paint the days").font(.caption).opacity(0.8)
+                    Text("New invoice").caleyFont(.heading)
+                    Text("Paint the days").caleyFont(.caption).opacity(0.8)
                 }
-                .foregroundStyle(.white)
+                .foregroundStyle(.onBrand)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
@@ -345,19 +359,23 @@ struct NewInvoiceView: View {
 
 // MARK: Pieces
 
+/// Overdue is red, as the status word is; nothing overdue is a quiet line with the paid dot
 private struct OverdueLine: View {
     let count: Int
 
     var body: some View {
-        if count > 0 {
-            Label("\(count) overdue", systemImage: "exclamationmark.circle.fill")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.red)
-        } else {
-            Label("Nothing overdue", systemImage: "checkmark.circle.fill")
-                .font(.caption)
-                .foregroundStyle(.green)
+        HStack(spacing: 6) {
+            if count > 0 {
+                Circle().fill(Color.destructive).frame(width: 6, height: 6)
+                    .background(Circle().fill(Color.destructiveTint).padding(-2.5))
+                Text("\(count) overdue").caleyFont(.caption, weight: .medium).foregroundStyle(.destructive)
+            } else {
+                Circle().fill(Color.success).frame(width: 6, height: 6)
+                Text("Nothing overdue").caleyFont(.caption).foregroundStyle(.ink2)
+            }
         }
+        .lineLimit(1)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -370,7 +388,7 @@ private struct FootLine: View {
         if stale {
             OfflineTag(savedAt: snapshot.savedAt)
         } else {
-            Text(snapshot.fyLabel).font(.caption2).foregroundStyle(.secondary)
+            Text(snapshot.fyLabel).caleyFont(.micro).foregroundStyle(.ink3)
         }
     }
 }
@@ -384,8 +402,8 @@ private struct OfflineTag: View {
         } icon: {
             Image(systemName: "wifi.slash")
         }
-        .font(.caption2)
-        .foregroundStyle(.secondary)
+        .caleyFont(.micro)
+        .foregroundStyle(.ink3)
     }
 }
 
@@ -400,13 +418,43 @@ private struct StateMessage: View {
             Text("Caley: \(detail)")
         } else {
             VStack(alignment: .leading, spacing: 4) {
-                Image(systemName: symbol).font(family == .accessoryCircular ? .title3 : .title2).foregroundStyle(.secondary)
+                Image(systemName: symbol)
+                    .font(family == .accessoryCircular ? .title3 : .title2)
+                    .foregroundStyle(family.isAccessory ? Color.secondary : Color.ink3)
                 if family != .accessoryCircular {
-                    Text(title).font(.headline)
-                    Text(detail).font(.caption).foregroundStyle(.secondary)
+                    Text(title).caleyFont(.heading).foregroundStyle(family.isAccessory ? Color.primary : Color.ink)
+                    Text(detail).caleyFont(.caption).foregroundStyle(family.isAccessory ? Color.secondary : Color.ink2)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: family == .accessoryCircular ? .center : .leading)
         }
     }
+}
+
+// MARK: Previews
+
+#Preview("Outstanding", as: .systemSmall) {
+    OutstandingWidget()
+} timeline: {
+    CaleyEntry.sample
+    CaleyEntry(date: .now, state: CaleyEntry.sample.state, hideAmounts: true)
+}
+
+#Preview("Paid and owed", as: .systemMedium) {
+    PaidOwedWidget()
+} timeline: {
+    CaleyEntry.sample
+    CaleyEntry(date: .now, state: CaleyEntry.sample.state, hideAmounts: true)
+}
+
+#Preview("This tax year", as: .systemMedium) {
+    SummaryWidget()
+} timeline: {
+    CaleyEntry.sample
+}
+
+#Preview("Lock screen", as: .accessoryRectangular) {
+    OutstandingWidget()
+} timeline: {
+    CaleyEntry.sample
 }

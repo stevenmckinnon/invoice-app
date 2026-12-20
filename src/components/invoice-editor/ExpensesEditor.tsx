@@ -5,6 +5,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { moneyInput } from "@/lib/editor-draft";
 
 export interface EditableExpense {
   /** Local key for React only; never sent as an id */
@@ -35,14 +36,11 @@ export const ExpensesEditor = ({
     );
 
   return (
-    <section
-      className="bg-card rounded-2xl p-4 shadow-sm md:p-6 dark:border"
-      aria-labelledby="expenses-heading"
-    >
-      <h2 id="expenses-heading" className="text-sm font-semibold">
+    <section className="surface-section" aria-labelledby="expenses-heading">
+      <h2 id="expenses-heading" className="text-heading">
         Expenses
       </h2>
-      <p className="text-muted-foreground mt-0.5 text-xs">
+      <p className="text-muted-foreground mt-0.5 text-[0.8125rem]">
         Anything you paid for on the job: taxis, fuel, parking.
       </p>
 
@@ -59,7 +57,7 @@ export const ExpensesEditor = ({
                 }
               />
               {expense.quantity > 1 && (
-                <span className="text-muted-foreground shrink-0 font-mono text-sm tabular-nums">
+                <span className="text-muted-foreground shrink-0 text-sm tabular-nums">
                   {expense.quantity} ×
                 </span>
               )}
@@ -75,7 +73,11 @@ export const ExpensesEditor = ({
                   inputMode="decimal"
                   value={expense.unitPrice}
                   placeholder="0.00"
-                  className="pl-7 text-right font-mono tabular-nums"
+                  className="figures pl-7 text-right"
+                  // Written as money once you're done: "38.50", not "38.5"
+                  onBlur={(e) =>
+                    update(expense.key, { unitPrice: moneyInput(e.target.value) })
+                  }
                   onChange={(e) =>
                     update(expense.key, {
                       // Digits and one decimal point
@@ -90,7 +92,7 @@ export const ExpensesEditor = ({
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                aria-label={`Remove ${expense.description || `expense ${i + 1}`}`}
+                aria-label={`Remove expense ${i + 1}${expense.description.trim() ? `, ${expense.description.trim()}` : ""}`}
                 onClick={() =>
                   setExpenses((prev) =>
                     prev.filter((e) => e.key !== expense.key),

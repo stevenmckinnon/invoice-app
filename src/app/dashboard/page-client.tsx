@@ -1,26 +1,25 @@
 "use client";
 import { useEffect, useState } from "react";
 
-import {
-  Add01Icon,
-  AnalyticsDownIcon,
-  AnalyticsUpIcon,
-  ArrowDown02Icon,
-  ArrowUp02Icon,
-  FileAttachmentIcon,
-  ViewIcon,
-} from "@hugeicons/core-free-icons";
+import { Add01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
+import { Breakdown } from "@/components/dashboard/Breakdown";
+import {
+  RecentInvoices,
+  UnpaidList,
+} from "@/components/dashboard/DashboardLists";
+import { StatBand } from "@/components/dashboard/StatBand";
+import { YearSchedule } from "@/components/dashboard/YearSchedule";
 import { DashboardSkeleton } from "@/components/DashboardSkeleton";
 import { EmptyState } from "@/components/EmptyState";
-import { InvoiceStatusBadge } from "@/components/InvoiceStatusBadge";
-import { MonthBars } from "@/components/MonthBars";
+import { LoadError } from "@/components/LoadError";
 import { PageHeader } from "@/components/PageHeader";
+import { SetupSteps } from "@/components/SetupSteps";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardSection } from "@/components/ui/card";
 import {
   Select,
   SelectContent,
@@ -28,25 +27,31 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from "@/components/ui/tooltip";
 import { useInvoices } from "@/hooks/use-invoices";
 import { useSession } from "@/lib/auth-client";
-import { averageOf, paidInMonth } from "@/lib/dashboard-figures";
-import { INVOICE_STATUSES } from "@/lib/invoice-status";
-import { formatFy, getFyMonthIndex, getFyStart } from "@/lib/tax-year";
-import { cn, formatCurrency, formatDate, getGreeting } from "@/lib/utils";
+import {
+  formatMonth,
+  invoiceDay,
+  localDay,
+  monthKey,
+} from "@/lib/calendar-date";
+import {
+  amountsUpTo,
+  averageOf,
+  daysSinceInvoiced,
+  inCalendarMonth,
+  inMonth,
+  inTaxYear,
+  issued,
+  monthlyTotals,
+  monthToDate,
+  paidInMonth,
+  sameDayLastYear,
+  sumOf,
+} from "@/lib/dashboard-figures";
+import { formatFy, getFyStart, taxYearsOf } from "@/lib/tax-year";
+import { getGreeting } from "@/lib/utils";
+import { buildSchedule } from "@/lib/year-schedule";
 
 // Aggregated stats need a single display currency — use the most common one
 const dominantCurrency = (invoices: { currency: string }[]): string => {
@@ -64,39 +69,24 @@ const dominantCurrency = (invoices: { currency: string }[]): string => {
   return best;
 };
 
-
-/**
- * A small fact under a card's number: an arrow and plain words. Muted either
- * way, since a smaller average isn't bad news the way red would say it is.
- */
-const ChangeLine = ({
-  up,
-  children,
-}: {
-  up: boolean;
-  children: React.ReactNode;
-}) => (
-  // Inline, so on a narrow card the arrow stays on the first line as it wraps
-  <p className="text-muted-foreground mt-2 text-xs font-medium tabular-nums">
-    <HugeiconsIcon
-      icon={up ? ArrowUp02Icon : ArrowDown02Icon}
-      className="mr-1 inline size-3 align-[-0.125em]"
-      aria-hidden="true"
-    />
-    {children}
-  </p>
-);
+/** The page's frame: phones start closer to the shell's header */
+const PAGE =
+  "mx-auto grid w-full max-w-6xl grid-cols-1 gap-4 px-4 pt-5 pb-8 md:gap-6 md:p-6 md:py-10";
 
 export default function Home() {
   const { data: session, isPending } = useSession();
   const router = useRouter();
-  const { data: everyInvoice = [], isLoading, error } = useInvoices();
+  const {
+    data: everyInvoice = [],
+    isLoading,
+    error,
+    refetch,
+    isFetching,
+  } = useInvoices();
   // A voided invoice was replaced, so counting it would count the job twice
   const allInvoices = everyInvoice.filter((inv) => inv.status !== "void");
   // null = follow the most common currency until the user picks one
-  const [selectedCurrency, setSelectedCurrency] = useState<string | null>(
-    null,
-  );
+  const [selectedCurrency, setSelectedCurrency] = useState<string | null>(null);
   const currentFy = getFyStart(new Date());
   const [selectedFy, setSelectedFy] = useState(currentFy);
 
@@ -113,31 +103,24 @@ export default function Home() {
     return <DashboardSkeleton />;
   }
 
-  // Show error state if fetch failed
   if (error) {
     return (
-      <div className="mx-auto grid w-full max-w-6xl grid-cols-1 gap-6 p-6 py-10 md:pb-8">
-        <Card>
-          <CardContent className="pt-6">
-            <p className="text-destructive text-sm">
-              Failed to load invoices. Please try again.
-            </p>
-          </CardContent>
+      <div className={PAGE}>
+        <Card className="gap-0 py-0">
+          <LoadError
+            title="Couldn't load your invoices"
+            detail="Check your connection and try again."
+            onRetry={() => void refetch()}
+            retrying={isFetching}
+          />
         </Card>
       </div>
     );
   }
 
-  // Derive available financial years from invoice dates, always include current
-  const availableFys =
-    allInvoices.length > 0
-      ? Array.from(
-          new Set([
-            currentFy,
-            ...allInvoices.map((inv) => getFyStart(new Date(inv.invoiceDate))),
-          ]),
-        ).sort((a, b) => b - a)
-      : [currentFy];
+  // The years with invoices, plus the current one: the same list the
+  // Export menu offers
+  const availableFys = taxYearsOf(allInvoices.map((inv) => inv.invoiceDate));
 
   // Every figure on this page is in one currency. Adding £ and $ together as
   // if they were the same unit gives a total that means nothing, and
@@ -151,108 +134,63 @@ export default function Home() {
     (inv) => inv.currency === displayCurrency,
   );
 
-  // Filter invoices to the selected financial year
-  const fyInvoices = invoices.filter(
-    (inv) => getFyStart(new Date(inv.invoiceDate)) === selectedFy,
-  );
+  const fyInvoices = inTaxYear(invoices, selectedFy);
+  // Every money figure counts only what has gone out: a draft is shown as
+  // its own line and never added into anything else
+  const issuedInvoices = issued(invoices);
+  const fyIssued = inTaxYear(issuedInvoices, selectedFy);
 
-  // The recent list shows each invoice in its own currency, so it uses all
-  const sortedInvoices = [...allInvoices]
+  // The recent list shows each invoice in its own currency, void ones
+  // struck through, since they stay on record
+  const recentInvoices = [...everyInvoice]
     .sort(
       (a, b) =>
-        new Date(b.invoiceDate).getTime() - new Date(a.invoiceDate).getTime(),
+        invoiceDay(b.invoiceDate).localeCompare(invoiceDay(a.invoiceDate)) ||
+        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
     )
-    .slice(0, 5); // Show only latest 5 invoices
+    .slice(0, 5);
 
-  const totalRevenue = fyInvoices.reduce(
-    (sum, inv) => sum + Number(inv.totalAmount),
-    0,
-  );
+  const totalRevenue = sumOf(fyIssued);
+  const paidInvoices = fyInvoices.filter((inv) => inv.status === "paid");
+  const paidRevenue = sumOf(paidInvoices);
 
-  const paidRevenue = fyInvoices
-    .filter((inv) => inv.status === "paid")
-    .reduce((sum, inv) => sum + Number(inv.totalAmount), 0);
-
+  // The viewer's own today decides the current month and year; invoice
+  // dates are calendar days, the same wherever they're read
   const now = new Date();
+  const today = localDay(now);
+  const isCurrentFy = selectedFy === currentFy;
 
   // Outstanding means sent and not yet paid. A draft hasn't been sent, so
   // nobody owes anything on it yet — it's counted separately.
   const outstandingInvoices = fyInvoices.filter(
     (inv) => inv.status === "sent" || inv.status === "overdue",
   );
-  const outstandingRevenue = outstandingInvoices.reduce(
-    (sum, inv) => sum + Number(inv.totalAmount),
-    0,
+  const outstandingRevenue = sumOf(outstandingInvoices);
+  const draftRevenue = sumOf(
+    fyInvoices.filter((inv) => inv.status === "draft"),
   );
-  const draftRevenue = fyInvoices
-    .filter((inv) => inv.status === "draft")
-    .reduce((sum, inv) => sum + Number(inv.totalAmount), 0);
   const overdueCount = outstandingInvoices.filter(
     (inv) => inv.status === "overdue",
   ).length;
   // Age from the invoice date: the only date we hold. There's no due date
   // or sent date, so this is "days since invoiced", not "days late".
+  const ageOf = (inv: { invoiceDate: Date | string }) =>
+    daysSinceInvoiced(inv.invoiceDate, today);
   const oldestOutstandingDays = outstandingInvoices.reduce(
-    (max, inv) =>
-      Math.max(
-        max,
-        Math.floor(
-          (now.getTime() - new Date(inv.invoiceDate).getTime()) / 86_400_000,
-        ),
-      ),
+    (max, inv) => Math.max(max, ageOf(inv)),
     0,
   );
 
-  // Calculate monthly revenue for trend
-  const currentMonth = now.getMonth();
-
-  // "This Month" card: only meaningful when viewing the current financial year
-  const isCurrentFy = selectedFy === currentFy;
-
-  const sumAmounts = (list: typeof invoices) =>
-    list.reduce((sum, inv) => sum + Number(inv.totalAmount), 0);
-
+  const currentMonthInvoices = inMonth(fyInvoices, monthKey(today));
   const currentMonthRevenue = isCurrentFy
-    ? sumAmounts(
-        fyInvoices.filter(
-          (inv) => new Date(inv.invoiceDate).getMonth() === currentMonth,
-        ),
-      )
+    ? sumOf(issued(currentMonthInvoices))
     : 0;
 
-  // Month-to-date against the same day last month. Comparing a part-month to
-  // a whole one reads as a slump every month until about the 25th.
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
-  const lastMonthStart = new Date(now.getFullYear(), now.getMonth() - 1, 1);
-  const daysInLastMonth = new Date(
-    now.getFullYear(),
-    now.getMonth(),
-    0,
-  ).getDate();
-  const sameDayLastMonth = new Date(
-    lastMonthStart.getFullYear(),
-    lastMonthStart.getMonth(),
-    Math.min(now.getDate(), daysInLastMonth),
-    23,
-    59,
-    59,
-    999,
-  );
-  const revenueBetween = (from: Date, to: Date) =>
-    sumAmounts(
-      invoices.filter((inv) => {
-        const date = new Date(inv.invoiceDate);
-        return date >= from && date <= to;
-      }),
-    );
-  const monthToDateRevenue = revenueBetween(monthStart, now);
-  const lastMonthToDateRevenue = revenueBetween(
-    lastMonthStart,
-    sameDayLastMonth,
-  );
-
+  // Month-to-date against the same day last month
+  const { current: monthToDateRevenue, previous: lastMonthToDateRevenue } =
+    monthToDate(issuedInvoices, today);
   // null when last month had nothing by this point: any percentage against
-  // zero is made up, so the chip is hidden instead
+  // zero is made up, so it's hidden instead
   const monthlyChange =
     isCurrentFy && lastMonthToDateRevenue > 0
       ? ((monthToDateRevenue - lastMonthToDateRevenue) /
@@ -265,47 +203,26 @@ export default function Home() {
   // the invoice: that's why this reads all of them, not just this year's
   const paidThisMonth = paidInMonth(invoices, now);
 
-  // Best month revenue for past years
-  const bestMonthRevenue = !isCurrentFy
-    ? Math.max(
-        0,
-        ...Array.from({ length: 12 }, (_, i) =>
-          fyInvoices
-            .filter((inv) => new Date(inv.invoiceDate).getMonth() === i)
-            .reduce((sum, inv) => sum + Number(inv.totalAmount), 0),
-        ),
-      )
-    : 0;
-
-  const bestMonthIndex = !isCurrentFy
-    ? Array.from({ length: 12 }, (_, i) =>
-        fyInvoices
-          .filter((inv) => new Date(inv.invoiceDate).getMonth() === i)
-          .reduce((sum, inv) => sum + Number(inv.totalAmount), 0),
-      ).indexOf(bestMonthRevenue)
-    : -1;
-
+  // Best month for past years, by calendar month
+  const calendarMonthRevenue = Array.from({ length: 12 }, (_, i) =>
+    sumOf(inCalendarMonth(fyIssued, i)),
+  );
+  const bestMonthRevenue = Math.max(0, ...calendarMonthRevenue);
+  const bestMonthIndex = calendarMonthRevenue.indexOf(bestMonthRevenue);
+  const bestMonthInvoices = inCalendarMonth(fyInvoices, bestMonthIndex);
   const bestMonthCalendarYear =
-    bestMonthIndex >= 0 && bestMonthIndex < 3 ? selectedFy + 1 : selectedFy;
+    bestMonthIndex < 3 ? selectedFy + 1 : selectedFy;
 
-  const bestMonthName =
-    bestMonthIndex >= 0
-      ? new Date(bestMonthCalendarYear, bestMonthIndex).toLocaleDateString(
-          "en-GB",
-          { month: "long" },
-        )
-      : "";
-
-  // Status breakdown — scoped to selected year
+  // Status breakdown, scoped to the selected year
   const statusCounts = {
     draft: fyInvoices.filter((inv) => inv.status === "draft").length,
     sent: fyInvoices.filter((inv) => inv.status === "sent").length,
-    paid: fyInvoices.filter((inv) => inv.status === "paid").length,
-    overdue: fyInvoices.filter((inv) => inv.status === "overdue").length,
+    paid: paidInvoices.length,
+    overdue: overdueCount,
   };
 
-  // Top shows by revenue — scoped to selected year
-  const showRevenue = fyInvoices.reduce(
+  // Top jobs by revenue, scoped to the selected year
+  const showRevenue = fyIssued.reduce(
     (acc, inv) => {
       const show = inv.showName || "Unknown";
       acc[show] = (acc[show] || 0) + Number(inv.totalAmount);
@@ -313,102 +230,62 @@ export default function Home() {
     },
     {} as Record<string, number>,
   );
-
   const topShows = Object.entries(showRevenue)
     .sort(([, a], [, b]) => b - a)
     .slice(0, 5)
     .map(([show, revenue]) => ({ show, revenue }));
 
-  // Average invoice value — scoped to selected year
   const averageInvoice =
-    fyInvoices.length > 0 ? totalRevenue / fyInvoices.length : 0;
+    fyIssued.length > 0 ? totalRevenue / fyIssued.length : 0;
 
-  // Revenue chart — financial-year order: April through March, with the
-  // previous year drawn behind it as a like-for-like reference
-  const monthlyTotals = (fyStart: number) => {
-    const totals = { revenue: Array<number>(12).fill(0), count: Array<number>(12).fill(0) };
-    for (const inv of invoices) {
-      const date = new Date(inv.invoiceDate);
-      if (getFyStart(date) !== fyStart) continue;
-      const i = getFyMonthIndex(date);
-      totals.revenue[i] += Number(inv.totalAmount);
-      totals.count[i] += 1;
-    }
-    return totals;
-  };
-
-  const selectedTotals = monthlyTotals(selectedFy);
-  const previousTotals = monthlyTotals(selectedFy - 1);
+  // Revenue by month, April to March, with the previous year as a
+  // like-for-like reference
+  const selectedTotals = monthlyTotals(issuedInvoices, selectedFy);
+  const previousTotals = monthlyTotals(issuedInvoices, selectedFy - 1);
   const hasPreviousFy = previousTotals.count.some((n) => n > 0);
-
-  // In the current year, months that haven't happened yet have no value
-  // rather than £0 — otherwise the line falls to the floor and reads as a
-  // collapse in income
-  const lastElapsedMonth = isCurrentFy ? getFyMonthIndex(now) : 11;
-
-  const revenueData = Array.from({ length: 12 }, (_, i) => {
-    const calendarMonth = (i + 3) % 12;
-    const calendarYear = calendarMonth < 3 ? selectedFy + 1 : selectedFy;
-    return {
-      month: new Date(calendarYear, calendarMonth).toLocaleDateString("en-GB", {
-        month: "short",
-      }),
-      revenue: i <= lastElapsedMonth ? selectedTotals.revenue[i] : null,
-      invoices: selectedTotals.count[i],
-      previous: hasPreviousFy ? previousTotals.revenue[i] : null,
-    };
-  });
 
   // Year-to-date against the same point last year. Comparing a part-year to
   // a whole one always looks like a decline, so the current year is cut at
-  // today and last year at today's date a year ago.
-  const sameDayLastYear = new Date(now);
-  sameDayLastYear.setFullYear(now.getFullYear() - 1);
-  // Used by both the chart chip and the Year Performance card, so the two
-  // can never disagree about how this year is doing.
-  const revenueUpTo = (fyStart: number, cutoff: Date | null) =>
-    sumAmounts(
-      invoices.filter((inv) => {
-        const date = new Date(inv.invoiceDate);
-        return getFyStart(date) === fyStart && (!cutoff || date <= cutoff);
-      }),
-    );
-  const toDateRevenue = revenueUpTo(selectedFy, isCurrentFy ? now : null);
-  const previousToDateRevenue = revenueUpTo(
-    selectedFy - 1,
-    isCurrentFy ? sameDayLastYear : null,
+  // today and last year at today's date a year ago. The schedule's line,
+  // the breakdown and the average invoice all use these, so they agree.
+  const selectedToDate = amountsUpTo(
+    issuedInvoices,
+    selectedFy,
+    isCurrentFy ? today : null,
   );
+  const previousToDate = amountsUpTo(
+    issuedInvoices,
+    selectedFy - 1,
+    isCurrentFy ? sameDayLastYear(today) : null,
+  );
+  const add = (amounts: number[]) => amounts.reduce((sum, n) => sum + n, 0);
+  const toDateRevenue = add(selectedToDate);
+  const previousToDateRevenue = add(previousToDate);
   const toDateChange =
     previousToDateRevenue > 0
       ? ((toDateRevenue - previousToDateRevenue) / previousToDateRevenue) * 100
       : null;
-  // The average invoice, cut at the same point as the comparisons above
-  const amountsUpTo = (fyStart: number, cutoff: Date | null) =>
-    invoices
-      .filter((inv) => {
-        const date = new Date(inv.invoiceDate);
-        return getFyStart(date) === fyStart && (!cutoff || date <= cutoff);
-      })
-      .map((inv) => Number(inv.totalAmount));
-  const averageToDate = averageOf(
-    amountsUpTo(selectedFy, isCurrentFy ? now : null),
-  );
-  const previousAverageToDate = averageOf(
-    amountsUpTo(selectedFy - 1, isCurrentFy ? sameDayLastYear : null),
-  );
+  const averageToDate = averageOf(selectedToDate);
+  const previousAverageToDate = averageOf(previousToDate);
   const averageChange =
     averageToDate !== null && previousAverageToDate !== null
       ? averageToDate - previousAverageToDate
       : null;
+  const against = isCurrentFy
+    ? "this point last year"
+    : formatFy(selectedFy - 1);
 
-  const toDateLabel = now.toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-  });
+  // The year's jobs by client, drafts included (drawn outlined), in the
+  // display currency so they agree with the revenue beneath them
+  const lanes = buildSchedule(invoices, selectedFy);
+
+  // With no invoices at all, a dashboard is a wall of zeros: show the first
+  // steps instead, until there's an invoice
+  const settingUp = everyInvoice.length === 0;
 
   return (
-    <div className="mx-auto grid w-full max-w-6xl grid-cols-1 gap-6 p-6 py-10 md:pb-8">
-      {/* The nav pill already labels this page "Dashboard", so the heading
+    <div className={PAGE}>
+      {/* The nav already labels this page "Dashboard", so the heading
           carries the greeting instead of repeating it */}
       <PageHeader
         title={
@@ -418,7 +295,7 @@ export default function Home() {
         }
         subtitle={
           <span suppressHydrationWarning>
-            {new Date().toLocaleDateString("en-GB", {
+            {now.toLocaleDateString("en-GB", {
               weekday: "long",
               day: "numeric",
               month: "long",
@@ -427,622 +304,185 @@ export default function Home() {
           </span>
         }
         actions={
-          <>
-            <Select
-              value={String(selectedFy)}
-              onValueChange={(val) => setSelectedFy(Number(val))}
-            >
-              <SelectTrigger className="w-[110px]">
-                <SelectValue>
-                  {(value: string) => formatFy(Number(value))}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {availableFys.map((fy) => (
-                  <SelectItem key={fy} value={String(fy)}>
-                    {formatFy(fy)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {/* Only when there's a choice to make — most users bill in one */}
-            {currencies.length > 1 && (
+          // A new account's one next step is in the setup list, not here
+          settingUp ? undefined : (
+            <div className="flex w-full items-center gap-2 md:w-auto">
               <Select
-                value={displayCurrency}
-                onValueChange={(val) => val && setSelectedCurrency(val)}
+                value={String(selectedFy)}
+                onValueChange={(val) => setSelectedFy(Number(val))}
               >
-                <SelectTrigger className="w-[90px]" aria-label="Currency">
-                  <SelectValue />
+                <SelectTrigger
+                  className="h-11 min-w-0 flex-1 md:h-9 md:flex-none"
+                  aria-label="Tax year"
+                >
+                  <SelectValue>
+                    {(value: string) => (
+                      <span>
+                        <span className="text-muted-foreground">Tax year</span>{" "}
+                        {formatFy(Number(value))}
+                      </span>
+                    )}
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
-                  {currencies.map((code) => (
-                    <SelectItem key={code} value={code}>
-                      {code}
+                  {availableFys.map((fy) => (
+                    <SelectItem key={fy} value={String(fy)}>
+                      {formatFy(fy)}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
-            )}
-            <Button
-              nativeButton={false}
-              render={
-                <Link href="/invoices/new">
-                  <HugeiconsIcon icon={Add01Icon} />
-                  Create Invoice
-                </Link>
-              }
-            />
-          </>
+              {/* Only when there's a choice to make: most people bill in one */}
+              {currencies.length > 1 && (
+                <Select
+                  value={displayCurrency}
+                  onValueChange={(val) => val && setSelectedCurrency(val)}
+                >
+                  <SelectTrigger
+                    className="h-11 w-24 md:h-9"
+                    aria-label="Currency"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {currencies.map((code) => (
+                      <SelectItem key={code} value={code}>
+                        {code}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              )}
+              <Button
+                className="h-11 max-sm:w-11 max-sm:px-0 md:h-9"
+                nativeButton={false}
+                render={
+                  <Link href="/invoices/new">
+                    <HugeiconsIcon icon={Add01Icon} aria-hidden="true" />
+                    <span className="max-sm:sr-only">New invoice</span>
+                  </Link>
+                }
+              />
+            </div>
+          )
         }
       />
 
-      {/* Revenue hero — the one number the page is actually about */}
-      <Card className="bg-accent dark:border-accent gap-4 shadow-md">
-        <CardHeader className="pb-0">
-          <CardTitle className="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
-            Total revenue · {formatFy(selectedFy)}
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-5">
-          <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-            <div className="min-w-0 break-words text-4xl font-bold tracking-tight tabular-nums sm:text-5xl">
-              {formatCurrency(totalRevenue, displayCurrency)}
-            </div>
-            {/* What this month added to the total, as an amount: the
-                comparison with last month lives in This Month below */}
-            {isCurrentFy && monthToDateRevenue > 0 ? (
-              <span className="bg-success/12 text-success rounded-full px-3 py-1.5 text-sm font-semibold tabular-nums">
-                {formatCurrency(monthToDateRevenue, displayCurrency)} invoiced
-                in {monthName}
-              </span>
-            ) : (
-              <span className="text-muted-foreground text-sm font-medium">
-                {fyInvoices.length} invoice{fyInvoices.length !== 1 ? "s" : ""}{" "}
-                this year
-              </span>
-            )}
-          </div>
-
-          {totalRevenue > 0 && (
-            <div className="space-y-2">
-              {/* Paid, then owed, with drafts as the unfilled remainder */}
-              <div className="bg-card flex h-2 overflow-hidden rounded-full">
-                <div
-                  className="bg-success h-full"
-                  style={{ width: `${(paidRevenue / totalRevenue) * 100}%` }}
+      {settingUp ? (
+        <SetupSteps />
+      ) : (
+        <>
+          {/* One surface: the stat band, drafts apart, then the year */}
+          <Card className="gap-0 overflow-hidden py-0">
+            <StatBand
+              currency={displayCurrency}
+              yearWords={
+                isCurrentFy ? "this year" : `in ${formatFy(selectedFy)}`
+              }
+              fyLabel={formatFy(selectedFy)}
+              invoiced={totalRevenue}
+              invoicedCount={fyIssued.length}
+              invoicedThisMonth={isCurrentFy ? monthToDateRevenue : null}
+              monthName={monthName}
+              paid={paidRevenue}
+              paidCount={paidInvoices.length}
+              paidThisMonth={
+                isCurrentFy && paidThisMonth.count > 0
+                  ? paidThisMonth.amount
+                  : null
+              }
+              outstanding={outstandingRevenue}
+              unpaidCount={outstandingInvoices.length}
+              overdueCount={overdueCount}
+              oldestDays={oldestOutstandingDays}
+              average={averageInvoice}
+              averageChange={averageChange}
+              averageAgainst={against}
+              drafts={draftRevenue}
+            />
+            <CardSection className="border-border border-t">
+              {lanes.length > 0 ? (
+                <YearSchedule
+                  lanes={lanes}
+                  fy={selectedFy}
+                  today={today}
+                  currency={displayCurrency}
+                  revenue={selectedTotals.revenue}
+                  previous={hasPreviousFy ? previousTotals.revenue : null}
+                  change={toDateChange}
+                  changeAgainst={against}
                 />
-                <div
-                  className="bg-warning h-full"
-                  style={{
-                    width: `${(outstandingRevenue / totalRevenue) * 100}%`,
-                  }}
-                />
-              </div>
-              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-xs font-medium">
-                <span className="text-success">
-                  {formatCurrency(paidRevenue, displayCurrency)} paid
-                </span>
-                <span className="text-muted-foreground">
-                  <span className="text-warning">
-                    {formatCurrency(outstandingRevenue, displayCurrency)}{" "}
-                    outstanding
-                  </span>
-                  {draftRevenue > 0 && (
-                    <>
-                      {" · "}
-                      {formatCurrency(draftRevenue, displayCurrency)} in drafts
-                    </>
-                  )}
-                </span>
-              </div>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Supporting stats */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-3">
-        <Card className="gap-2">
-          <CardHeader className="pb-0">
-            <CardTitle className="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
-              Paid
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-success break-words text-xl font-bold tracking-tight tabular-nums sm:text-3xl">
-              {formatCurrency(paidRevenue, displayCurrency)}
-            </div>
-            {/* One plain fact about the month under the year's number */}
-            {isCurrentFy && paidThisMonth.count > 0 && (
-              <ChangeLine up>
-                {formatCurrency(paidThisMonth.amount, displayCurrency)} paid in{" "}
-                {monthName}
-              </ChangeLine>
-            )}
-            <p
-              className={cn(
-                "text-muted-foreground text-xs font-medium",
-                !(isCurrentFy && paidThisMonth.count > 0) && "mt-2",
-              )}
-            >
-              {fyInvoices.filter((inv) => inv.status === "paid").length} paid
-              invoices
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card className="gap-2">
-          <CardHeader className="pb-0">
-            <CardTitle className="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
-              Outstanding
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="text-warning break-words text-xl font-bold tracking-tight tabular-nums sm:text-3xl">
-              {formatCurrency(outstandingRevenue, displayCurrency)}
-            </div>
-            <p className="text-muted-foreground mt-2 text-xs font-medium">
-              {outstandingInvoices.length} unpaid
-              {overdueCount > 0 && (
+              ) : (
                 <>
-                  {" · "}
-                  <span className="text-destructive">
-                    {overdueCount} overdue
-                  </span>
+                  <h2 className="text-heading">Days billed and revenue</h2>
+                  <EmptyState
+                    title={`No jobs in ${formatFy(selectedFy)}`}
+                    description="Each job appears here at its dates once you invoice it."
+                  />
                 </>
               )}
-            </p>
-            {outstandingInvoices.length > 0 && (
-              <p className="text-muted-foreground text-xs font-medium">
-                Oldest invoiced {oldestOutstandingDays} day
-                {oldestOutstandingDays !== 1 ? "s" : ""} ago
-              </p>
-            )}
-          </CardContent>
-        </Card>
+            </CardSection>
+          </Card>
 
-        <Card className="col-span-2 gap-2 lg:col-span-1">
-          <CardHeader className="pb-0">
-            <CardTitle className="text-muted-foreground text-xs font-semibold tracking-wider uppercase">
-              Average Invoice
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="mt-auto">
-            <div className="break-words text-xl font-bold tracking-tight tabular-nums sm:text-3xl">
-              {formatCurrency(averageInvoice, displayCurrency)}
-            </div>
-            {/* Rounded to the pound: pennies either way aren't a change */}
-            {averageChange !== null && Math.round(averageChange) !== 0 ? (
-              <ChangeLine up={averageChange > 0}>
-                {formatCurrency(Math.abs(averageChange), displayCurrency, {
-                  decimals: 0,
-                })}{" "}
-                {averageChange > 0 ? "more" : "less"}{" "}
-                {isCurrentFy
-                  ? "than this point last year"
-                  : `than ${formatFy(selectedFy - 1)}`}
-              </ChangeLine>
-            ) : (
-              <p className="text-muted-foreground mt-2 text-xs font-medium">
-                {averageChange !== null
-                  ? isCurrentFy
-                    ? "Same as this point last year"
-                    : `Same as ${formatFy(selectedFy - 1)}`
-                  : "per invoice"}
-              </p>
-            )}
-          </CardContent>
-        </Card>
-      </div>
+          {/* Second surface: recent invoices beside what's unpaid */}
+          <Card className="gap-0 py-0 lg:grid lg:grid-cols-[minmax(0,1fr)_340px]">
+            <CardSection>
+              <RecentInvoices invoices={recentInvoices} />
+            </CardSection>
+            <CardSection className="lg:border-border lg:border-t-0 lg:border-l">
+              <UnpaidList
+                invoices={outstandingInvoices}
+                daysOf={ageOf}
+                fyLabel={formatFy(selectedFy)}
+              />
+            </CardSection>
+          </Card>
 
-      {/* Revenue by month — the hero already carries the total, so this
-          card's headline is the like-for-like comparison */}
-      <Card>
-        <CardHeader>
-          <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-            <div className="space-y-2">
-              <CardTitle className="text-xl">Revenue by month</CardTitle>
-              {toDateChange !== null && (
-                <div className="flex flex-wrap items-center gap-2 text-xs font-medium">
-                  <span
-                    className={cn(
-                      "rounded-full px-2 py-0.5 font-semibold tabular-nums",
-                      toDateChange >= 0
-                        ? "bg-success/12 text-success"
-                        : "bg-destructive/10 text-destructive",
-                    )}
-                  >
-                    {toDateChange >= 0 ? "+" : "−"}
-                    {Math.abs(toDateChange).toFixed(1)}%
-                  </span>
-                  <span className="text-muted-foreground">
-                    {isCurrentFy
-                      ? "vs this point last year"
-                      : `vs ${formatFy(selectedFy - 1)}`}
-                  </span>
-                </div>
-              )}
-            </div>
-            {hasPreviousFy && fyInvoices.length > 0 && (
-              <ul className="text-muted-foreground flex items-center gap-4 text-xs font-medium">
-                <li className="flex items-center gap-1.5">
-                  <span className="bg-primary h-3 w-1.5 rounded-full" />
-                  {formatFy(selectedFy)}
-                </li>
-                <li className="flex items-center gap-1.5">
-                  <span className="bg-foreground/45 h-0.5 w-3" />
-                  {formatFy(selectedFy - 1)}
-                </li>
-              </ul>
-            )}
-          </div>
-        </CardHeader>
-        <CardContent>
-          {fyInvoices.length > 0 ? (
-            <MonthBars
-              data={revenueData}
-              fy={selectedFy}
+          {/* Third surface: the secondary figures, demoted below the year */}
+          <Card className="gap-0 py-0">
+            <Breakdown
               currency={displayCurrency}
-            />
-          ) : (
-            <div className="flex h-52 items-center justify-center">
-              <EmptyState
-                title="No revenue to chart"
-                description="Monthly trends appear once you create an invoice."
-              />
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <div className="flex items-center justify-between">
-            <CardTitle className="text-xl">Recent Invoices</CardTitle>
-            <Button
-              variant="outline"
-              size="sm"
-              nativeButton={false}
-              render={
-                <Link href="/invoices" transitionTypes={["forward"]}>
-                  View All
-                </Link>
+              fy={selectedFy}
+              isCurrentFy={isCurrentFy}
+              month={
+                isCurrentFy
+                  ? {
+                      title: "This month",
+                      subtitle: now.toLocaleDateString("en-GB", {
+                        month: "long",
+                        year: "numeric",
+                      }),
+                      revenue: currentMonthRevenue,
+                      change: monthlyChange,
+                      created: currentMonthInvoices.length,
+                      paid: paidThisMonth.count,
+                    }
+                  : {
+                      title: `Best month ${formatFy(selectedFy)}`,
+                      subtitle: `${formatMonth(bestMonthCalendarYear, bestMonthIndex)} ${bestMonthCalendarYear}`,
+                      revenue: bestMonthRevenue,
+                      change: null,
+                      created: bestMonthInvoices.length,
+                      paid: bestMonthInvoices.filter(
+                        (inv) => inv.status === "paid",
+                      ).length,
+                    }
               }
+              toDate={{
+                subtitle: isCurrentFy
+                  ? `To ${now.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}, vs the same point in ${formatFy(selectedFy - 1)}`
+                  : `${formatFy(selectedFy)} vs ${formatFy(selectedFy - 1)}`,
+                current: toDateRevenue,
+                previous: previousToDateRevenue,
+                change: toDateChange,
+              }}
+              topJobs={topShows}
+              statusCounts={statusCounts}
+              statusTotal={fyInvoices.length}
             />
-          </div>
-        </CardHeader>
-        <CardContent>
-          {sortedInvoices.length === 0 ? (
-            <EmptyState
-              icon={FileAttachmentIcon}
-              title="No invoices yet"
-              description="Get started by creating your first invoice."
-              action={
-                <Button
-                  nativeButton={false}
-                  render={
-                    <Link href="/invoices/new">
-                      <HugeiconsIcon icon={Add01Icon} />
-                      Create Invoice
-                    </Link>
-                  }
-                />
-              }
-            />
-          ) : (
-            <Table label="Recent invoices">
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Invoice #</TableHead>
-                  <TableHead>Show/Project</TableHead>
-                  <TableHead>Client</TableHead>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Amount</TableHead>
-                  <TableHead className="text-right">Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {sortedInvoices.map((invoice) => (
-                  <TableRow key={invoice.id}>
-                    <TableCell className="font-mono text-[0.8125rem] font-medium tracking-tight">
-                      {invoice.invoiceNumber}
-                    </TableCell>
-                    <TableCell>{invoice.showName}</TableCell>
-                    <TableCell>{invoice.clientName || "—"}</TableCell>
-                    <TableCell>{formatDate(invoice.invoiceDate)}</TableCell>
-                    <TableCell>
-                      <InvoiceStatusBadge status={invoice.status} />
-                    </TableCell>
-                    <TableCell className="text-right font-medium">
-                      {formatCurrency(
-                        Number(invoice.totalAmount),
-                        invoice.currency,
-                      )}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <Tooltip>
-                        <TooltipTrigger
-                          render={
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              nativeButton={false}
-                              render={
-                                <Link
-                                  href={`/invoices/${invoice.id}`}
-                                  transitionTypes={["forward"]}
-                                >
-                                  <HugeiconsIcon icon={ViewIcon} className="h-4 w-4" />
-                                </Link>
-                              }
-                            />
-                          }
-                        />
-                        <TooltipContent>View invoice</TooltipContent>
-                      </Tooltip>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Secondary analytics, grouped and demoted: the page should read
-          hero → trend → actionable list → breakdown, not ten equal cards */}
-      <h2 className="text-muted-foreground mt-2 text-xs font-semibold tracking-wider uppercase">
-        Breakdown
-      </h2>
-      {/* Charts Row */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        {/* Status Breakdown */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Invoice Status</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-2">
-              {INVOICE_STATUSES.map(({ value, label, dotClass }) => (
-                <div
-                  key={value}
-                  className="bg-muted/60 flex items-center justify-between rounded-xl px-4 py-3"
-                >
-                  <div className="flex items-center gap-3">
-                    <div className={`h-2.5 w-2.5 rounded-full ${dotClass}`} />
-                    <span className="text-sm font-semibold">{label}</span>
-                  </div>
-                  <div className="flex items-center gap-3">
-                    <span className="text-muted-foreground text-sm font-medium tabular-nums">
-                      {statusCounts[value]}
-                    </span>
-                    <span className="w-9 text-right text-sm font-bold tabular-nums">
-                      {fyInvoices.length > 0
-                        ? (
-                            (statusCounts[value] / fyInvoices.length) *
-                            100
-                          ).toFixed(0)
-                        : 0}
-                      %
-                    </span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Top Shows */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Top Shows & Projects</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {topShows.length > 0 ? (
-              <div className="space-y-2">
-                {topShows.map((item, index) => (
-                  <div
-                    key={item.show}
-                    className="bg-muted/60 hover:bg-muted flex items-center justify-between gap-3 rounded-xl px-4 py-3 transition-colors"
-                  >
-                    <div className="flex min-w-0 items-center gap-3">
-                      <div className="bg-card text-muted-foreground flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold">
-                        {index + 1}
-                      </div>
-                      <span className="min-w-0 flex-1 truncate text-sm font-semibold">
-                        {item.show}
-                      </span>
-                    </div>
-                    <span className="shrink-0 text-sm font-bold tracking-tight tabular-nums">
-                      {formatCurrency(item.revenue, displayCurrency)}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <EmptyState
-                title="No shows yet"
-                description="Revenue by show appears once you create an invoice."
-              />
-            )}
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Monthly + year overview */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            {isCurrentFy ? (
-              <>
-                <CardTitle className="text-base">This Month</CardTitle>
-                <p className="text-muted-foreground text-sm font-medium">
-                  {new Date().toLocaleDateString("en-GB", {
-                    month: "long",
-                    year: "numeric",
-                  })}
-                </p>
-              </>
-            ) : (
-              <>
-                <CardTitle className="text-base">
-                  Best Month {formatFy(selectedFy)}
-                </CardTitle>
-                <p className="text-muted-foreground text-sm font-medium">
-                  {bestMonthName} {bestMonthCalendarYear}
-                </p>
-              </>
-            )}
-          </CardHeader>
-          {/* Laid out by the card's own width, not the window's: it sits in a
-              half-width column, so a window breakpoint stacked three short
-              figures down one side of a wide card */}
-          <CardContent className="@container">
-            <div className="grid grid-cols-2 gap-x-4 gap-y-5 @md:grid-cols-3">
-              <div className="col-span-2 space-y-1.5 @md:col-span-1">
-                <p className="text-muted-foreground text-sm font-medium">
-                  Revenue
-                </p>
-                <p className="text-2xl font-bold tabular-nums">
-                  {formatCurrency(
-                    isCurrentFy ? currentMonthRevenue : bestMonthRevenue,
-                    displayCurrency,
-                  )}
-                </p>
-                {monthlyChange !== null && (
-                  <div className="flex items-center gap-1">
-                    {monthlyChange >= 0 ? (
-                      <HugeiconsIcon icon={AnalyticsUpIcon} className="text-success h-3 w-3" />
-                    ) : (
-                      <HugeiconsIcon icon={AnalyticsDownIcon} className="text-destructive h-3 w-3" />
-                    )}
-                    <p
-                      className={`text-xs ${
-                        monthlyChange >= 0 ? "text-success" : "text-destructive"
-                      }`}
-                    >
-                      {monthlyChange >= 0 ? "+" : "−"}
-                      {Math.abs(monthlyChange).toFixed(1)}% vs this point last
-                      month
-                    </p>
-                  </div>
-                )}
-              </div>
-              <div className="space-y-1.5">
-                <p className="text-muted-foreground text-sm font-medium">
-                  Invoices created
-                </p>
-                <p className="text-2xl font-bold tabular-nums">
-                  {isCurrentFy
-                    ? fyInvoices.filter(
-                        (inv) =>
-                          new Date(inv.invoiceDate).getMonth() === currentMonth,
-                      ).length
-                    : bestMonthIndex >= 0
-                      ? fyInvoices.filter(
-                          (inv) =>
-                            new Date(inv.invoiceDate).getMonth() ===
-                            bestMonthIndex,
-                        ).length
-                      : 0}
-                </p>
-              </div>
-              <div className="space-y-1.5">
-                <p className="text-muted-foreground text-sm font-medium">
-                  Invoices paid
-                </p>
-                <p className="text-success text-2xl font-bold tabular-nums">
-                  {isCurrentFy
-                    ? paidThisMonth.count
-                    : bestMonthIndex >= 0
-                      ? fyInvoices.filter(
-                          (inv) =>
-                            inv.status === "paid" &&
-                            new Date(inv.invoiceDate).getMonth() ===
-                              bestMonthIndex,
-                        ).length
-                      : 0}
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">Year Performance</CardTitle>
-            <p className="text-muted-foreground text-sm font-medium">
-              {isCurrentFy
-                ? `To ${toDateLabel}, vs the same point in ${formatFy(selectedFy - 1)}`
-                : `${formatFy(selectedFy)} vs ${formatFy(selectedFy - 1)}`}
-            </p>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              {[
-                {
-                  fy: selectedFy,
-                  revenue: toDateRevenue,
-                  barClass: "bg-primary",
-                },
-                {
-                  fy: selectedFy - 1,
-                  revenue: previousToDateRevenue,
-                  barClass: "bg-muted-foreground/50",
-                },
-              ].map(({ fy, revenue, barClass }) => (
-                <div key={fy}>
-                  <div className="mb-2 flex items-center justify-between">
-                    <span className="text-sm font-medium">{formatFy(fy)}</span>
-                    <span className="text-sm font-bold tabular-nums">
-                      {formatCurrency(revenue, displayCurrency)}
-                    </span>
-                  </div>
-                  <div className="bg-muted h-2 overflow-hidden rounded-full">
-                    <div
-                      className={cn("h-full rounded-full", barClass)}
-                      style={{
-                        width: `${
-                          (revenue /
-                            Math.max(toDateRevenue, previousToDateRevenue, 1)) *
-                          100
-                        }%`,
-                      }}
-                    />
-                  </div>
-                </div>
-              ))}
-              {toDateChange !== null ? (
-                <div className="flex items-center gap-2 pt-2">
-                  {toDateChange >= 0 ? (
-                    <HugeiconsIcon icon={AnalyticsUpIcon} className="text-success h-5 w-5" />
-                  ) : (
-                    <HugeiconsIcon icon={AnalyticsDownIcon} className="text-destructive h-5 w-5" />
-                  )}
-                  <span
-                    className={`text-sm font-semibold ${
-                      toDateChange >= 0 ? "text-success" : "text-destructive"
-                    }`}
-                  >
-                    {toDateChange >= 0 ? "+" : "−"}
-                    {Math.abs(toDateChange).toFixed(1)}%{" "}
-                    {isCurrentFy
-                      ? "vs this point last year"
-                      : "vs last financial year"}
-                  </span>
-                </div>
-              ) : (
-                <p className="text-muted-foreground pt-2 text-sm font-medium">
-                  {isCurrentFy
-                    ? `Nothing invoiced by this point in ${formatFy(selectedFy - 1)} to compare against`
-                    : `No invoices in ${formatFy(selectedFy - 1)} to compare against`}
-                </p>
-              )}
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+          </Card>
+        </>
+      )}
     </div>
   );
 }

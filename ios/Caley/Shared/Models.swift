@@ -20,10 +20,54 @@ struct Amount: Decodable, Hashable {
     var double: Double { NSDecimalNumber(decimal: value).doubleValue }
 }
 
-enum InvoiceStatus: String, Codable, CaseIterable, Identifiable {
+enum InvoiceStatus: RawRepresentable, Hashable, Codable, CaseIterable, Identifiable {
     case draft, sent, paid, overdue, void
+    /// A status this build doesn't know, kept as the server sent it. One new value would otherwise
+    /// fail the whole list (and the dashboard and widgets with it). It counts like void for money
+    /// and offers no changes.
+    case unknown(String)
+
+    /// The statuses this build knows; what the filter and the dashboard list
+    static let allCases: [InvoiceStatus] = [.draft, .sent, .paid, .overdue, .void]
+
+    /// Only a known value: a link's `?filter=` must not invent a status
+    init?(rawValue: String) {
+        guard let known = Self.allCases.first(where: { $0.rawValue == rawValue }) else { return nil }
+        self = known
+    }
+
+    var rawValue: String {
+        switch self {
+        case .draft: "draft"
+        case .sent: "sent"
+        case .paid: "paid"
+        case .overdue: "overdue"
+        case .void: "void"
+        case .unknown(let raw): raw
+        }
+    }
+
+    init(from decoder: Decoder) throws {
+        let raw = try decoder.singleValueContainer().decode(String.self)
+        self = InvoiceStatus(rawValue: raw) ?? .unknown(raw)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.singleValueContainer()
+        try c.encode(rawValue)
+    }
+
     var id: String { rawValue }
     var label: String { rawValue.capitalized }
+
+    var isUnknown: Bool {
+        if case .unknown = self { return true }
+        return false
+    }
+
+    /// Whether the invoice's amount counts towards any total. A voided invoice was replaced, and an
+    /// unknown status can't be trusted to mean money owed or paid.
+    var countsAsMoney: Bool { self != .void && !isUnknown }
 
     /// What the status menu offers: voiding is its own action, void stays void, and paid can't
     /// go back to draft. The same rule as `canChangeStatus` in `src/lib/invoice-lifecycle.ts`.
@@ -31,6 +75,7 @@ enum InvoiceStatus: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .void: [.void]
         case .paid: [.sent, .paid, .overdue]
+        case .unknown: []
         default: [.draft, .sent, .paid, .overdue]
         }
     }
@@ -56,6 +101,10 @@ struct InvoiceListItem: Decodable, Identifiable, Hashable {
     /// When it was marked paid (an ISO timestamp); nil if it isn't, or was paid before the server
     /// recorded paid dates. Missing from older cached responses, which decode as nil too.
     var paidAt: String?
+    /// The job's dated days, in date order, for the day marks and the dashboard's schedule. Empty
+    /// for count-based invoices; nil in responses from before the server sent them (older cached
+    /// lists), which must still decode. Display only: money comes from `totalAmount`.
+    var days: [InvoiceDay]?
 
     var currencyCode: String { currency ?? "GBP" }
     var date: Date? { DateOnly.parse(invoiceDate) }
@@ -88,6 +137,21 @@ struct InvoiceDay: Decodable, Identifiable, Hashable {
     let alsoTravel: String?
     let direction: String?
     let overtimeHours: Amount?
+}
+
+extension InvoiceDay {
+    private enum CodingKeys: String, CodingKey { case id, date, type, alsoTravel, direction, overtimeHours }
+
+    /// The invoice list sends days without an id; a date is unique within one invoice, so it stands in
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        date = try c.decode(String.self, forKey: .date)
+        id = try c.decodeIfPresent(String.self, forKey: .id) ?? date
+        type = try c.decode(String.self, forKey: .type)
+        alsoTravel = try c.decodeIfPresent(String.self, forKey: .alsoTravel)
+        direction = try c.decodeIfPresent(String.self, forKey: .direction)
+        overtimeHours = try c.decodeIfPresent(Amount.self, forKey: .overtimeHours)
+    }
 }
 
 /// `GET /api/invoices/[id]`.
@@ -141,7 +205,7 @@ struct InvoiceDetail: Decodable, Identifiable {
     var isEditable: Bool { terms != nil && status == .draft }
     /// The correction still standing, if there is one
     var replacement: LinkedInvoice? { corrections?.first { $0.status != .void } }
-    var canCorrect: Bool { status != .draft && replacement == nil }
+    var canCorrect: Bool { status != .draft && !status.isUnknown && replacement == nil }
 }
 
 struct Session: Decodable {

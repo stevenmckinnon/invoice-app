@@ -2,6 +2,7 @@ import { headers } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 
 import { auth } from "@/lib/auth";
+import { contentDisposition } from "@/lib/content-disposition";
 import { parseStoredTerms } from "@/lib/day-invoice";
 import { prisma } from "@/lib/db";
 import {
@@ -10,13 +11,22 @@ import {
   PDF_TEMPLATES,
   type PdfTemplate,
 } from "@/lib/pdf";
+import { routeError } from "@/lib/route-error";
 import { verifyPdfLink } from "@/lib/signed-link";
 import { parseDate } from "@/lib/utils";
 
-export const GET = async (
-  req: NextRequest,
-  context: { params: Promise<{ id: string }> },
-) => {
+type RouteContext = { params: Promise<{ id: string }> };
+
+/** A render that fails is reported rather than lost (nothing else catches it) */
+export const GET = async (req: NextRequest, context: RouteContext) => {
+  try {
+    return await renderPdf(req, context);
+  } catch (err) {
+    return await routeError(err, { fallback: "Failed to make the PDF" });
+  }
+};
+
+const renderPdf = async (req: NextRequest, context: RouteContext) => {
   const { id } = await context.params;
   const { searchParams } = new URL(req.url);
 
@@ -134,12 +144,16 @@ export const GET = async (
       "Content-Type": "application/pdf",
       // Bank details are on it: never keep a copy in a shared cache
       "Cache-Control": "private, no-store",
-      "Content-Disposition": `inline; filename="${invoice.invoiceDate
-        .toISOString()
-        .slice(0, 10)
-        .replace(/-/g, "")} ${invoice.showName} ${invoice.fullName} ${
-        invoice.invoiceNumber
-      }.pdf"`,
+      // Any name a person types (an em dash, Łukasz, an emoji) must still
+      // make a header Node will send
+      "Content-Disposition": contentDisposition(
+        `${invoice.invoiceDate
+          .toISOString()
+          .slice(0, 10)
+          .replace(/-/g, "")} ${invoice.showName} ${invoice.fullName} ${
+          invoice.invoiceNumber
+        }.pdf`,
+      ),
     },
   });
 };

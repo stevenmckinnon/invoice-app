@@ -10,6 +10,7 @@ import Link from "next/link";
 import { MiniSchedule } from "@/components/invoice/InvoicePaper";
 import { overtimeByDate } from "@/components/invoice/OvertimeCap";
 import { InvoiceStatusBadge } from "@/components/InvoiceStatusBadge";
+import { Money } from "@/components/Money";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useInvoice } from "@/hooks/use-invoices";
@@ -87,8 +88,8 @@ export const DraftInvoicePreview = ({
   // page leaves this panel pointing at a 404, which must not spin forever
   if (isError || !invoice) {
     return (
-      <p className="text-muted-foreground p-4 text-xs">
-        This draft is no longer available — it may have been deleted.
+      <p className="text-muted-foreground p-4 text-sm">
+        This draft is no longer available. It may have been deleted.
       </p>
     );
   }
@@ -125,13 +126,15 @@ export const DraftInvoicePreview = ({
     // wrapper used below lg, `height: 100%` resolves to auto and the total and
     // CTA get clipped instead of pinning.
     <div className="flex min-h-0 w-full flex-1 flex-col">
-      <div className="flex shrink-0 items-start justify-between gap-3 px-4 py-3">
+      <div className="flex shrink-0 items-start justify-between gap-3 px-4 pt-4 pb-3">
         <div className="min-w-0">
-          <p className="truncate font-mono text-xs font-semibold">
-            {invoice.invoiceNumber}
+          <p className="text-heading truncate">
+            {invoice.showName || "Draft invoice"}
           </p>
-          <p className="text-muted-foreground truncate text-xs">
-            {invoice.showName}
+          <p className="text-muted-foreground text-label truncate">
+            <span className="font-mono text-[0.75rem]">
+              {invoice.invoiceNumber}
+            </span>
             {invoice.clientName ? ` · ${invoice.clientName}` : ""}
           </p>
         </div>
@@ -153,14 +156,14 @@ export const DraftInvoicePreview = ({
         ref={listRef}
         onScroll={measureHidden}
         // offsetTop is measured against the nearest positioned ancestor
-        className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain"
+        className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain border-t"
       >
         {rows.length === 0 ? (
-          <p className="text-muted-foreground p-4 text-xs">
+          <p className="text-muted-foreground p-4 text-sm">
             No line items yet.
           </p>
         ) : (
-          <dl className="divide-border/40 divide-y">
+          <dl className="divide-y">
             {rows.map((row, i) => (
               <div
                 key={`${row.label}-${i}`}
@@ -168,15 +171,15 @@ export const DraftInvoicePreview = ({
                 className="flex items-baseline justify-between gap-3 px-4 py-2.5"
               >
                 <div className="min-w-0">
-                  <dt className="truncate text-xs font-medium">{row.label}</dt>
+                  <dt className="truncate text-sm font-medium">{row.label}</dt>
                   {row.detail && (
-                    <dd className="text-muted-foreground font-mono text-[11px]">
+                    <dd className="text-muted-foreground text-caption tabular-nums">
                       {row.detail}
                     </dd>
                   )}
                 </div>
-                <dd className="shrink-0 font-mono text-xs">
-                  {formatCurrency(row.amount, currency)}
+                <dd className="shrink-0 text-sm">
+                  <Money amount={row.amount} currency={currency} />
                 </dd>
               </div>
             ))}
@@ -194,29 +197,28 @@ export const DraftInvoicePreview = ({
                 behavior: "smooth",
               })
             }
-            className="text-muted-foreground hover:text-foreground border-border/40 flex w-full items-center justify-center gap-1 border-t py-1.5 text-[11px] font-medium transition-colors"
+            className="text-muted-foreground hover:text-foreground text-caption flex w-full items-center justify-center gap-1 border-t py-2 font-medium transition-colors duration-120"
           >
             {hiddenBelow} more {hiddenBelow === 1 ? "item" : "items"}
             <HugeiconsIcon icon={ArrowDown01Icon} className="size-3" />
           </button>
         )}
-        <div className="flex items-baseline justify-between px-4 py-3">
-          <span className="text-xs font-semibold tracking-wide uppercase">
-            Total
-          </span>
-          <span className="text-primary font-mono text-sm font-bold">
-            {formatCurrency(invoice.totalAmount, currency)}
-          </span>
+        <div className="bg-surface-sub flex items-baseline justify-between border-t px-4 py-3">
+          <span className="text-foreground-2 text-sm">Total</span>
+          <Money
+            amount={invoice.totalAmount}
+            currency={currency}
+            size="figure"
+          />
         </div>
-        <div className="p-3">
+        <div className="bg-surface-sub px-4 pb-4">
           <Button
-            size="sm"
             variant="outline"
             className="w-full"
             nativeButton={false}
             render={
               <Link href={`/invoices/${invoiceId}/edit`} onClick={onNavigate}>
-                <HugeiconsIcon icon={LinkSquare01Icon} className="size-3.5" />
+                <HugeiconsIcon icon={LinkSquare01Icon} />
                 Open in editor
               </Link>
             }

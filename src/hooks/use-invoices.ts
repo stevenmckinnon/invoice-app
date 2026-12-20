@@ -4,6 +4,8 @@ import { toast } from "sonner";
 import type { BillableDay, InvoiceTerms } from "@/lib/billing";
 import type { StoredDay } from "@/lib/day-strip";
 import type { InvoiceStatus } from "@/lib/invoice-lifecycle";
+import { undoStatus } from "@/lib/invoice-list";
+import { getInvoiceStatusConfig } from "@/lib/invoice-status";
 
 export type Invoice = {
   id: string;
@@ -18,6 +20,8 @@ export type Invoice = {
   /** When it was marked paid; null if it isn't, or was paid before this was recorded */
   paidAt: Date | string | null;
   createdAt: Date | string;
+  /** The job's dated days, in date order (yyyy-mm-dd). Empty on count-based invoices. */
+  days: StoredDay[];
 };
 
 // Prisma Decimal columns serialize to JSON as strings ("1732.5"), not numbers.
@@ -28,6 +32,13 @@ const toNumber = (value: unknown): number => Number(value ?? 0);
 const normalizeInvoice = (invoice: Invoice): Invoice => ({
   ...invoice,
   totalAmount: toNumber(invoice.totalAmount),
+  // A date column arrives as an ISO timestamp at midnight UTC; keep the day
+  days: (invoice.days ?? []).map((day) => ({
+    ...day,
+    date: String(day.date).slice(0, 10),
+    overtimeHours:
+      day.overtimeHours == null ? null : toNumber(day.overtimeHours),
+  })),
 });
 
 const normalizeInvoiceWithRelations = (
@@ -126,6 +137,8 @@ export type InvoiceWithRelations = {
   subtotalTravel: number;
   totalAmount: number;
   status: string;
+  /** When it was marked paid; null if it isn't, or was paid before this was recorded */
+  paidAt: Date | string | null;
   notes: string | null;
   createdAt: Date | string;
   updatedAt: Date | string;
@@ -170,14 +183,16 @@ export type InvoiceWithRelations = {
   terms: InvoiceTerms | null;
 };
 
+/** Carries the response status, so a 404 can be told from a failure worth retrying */
+export class InvoiceLoadError extends Error {
+  constructor(readonly status: number) {
+    super(status === 404 ? "Invoice not found" : "Failed to fetch invoice");
+  }
+}
+
 const fetchInvoice = async (id: string): Promise<InvoiceWithRelations> => {
   const res = await fetch(`/api/invoices/${id}`);
-  if (!res.ok) {
-    if (res.status === 404) {
-      throw new Error("Invoice not found");
-    }
-    throw new Error("Failed to fetch invoice");
-  }
+  if (!res.ok) throw new InvoiceLoadError(res.status);
   return normalizeInvoiceWithRelations(await res.json());
 };
 
@@ -186,6 +201,10 @@ export const useInvoice = (id: string | undefined) => {
     queryKey: ["invoice", id],
     queryFn: () => fetchInvoice(id!),
     enabled: !!id,
+    // Not found stays not found; anything else gets the usual one retry
+    retry: (failures, error) =>
+      !(error instanceof InvoiceLoadError && error.status === 404) &&
+      failures < 1,
   });
 };
 
@@ -271,7 +290,7 @@ export const useCreateInvoice = () => {
       queryClient.invalidateQueries({ queryKey: ["invoices"] });
       // Also invalidate the single invoice query if it exists
       queryClient.invalidateQueries({ queryKey: ["invoice", data.id] });
-      toast.success("Invoice created successfully");
+      toast.success("Invoice created");
     },
     onError: (error: Error) => {
       toast.error(error.message || "Failed to create invoice");
@@ -309,7 +328,7 @@ export const useUpdateInvoice = () => {
       queryClient.invalidateQueries({ queryKey: ["invoices"] });
       // Also invalidate the single invoice query
       queryClient.invalidateQueries({ queryKey: ["invoice", variables.id] });
-      toast.success("Invoice updated successfully");
+      toast.success("Invoice saved");
     },
     onError: (error: Error) => {
       toast.error(error.message || "Failed to update invoice");
@@ -337,7 +356,7 @@ export const useDeleteInvoice = () => {
       queryClient.invalidateQueries({ queryKey: ["invoices"] });
       // Remove the single invoice query from cache
       queryClient.removeQueries({ queryKey: ["invoice", id] });
-      toast.success("Invoice deleted successfully");
+      toast.success("Invoice deleted");
     },
     onError: (error: Error) => {
       toast.error(error.message || "Failed to delete invoice");
@@ -345,18 +364,27 @@ export const useDeleteInvoice = () => {
   });
 };
 
+type StatusChange = {
+  id: string;
+  status: InvoiceStatus;
+  /** For the toast: "INV-2607 marked as paid" */
+  invoiceNumber?: string;
+  /** The status it had, so the toast can offer to go back to it */
+  from?: string;
+};
+
+const statusWord = (status: string) =>
+  getInvoiceStatusConfig(status).label.toLowerCase();
+
 // Update invoice status mutation
 export const useUpdateInvoiceStatus = () => {
   const queryClient = useQueryClient();
 
-  return useMutation({
+  const mutation = useMutation({
     mutationFn: async ({
       id,
       status,
-    }: {
-      id: string;
-      status: InvoiceStatus;
-    }): Promise<{ id: string; status: string }> => {
+    }: StatusChange): Promise<{ id: string; status: string }> => {
       const res = await fetch(`/api/invoices/${id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -375,12 +403,30 @@ export const useUpdateInvoiceStatus = () => {
       queryClient.invalidateQueries({ queryKey: ["invoices"] });
       // Also invalidate the single invoice query
       queryClient.invalidateQueries({ queryKey: ["invoice", variables.id] });
-      toast.success("Invoice status updated");
+      const { invoiceNumber, from, status } = variables;
+      const message = `${invoiceNumber ?? "Invoice"} marked as ${statusWord(status)}`;
+      // Undo is itself a change, so it doesn't offer another
+      const back = from ? undoStatus(from, status) : null;
+      toast.success(message, {
+        action: back
+          ? {
+              label: "Undo",
+              onClick: () =>
+                mutation.mutate({
+                  id: variables.id,
+                  status: back as InvoiceStatus,
+                  invoiceNumber,
+                }),
+            }
+          : undefined,
+      });
     },
     onError: (error: Error) => {
       toast.error(error.message || "Failed to update invoice status");
     },
   });
+
+  return mutation;
 };
 
 // Notes stay editable on every invoice, including one whose billing is locked
@@ -442,12 +488,14 @@ export const useBulkUpdateInvoiceStatus = () => {
 
       return res.json();
     },
-    onSuccess: ({ count }, { ids }) => {
+    onSuccess: ({ count }, { ids, status }) => {
       queryClient.invalidateQueries({ queryKey: ["invoices"] });
       for (const id of ids) {
         queryClient.invalidateQueries({ queryKey: ["invoice", id] });
       }
-      toast.success(`${count} invoice${count !== 1 ? "s" : ""} updated`);
+      toast.success(
+        `${count} invoice${count !== 1 ? "s" : ""} marked as ${statusWord(status)}`,
+      );
     },
     onError: (error: Error) => {
       toast.error(error.message || "Failed to update invoices");

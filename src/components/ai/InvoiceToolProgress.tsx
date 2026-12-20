@@ -252,9 +252,9 @@ export const InvoiceToolProgress = ({
     <Collapsible
       open={open}
       onOpenChange={setUserOpen}
-      className={cn("w-full max-w-sm rounded-2xl", className)}
+      className={cn("rounded-panel w-full max-w-sm", className)}
     >
-      <CollapsibleTrigger className="hover:bg-foreground/[0.03] flex w-full items-center gap-2 rounded-2xl px-3 py-2.5 text-left text-sm transition-colors">
+      <CollapsibleTrigger className="hover:bg-foreground/[0.03] rounded-panel flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm transition-colors duration-120">
         <span className="flex size-5 shrink-0 items-center justify-center">
           {stopped ? (
             <span className="border-muted-foreground size-3.5 rounded-full border-[1.5px]" />
@@ -288,7 +288,7 @@ export const InvoiceToolProgress = ({
           <span className="font-semibold tabular-nums">{output.total}</span>
         ) : (
           !settled && (
-            <span className="text-muted-foreground text-xs tabular-nums">
+            <span className="text-muted-foreground text-caption tabular-nums">
               {remaining} {remaining === 1 ? "step" : "steps"} left
             </span>
           )
@@ -307,7 +307,7 @@ export const InvoiceToolProgress = ({
             <li
               key={step.label}
               className={cn(
-                "flex gap-2 rounded-xl px-0 py-1.5 text-sm transition-colors duration-200",
+                "flex gap-2 px-0 py-1.5 text-sm transition-colors duration-200",
                 step.status === "pending" && "text-muted-foreground",
               )}
             >
@@ -323,7 +323,7 @@ export const InvoiceToolProgress = ({
                 {step.detail && (
                   <p
                     className={cn(
-                      "text-xs",
+                      "text-caption",
                       step.status === "error"
                         ? "text-destructive"
                         : "text-muted-foreground",

@@ -15,6 +15,20 @@ struct CaleyApp: App {
         Reminders.install()
         BackgroundRefresh.register()
         EditorTips.configure()
+        Self.applyAppearance()
+    }
+
+    /// The design's typeface in the system bars, which SwiftUI can't style. Sizes follow Dynamic
+    /// Type through `UIFontMetrics`, so the bars scale with the user's text size.
+    private static func applyAppearance() {
+        let title = UIFontMetrics(forTextStyle: .headline).scaledFont(for: CaleyFont.uiFont(size: 17, weight: .semibold))
+        let large = UIFontMetrics(forTextStyle: .largeTitle).scaledFont(for: CaleyFont.uiFont(size: 32, weight: .semibold))
+        let bar = UINavigationBar.appearance()
+        bar.titleTextAttributes = [.font: title, .foregroundColor: Palette.ink]
+        bar.largeTitleTextAttributes = [.font: large, .foregroundColor: Palette.ink]
+        let tabItem = UITabBarItem.appearance()
+        let tabFont = UIFontMetrics(forTextStyle: .caption2).scaledFont(for: CaleyFont.uiFont(size: 10, weight: .medium))
+        tabItem.setTitleTextAttributes([.font: tabFont], for: .normal)
     }
 
     var body: some Scene {
@@ -27,6 +41,8 @@ struct CaleyApp: App {
                 .environment(lock)
                 .environment(navigation)
                 .tint(.brand)
+                // Text no screen has styled yet reads in the design's typeface
+                .font(.caley(.body))
                 // caley:// links, and caley.app links iOS hands over (universal links)
                 .onOpenURL { url in Task { await open(url) } }
                 // A tapped Spotlight result

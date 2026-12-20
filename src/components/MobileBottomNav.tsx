@@ -1,16 +1,14 @@
 "use client";
 import {
-  FileAttachmentIcon,
-  Home01Icon,
-  BubbleChatSpark01Icon,
-  UserGroupIcon,
+  BubbleChatIcon,
+  DashboardSquare01Icon,
+  File01Icon,
+  UserMultipleIcon,
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon, IconSvgElement } from "@hugeicons/react";
-import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
-import { useHideOnScroll } from "@/hooks/use-hide-on-scroll";
 import { usePrefetchAppData } from "@/hooks/use-prefetch";
 import { useSession } from "@/lib/auth-client";
 import { hapticLight } from "@/lib/haptics";
@@ -21,39 +19,54 @@ interface NavItem {
   label: string;
   icon: IconSvgElement;
   isActive: (pathname: string) => boolean;
+  /** The assistant: a page on a phone, the docked drawer on the rail */
+  assistant?: boolean;
 }
 
 /**
- * Settings deliberately lives in the header's avatar menu rather than here:
- * five labelled items overflowed a 375px viewport, clipping the first and
- * last. Labels also match page titles, so "Dashboard" rather than "Home".
+ * The four destinations, in one order, shared by this bar and AppRail so the
+ * two can't drift. Settings lives in the account menu: five labelled items
+ * clipped at 375px. Labels match page titles, so "Dashboard" not "Home".
  */
 export const navItems: NavItem[] = [
   {
     href: "/dashboard",
     label: "Dashboard",
-    icon: Home01Icon,
+    icon: DashboardSquare01Icon,
     isActive: (pathname) => pathname === "/dashboard",
   },
   {
     href: "/invoices",
     label: "Invoices",
-    icon: FileAttachmentIcon,
+    icon: File01Icon,
     isActive: (pathname) => pathname.startsWith("/invoices"),
   },
   {
     href: "/clients",
     label: "Clients",
-    icon: UserGroupIcon,
+    icon: UserMultipleIcon,
     isActive: (pathname) => pathname.startsWith("/clients"),
+  },
+  {
+    href: "/chat",
+    label: "Assistant",
+    icon: BubbleChatIcon,
+    isActive: (pathname) => pathname === "/chat",
+    assistant: true,
   },
 ];
 
+/**
+ * The phone's bottom bar: four equal items, icon over label. It is sticky in
+ * the page's flow rather than fixed, so at the end of a page it sits below
+ * the content instead of over it, and pages need no bottom spacer. It stays
+ * put while scrolling (no hide-on-scroll: an in-flow bar that slid away
+ * would leave a hole).
+ */
 export const MobileBottomNav = () => {
   const pathname = usePathname();
   const { data: session } = useSession();
   const { prefetchInvoices, prefetchClients } = usePrefetchAppData();
-  const isVisible = useHideOnScroll();
 
   // Warm the data cache as soon as a nav item is touched, before navigation
   const prefetchByHref: Record<string, () => void> = {
@@ -62,167 +75,43 @@ export const MobileBottomNav = () => {
     "/clients": prefetchClients,
   };
 
-  // Don't show bottom nav if user is not logged in
   if (!session?.user) {
     return null;
   }
 
   return (
-    <>
-      {/* Spacer to prevent content from being hidden behind nav */}
-      <div className="h-24 md:hidden" />
-
-      <div className="pointer-events-none fixed right-[env(safe-area-inset-right)] bottom-[max(1.5rem,calc(env(safe-area-inset-bottom)+0.5rem))] left-[env(safe-area-inset-left)] z-50 flex justify-center md:hidden">
-        <AnimatePresence initial={false} mode="wait">
-          {isVisible && (
-            <motion.nav
-              layout
-              initial={{ y: 100, opacity: 0 }}
-              animate={{ y: 0, opacity: 1 }}
-              exit={{ y: 100, opacity: 0 }}
-              transition={{
-                type: "spring",
-                stiffness: 300,
-                damping: 30,
-              }}
-              className="border-border bg-card/90 pointer-events-auto flex max-w-[calc(100%-1rem)] items-center gap-2 rounded-full border p-2 shadow-lg backdrop-blur-xl"
-            >
-              <LayoutGroup>
-                <ul className="m-0 flex min-w-0 list-none items-center gap-1 p-0">
-                  {navItems.slice(0, 2).map((item) => {
-                    const isActive = item.isActive(pathname);
-                    const Icon = item.icon;
-
-                    return (
-                      <li
-                        key={item.href}
-                        className="relative z-10 w-24 min-w-0 shrink"
-                      >
-                        <Link
-                          href={item.href}
-                          onClick={() => hapticLight()}
-                          onTouchStart={prefetchByHref[item.href]}
-                          className={cn(
-                            "relative flex w-full items-center justify-center gap-2 rounded-full py-2 transition-colors duration-200",
-                            !isActive &&
-                              "text-muted-foreground hover:bg-muted hover:text-foreground",
-                            isActive && "text-background",
-                          )}
-                        >
-                          {isActive && (
-                            <motion.div
-                              layoutId="nav-pill"
-                              className="bg-foreground absolute inset-0 rounded-full"
-                              transition={{
-                                type: "spring",
-                                stiffness: 500,
-                                damping: 30,
-                              }}
-                            />
-                          )}
-
-                          <div className="relative z-10 flex flex-col items-center gap-1">
-                            <HugeiconsIcon
-                              icon={item.icon}
-                              className="h-5 w-5"
-                            />
-                            <span className="text-xs font-medium whitespace-nowrap">
-                              {item.label}
-                            </span>
-                          </div>
-                        </Link>
-                      </li>
-                    );
-                  })}
-
-                  {/* AI chat — centre button */}
-                  <li
-                    key="ai-chat"
-                    className="relative z-10 w-24 min-w-0 shrink"
-                  >
-                    <Link
-                      href="/chat"
-                      onClick={() => hapticLight()}
-                      className={cn(
-                        "relative flex w-full flex-col items-center justify-center gap-1 rounded-full py-2 transition-colors duration-200",
-                        pathname === "/chat"
-                          ? "text-background"
-                          : "text-muted-foreground hover:bg-muted hover:text-foreground",
-                      )}
-                      aria-label="Open AI assistant"
-                    >
-                      {pathname === "/chat" && (
-                        <motion.div
-                          layoutId="nav-pill"
-                          className="bg-foreground absolute inset-0 rounded-full"
-                          transition={{
-                            type: "spring",
-                            stiffness: 500,
-                            damping: 30,
-                          }}
-                        />
-                      )}
-                      <HugeiconsIcon
-                        icon={BubbleChatSpark01Icon}
-                        className="relative z-10 h-5 w-5"
-                      />
-                      <span className="relative z-10 text-xs font-medium whitespace-nowrap">
-                        Ask AI
-                      </span>
-                    </Link>
-                  </li>
-
-                  {navItems.slice(2).map((item) => {
-                    const isActive = item.isActive(pathname);
-                    const Icon = item.icon;
-
-                    return (
-                      <li
-                        key={item.href}
-                        className="relative z-10 w-24 min-w-0 shrink"
-                      >
-                        <Link
-                          href={item.href}
-                          onClick={() => hapticLight()}
-                          onTouchStart={prefetchByHref[item.href]}
-                          className={cn(
-                            "relative flex w-full items-center justify-center gap-2 rounded-full py-2 transition-colors duration-200",
-                            !isActive &&
-                              "text-muted-foreground hover:bg-muted hover:text-foreground",
-                            isActive && "text-background",
-                          )}
-                        >
-                          {isActive && (
-                            <motion.div
-                              layoutId="nav-pill"
-                              className="bg-foreground absolute inset-0 rounded-full"
-                              transition={{
-                                type: "spring",
-                                stiffness: 500,
-                                damping: 30,
-                              }}
-                            />
-                          )}
-
-                          <div className="relative z-10 flex flex-col items-center gap-1">
-                            <HugeiconsIcon
-                              icon={item.icon}
-                              className="h-5 w-5"
-                            />
-                            <span className="text-xs font-medium whitespace-nowrap">
-                              {item.label}
-                            </span>
-                          </div>
-                        </Link>
-                      </li>
-                    );
-                  })}
-                </ul>
-              </LayoutGroup>
-            </motion.nav>
-          )}
-        </AnimatePresence>
-      </div>
-    </>
+    <nav
+      aria-label="Main"
+      className="bg-background/92 border-border sticky bottom-0 z-40 border-t px-[max(0.25rem,env(safe-area-inset-left))] pt-1.5 pb-[calc(0.375rem+env(safe-area-inset-bottom))] backdrop-blur-[14px] backdrop-saturate-140 md:hidden"
+    >
+      <ul className="m-0 grid list-none grid-cols-4 p-0">
+        {navItems.map((item) => {
+          const isActive = item.isActive(pathname);
+          return (
+            <li key={item.href} className="min-w-0">
+              <Link
+                href={item.href}
+                onClick={() => hapticLight()}
+                onTouchStart={prefetchByHref[item.href]}
+                aria-current={isActive ? "page" : undefined}
+                className={cn(
+                  "focus-visible:ring-ring flex min-h-12 flex-col items-center gap-[3px] rounded-md pt-[5px] text-[0.6875rem] font-medium transition-colors duration-120 outline-none focus-visible:ring-2",
+                  isActive
+                    ? "text-primary"
+                    : "text-muted-foreground active:text-foreground",
+                )}
+              >
+                <HugeiconsIcon
+                  icon={item.icon}
+                  aria-hidden="true"
+                  className="size-[22px]"
+                />
+                <span className="max-w-full truncate">{item.label}</span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
   );
 };

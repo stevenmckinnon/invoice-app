@@ -2,14 +2,21 @@
 
 import { useMemo, useState } from "react";
 
-import { Add01Icon, Delete02Icon, PencilIcon, UserGroupIcon } from "@hugeicons/core-free-icons";
+import {
+  Add01Icon,
+  Delete02Icon,
+  UserGroupIcon,
+} from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
+import { type Client } from "@/components/ClientSelector";
 import { CreateClientDialog } from "@/components/CreateClientDialog";
 import { EmptyState } from "@/components/EmptyState";
+import { LoadError } from "@/components/LoadError";
+import { Money } from "@/components/Money";
 import { PageHeader } from "@/components/PageHeader";
 import {
   AlertDialog,
@@ -21,8 +28,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -37,18 +44,52 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import {
-  useClients,
-  useCreateClient,
-  useDeleteClient,
-} from "@/hooks/use-clients";
-import { formatCurrency } from "@/lib/utils";
+import { useClients, useDeleteClient } from "@/hooks/use-clients";
+import { useHolds } from "@/hooks/use-holds";
+import { clientDeleteWarning, holdsForClient } from "@/lib/settings-copy";
+import { cn } from "@/lib/utils";
+
+/** "Leeds, United Kingdom", or nothing: an absent place is left empty */
+const placeOf = (client: Client) =>
+  [client.city, client.country].filter(Boolean).join(", ");
+
+const hasRates = (client: Client) =>
+  Boolean(
+    Number(client.dayRate) ||
+    Number(client.perDiemWork) ||
+    Number(client.perDiemTravel),
+  );
+
+/** A rate in ink, or an empty cell when the client has none */
+const Rate = ({ value }: { value: Client["dayRate"] }) =>
+  Number(value) ? <Money amount={Number(value)} /> : null;
+
+const COLUMNS = (
+  <TableRow>
+    <TableHead className="w-[32%] pl-6">Name</TableHead>
+    <TableHead className="w-[26%]">Location</TableHead>
+    <TableHead className="text-right">Day rate</TableHead>
+    <TableHead className="text-right">Work per diem</TableHead>
+    <TableHead className="text-right">Travel per diem</TableHead>
+    <TableHead className="w-16 pr-4">
+      <span className="sr-only">Actions</span>
+    </TableHead>
+  </TableRow>
+);
 
 export default function ClientsPage() {
   const router = useRouter();
-  const { data: clients = [], isLoading: loading } = useClients();
+  const {
+    data: clients = [],
+    isLoading: loading,
+    isError,
+    refetch,
+    isRefetching,
+  } = useClients();
+  // Deleting a client deletes its pencils (they cascade), so the
+  // confirmation counts them from the Diary's own list
+  const { data: holds } = useHolds();
   const deleteClientMutation = useDeleteClient();
-  const createClientMutation = useCreateClient();
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [clientToDelete, setClientToDelete] = useState<{
     id: string;
@@ -87,272 +128,249 @@ export default function ClientsPage() {
     setShowCreateDialog(false);
   };
 
+  const askToDelete = (client: Client) =>
+    setClientToDelete({ id: client.id, name: client.name });
+
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-6 p-6 py-10 md:pb-8">
+    <div className="mx-auto grid w-full max-w-6xl grid-cols-1 gap-6 p-6 py-10 md:pb-8">
       <PageHeader
         title="Clients"
-        subtitle="Store client details to pre-fill invoices faster"
+        subtitle={
+          !loading && !isError && clients.length > 0
+            ? `${clients.length} client${clients.length === 1 ? "" : "s"}`
+            : undefined
+        }
         actions={
           <Button onClick={() => setShowCreateDialog(true)}>
             <HugeiconsIcon icon={Add01Icon} />
-            Add Client
+            Add client
           </Button>
         }
       />
 
-      <Card>
-        <CardContent className="px-3 md:px-6">
-          {loading ? (
-            <>
-              {/* Desktop skeleton */}
-              <div className="hidden overflow-x-auto md:block">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Name</TableHead>
-                      <TableHead>City</TableHead>
-                      <TableHead>Country</TableHead>
-                      <TableHead>Day Rate</TableHead>
-                      <TableHead>Per Diem Work</TableHead>
-                      <TableHead>Per Diem Travel</TableHead>
-                      <TableHead className="text-right">Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {[1, 2, 3, 4, 5].map((i) => (
-                      <TableRow key={i}>
-                        <TableCell>
-                          <Skeleton className="h-5 w-32" />
+      <Card className="gap-0 overflow-hidden py-0">
+        {loading ? (
+          <>
+            <div className="hidden md:block">
+              <Table className="table-fixed">
+                <TableHeader>{COLUMNS}</TableHeader>
+                <TableBody>
+                  {[1, 2, 3, 4].map((i) => (
+                    <TableRow key={i}>
+                      <TableCell className="pl-6">
+                        <Skeleton className="h-4 w-40" />
+                      </TableCell>
+                      <TableCell>
+                        <Skeleton className="h-4 w-28" />
+                      </TableCell>
+                      {[1, 2, 3].map((j) => (
+                        <TableCell key={j}>
+                          <Skeleton className="ml-auto h-4 w-16" />
                         </TableCell>
-                        <TableCell>
-                          <Skeleton className="h-5 w-20" />
-                        </TableCell>
-                        <TableCell>
-                          <Skeleton className="h-5 w-20" />
-                        </TableCell>
-                        <TableCell>
-                          <Skeleton className="h-5 w-16" />
-                        </TableCell>
-                        <TableCell>
-                          <Skeleton className="h-5 w-16" />
-                        </TableCell>
-                        <TableCell>
-                          <Skeleton className="h-5 w-16" />
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <div className="flex items-center justify-end gap-2">
-                            <Skeleton className="h-8 w-8" />
-                            <Skeleton className="h-8 w-8" />
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-              {/* Mobile skeleton — mirrors the row shape below */}
-              <div className="flex flex-col gap-2 md:hidden">
-                {[1, 2, 3, 4, 5].map((i) => (
-                  <div key={i} className="flex items-center gap-3 px-2 py-3">
-                    <Skeleton className="size-11 shrink-0 rounded-xl" />
-                    <div className="flex-1 space-y-2">
-                      <Skeleton className="h-4 w-36" />
-                      <Skeleton className="h-3 w-28" />
-                    </div>
-                    <Skeleton className="h-8 w-16" />
-                  </div>
-                ))}
-              </div>
-            </>
-          ) : clients.length === 0 ? (
-            <EmptyState
-              icon={UserGroupIcon}
-              title="No clients yet"
-              description="Add a client to pre-fill their details on invoices."
-              action={
-                <Button onClick={() => setShowCreateDialog(true)}>
-                  <HugeiconsIcon icon={Add01Icon} />
-                  Add Client
-                </Button>
-              }
-            />
-          ) : (
-            <>
-              {/* Desktop table — whole row opens the client */}
-              <div className="hidden overflow-x-auto md:block">
-                <Table label="Clients">
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Name</TableHead>
-                      <TableHead>City</TableHead>
-                      <TableHead>Country</TableHead>
-                      <TableHead>Day Rate</TableHead>
-                      <TableHead>Per Diem Work</TableHead>
-                      <TableHead>Per Diem Travel</TableHead>
-                      <TableHead className="text-right">Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    <AnimatePresence initial={false}>
-                      {clients.map((client) => (
-                        <motion.tr
-                          key={client.id}
-                          variants={rowVariants}
-                          initial="hidden"
-                          animate="show"
-                          exit="exit"
-                          transition={rowTransition}
-                          onClick={() =>
-                            router.push(`/clients/${client.id}/edit`)
-                          }
-                          className="hover:bg-muted/40 active:bg-muted/60 cursor-pointer border-b transition-colors"
-                        >
-                          <TableCell className="font-medium">
-                            <Link
-                              href={`/clients/${client.id}/edit`}
-                              transitionTypes={["forward"]}
-                              onClick={(e) => e.stopPropagation()}
-                              className="focus-visible:ring-ring rounded-sm outline-none hover:underline focus-visible:ring-2"
-                            >
-                              {client.name}
-                            </Link>
-                          </TableCell>
-                          <TableCell>{client.city || "-"}</TableCell>
-                          <TableCell>{client.country || "-"}</TableCell>
-                          <TableCell>
-                            {client.dayRate
-                              ? formatCurrency(Number(client.dayRate))
-                              : "-"}
-                          </TableCell>
-                          <TableCell>
-                            {client.perDiemWork
-                              ? formatCurrency(Number(client.perDiemWork))
-                              : "-"}
-                          </TableCell>
-                          <TableCell>
-                            {client.perDiemTravel
-                              ? formatCurrency(Number(client.perDiemTravel))
-                              : "-"}
-                          </TableCell>
-                          <TableCell
-                            className="text-right"
-                            onClick={(e) => e.stopPropagation()}
-                          >
-                            <div className="flex items-center justify-end gap-2">
-                              <Tooltip>
-                                <TooltipTrigger
-                                  render={
-                                    <Button
-                                      variant="outline"
-                                      size="sm"
-                                      nativeButton={false}
-                                      render={
-                                        <Link
-                                          href={`/clients/${client.id}/edit`}
-                                          transitionTypes={["forward"]}
-                                          aria-label="Edit client"
-                                        >
-                                          <HugeiconsIcon icon={PencilIcon} className="h-4 w-4" />
-                                        </Link>
-                                      }
-                                    />
-                                  }
-                                />
-                                <TooltipContent>Edit client</TooltipContent>
-                              </Tooltip>
-                              <Tooltip>
-                                <TooltipTrigger
-                                  render={
-                                    <Button
-                                      variant="outline"
-                                      size="sm"
-                                      onClick={() =>
-                                        setClientToDelete({
-                                          id: client.id,
-                                          name: client.name,
-                                        })
-                                      }
-                                      disabled={deleteClientMutation.isPending}
-                                      aria-label="Delete client"
-                                    />
-                                  }
-                                >
-                                  <HugeiconsIcon icon={Delete02Icon} className="text-destructive h-4 w-4" />
-                                </TooltipTrigger>
-                                <TooltipContent>Delete client</TooltipContent>
-                              </Tooltip>
-                            </div>
-                          </TableCell>
-                        </motion.tr>
                       ))}
-                    </AnimatePresence>
-                  </TableBody>
-                </Table>
-              </div>
+                      <TableCell className="pr-4" />
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+            {/* Phone skeleton: mirrors the row shape below */}
+            <ul className="divide-y md:hidden">
+              {[1, 2, 3, 4].map((i) => (
+                <li key={i} className="flex items-center gap-3 px-4 py-3.5">
+                  <div className="flex-1 space-y-2">
+                    <Skeleton className="h-4 w-36" />
+                    <Skeleton className="h-3 w-24" />
+                  </div>
+                  <Skeleton className="h-4 w-16" />
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : isError ? (
+          <LoadError
+            title="Couldn't load your clients"
+            detail="Check your connection and try again."
+            onRetry={() => void refetch()}
+            retrying={isRefetching}
+          />
+        ) : clients.length === 0 ? (
+          <EmptyState
+            icon={UserGroupIcon}
+            title="No clients yet"
+            description="Add a client to pre-fill their details on invoices."
+            action={
+              <Button onClick={() => setShowCreateDialog(true)}>
+                <HugeiconsIcon icon={Add01Icon} />
+                Add client
+              </Button>
+            }
+          />
+        ) : (
+          <>
+            {/* Desktop table: the whole row opens the client */}
+            <div className="hidden md:block">
+              <Table label="Clients" className="table-fixed">
+                <TableHeader>{COLUMNS}</TableHeader>
+                <TableBody>
+                  <AnimatePresence initial={false}>
+                    {clients.map((client) => (
+                      <motion.tr
+                        key={client.id}
+                        variants={rowVariants}
+                        initial="hidden"
+                        animate="show"
+                        exit="exit"
+                        transition={rowTransition}
+                        onClick={() =>
+                          router.push(`/clients/${client.id}/edit`)
+                        }
+                        className="hover:bg-hover cursor-pointer border-b transition-colors duration-120"
+                      >
+                        <TableCell className="max-w-0 pl-6 font-medium">
+                          <Link
+                            href={`/clients/${client.id}/edit`}
+                            transitionTypes={["forward"]}
+                            onClick={(e) => e.stopPropagation()}
+                            className="focus-visible:ring-ring block truncate rounded-sm outline-none hover:underline focus-visible:ring-2"
+                          >
+                            {client.name}
+                          </Link>
+                        </TableCell>
+                        <TableCell className="text-foreground-2 max-w-0 truncate">
+                          {placeOf(client)}
+                        </TableCell>
+                        {hasRates(client) ? (
+                          <>
+                            <TableCell className="text-right">
+                              <Rate value={client.dayRate} />
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <Rate value={client.perDiemWork} />
+                            </TableCell>
+                            <TableCell className="text-right">
+                              <Rate value={client.perDiemTravel} />
+                            </TableCell>
+                          </>
+                        ) : (
+                          <TableCell
+                            colSpan={3}
+                            className="text-muted-foreground text-right"
+                          >
+                            No rates yet
+                          </TableCell>
+                        )}
+                        <TableCell
+                          className="pr-4 text-right"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <Tooltip>
+                            <TooltipTrigger
+                              render={
+                                <Button
+                                  variant="ghost"
+                                  size="icon-sm"
+                                  className="text-muted-foreground hover:text-destructive"
+                                  onClick={() => askToDelete(client)}
+                                  disabled={deleteClientMutation.isPending}
+                                  aria-label={`Delete ${client.name}`}
+                                />
+                              }
+                            >
+                              <HugeiconsIcon icon={Delete02Icon} />
+                            </TooltipTrigger>
+                            <TooltipContent>Delete client</TooltipContent>
+                          </Tooltip>
+                        </TableCell>
+                      </motion.tr>
+                    ))}
+                  </AnimatePresence>
+                </TableBody>
+              </Table>
+            </div>
 
-              {/* Mobile rows */}
-              <div className="flex flex-col gap-2 md:hidden">
-                {clients.map((client) => (
-                  <div
+            {/* Phone rows: name and place on the left, the day rate in ink
+                on the right, then the per diems */}
+            <ul className="divide-y md:hidden" aria-label="Clients">
+              {clients.map((client) => {
+                const perDiems = [
+                  Number(client.perDiemWork) ? (
+                    <span key="w">
+                      <Money amount={Number(client.perDiemWork)} /> work
+                    </span>
+                  ) : null,
+                  Number(client.perDiemTravel) ? (
+                    <span key="t">
+                      <Money amount={Number(client.perDiemTravel)} /> travel
+                    </span>
+                  ) : null,
+                ].filter(Boolean);
+                return (
+                  <li
                     key={client.id}
                     onClick={() => router.push(`/clients/${client.id}/edit`)}
-                    className="hover:bg-muted/60 active:bg-muted -mx-2 flex cursor-pointer items-center gap-3 rounded-3xl px-2 py-3 transition-colors"
+                    className="active:bg-hover flex cursor-pointer items-start gap-2 py-3 pr-1 pl-4 transition-colors duration-120"
                   >
-                    {/* Clients carry no status, so the tile stays neutral */}
-                    <div
-                      className="bg-muted text-muted-foreground flex size-11 shrink-0 items-center justify-center rounded-xl text-sm font-bold"
-                      aria-hidden="true"
-                    >
-                      {client.name.charAt(0).toUpperCase()}
-                    </div>
-
-                    <div className="min-w-0 flex-1">
-                      <Link
-                        href={`/clients/${client.id}/edit`}
-                        transitionTypes={["forward"]}
-                        onClick={(e) => e.stopPropagation()}
-                        className="block truncate font-semibold hover:underline"
-                      >
-                        {client.name}
-                      </Link>
-                      <p className="text-muted-foreground truncate text-sm">
-                        {/* Rate leads: it is fixed-width, so the location is
-                            what truncates on narrow screens, not the rate */}
-                        {[
-                          client.dayRate
-                            ? `${formatCurrency(Number(client.dayRate))}/day`
-                            : null,
-                          [client.city, client.country]
-                            .filter(Boolean)
-                            .join(", "),
-                        ]
-                          .filter(Boolean)
-                          .join(" · ") || "—"}
+                    <div className="min-w-0 flex-1 py-0.5">
+                      <div className="flex items-baseline justify-between gap-3">
+                        <Link
+                          href={`/clients/${client.id}/edit`}
+                          transitionTypes={["forward"]}
+                          onClick={(e) => e.stopPropagation()}
+                          className="truncate font-medium"
+                        >
+                          {client.name}
+                        </Link>
+                        {Number(client.dayRate) ? (
+                          <span className="shrink-0 text-sm">
+                            <Money amount={Number(client.dayRate)} />
+                            <span className="text-muted-foreground">
+                              {" "}
+                              a day
+                            </span>
+                          </span>
+                        ) : null}
+                      </div>
+                      <p className="text-muted-foreground text-label mt-0.5 flex flex-wrap gap-x-3">
+                        {placeOf(client) && (
+                          <span className="truncate">{placeOf(client)}</span>
+                        )}
+                        {hasRates(client) ? (
+                          perDiems.length > 0 && (
+                            <span className="[&_[data-slot=money]]:text-foreground-2 [&_[data-slot=money]]:font-medium">
+                              Per diem{" "}
+                              {perDiems.map((p, i) => (
+                                <span key={i}>
+                                  {i > 0 && ", "}
+                                  {p}
+                                </span>
+                              ))}
+                            </span>
+                          )
+                        ) : (
+                          <span>No rates yet</span>
+                        )}
                       </p>
                     </div>
-
                     <Button
                       variant="ghost"
-                      size="icon-sm"
-                      className="text-muted-foreground hover:text-destructive shrink-0"
+                      size="icon"
+                      className="text-muted-foreground hover:text-destructive size-11 shrink-0"
                       onClick={(e) => {
                         e.stopPropagation();
-                        setClientToDelete({
-                          id: client.id,
-                          name: client.name,
-                        });
+                        askToDelete(client);
                       }}
                       disabled={deleteClientMutation.isPending}
                       aria-label={`Delete ${client.name}`}
                     >
-                      <HugeiconsIcon icon={Delete02Icon} className="h-4 w-4" />
+                      <HugeiconsIcon icon={Delete02Icon} />
                     </Button>
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
-        </CardContent>
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )}
       </Card>
 
       <CreateClientDialog
@@ -369,11 +387,15 @@ export default function ClientsPage() {
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Delete Client</AlertDialogTitle>
+            <AlertDialogTitle>
+              Delete {clientToDelete?.name ?? "this client"}?
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              Are you sure you want to delete{" "}
-              {clientToDelete ? `"${clientToDelete.name}"` : "this client"}?
-              This action cannot be undone.
+              {clientDeleteWarning(
+                clientToDelete
+                  ? holdsForClient(holds, clientToDelete.id)
+                  : null,
+              )}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -385,9 +407,12 @@ export default function ClientsPage() {
                 handleConfirmDelete();
               }}
               disabled={deleteClientMutation.isPending}
-              className="bg-destructive hover:bg-destructive/90 text-white dark:bg-destructive/60 dark:hover:bg-destructive/70"
+              className={cn(
+                buttonVariants({ variant: "destructive" }),
+                "active:bg-destructive-hover",
+              )}
             >
-              {deleteClientMutation.isPending ? "Deleting..." : "Delete"}
+              {deleteClientMutation.isPending ? "Deleting…" : "Delete client"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

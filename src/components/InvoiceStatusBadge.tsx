@@ -6,6 +6,11 @@ interface InvoiceStatusBadgeProps {
   className?: string;
 }
 
+/**
+ * An invoice's status as a small mark and a word, not a tinted pill: draft
+ * hollow, sent the accent, paid green, overdue red, void a dash. The word is
+ * the accessible text; the mark is decoration.
+ */
 export const InvoiceStatusBadge = ({
   status,
   className,
@@ -15,13 +20,13 @@ export const InvoiceStatusBadge = ({
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold tracking-wide",
+        "text-label inline-flex items-center gap-[7px] font-medium whitespace-nowrap",
         config.badgeClass,
         className,
       )}
     >
       <span
-        className={cn("h-1.5 w-1.5 rounded-full", config.dotClass)}
+        className={cn("size-[7px] shrink-0", config.dotClass)}
         aria-hidden="true"
       />
       {config.label}

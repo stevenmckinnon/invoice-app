@@ -22,7 +22,8 @@ enum SpotlightPlanner {
     static func invoices(_ invoices: [InvoiceListItem], hideAmounts: Bool) -> [SpotlightEntry] {
         invoices.map { invoice in
             var detail = [invoice.clientName, invoice.status.label].compactMap { $0 }
-            if !hideAmounts { detail.insert(invoice.totalAmount.money(invoice.currencyCode), at: 0) }
+            // A status this build can't read isn't money it can vouch for, so no amount either
+            if !hideAmounts && !invoice.status.isUnknown { detail.insert(invoice.totalAmount.money(invoice.currencyCode), at: 0) }
             if let date = invoice.date { detail.append(DateOnly.format(date)) }
             return SpotlightEntry(
                 id: invoicePrefix + invoice.id,

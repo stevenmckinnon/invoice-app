@@ -1,4 +1,35 @@
-export { cn } from "cn";
+import { createCn } from "cn/config";
+
+import { formatDay, invoiceDay, localDay } from "@/lib/calendar-date";
+
+/**
+ * Class merging that knows the design system's own type sizes, radii and
+ * shadows. Without this
+ * `text-label` and friends are taken for colours, so `cn("text-label",
+ * "text-foreground-2")` silently drops the size. Add a new `text-*` size
+ * from globals.css here too.
+ */
+export const cn = createCn({
+  extend: {
+    classGroups: {
+      "font-size": [
+        {
+          text: [
+            "hero",
+            "figure",
+            "title",
+            "heading",
+            "label",
+            "caption",
+            "micro",
+          ],
+        },
+      ],
+      rounded: [{ rounded: ["surface", "panel", "control", "tile", "mark"] }],
+      shadow: [{ shadow: ["surface", "raised", "float", "control", "button"] }],
+    },
+  },
+});
 
 /**
  * Where to send the user after sign-in. Only same-origin paths are allowed —
@@ -85,17 +116,16 @@ export const formatCurrencyTotals = (
  * British Summer Time is still yesterday until 1am, so an invoice started
  * just after midnight on 6 April would land in the previous tax year.
  */
-export const localDateString = (date: Date = new Date()): string =>
-  `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+export const localDateString = localDay;
 
+/**
+ * An invoice date as "6 Apr 2026". Invoice dates are calendar days stored at
+ * midnight UTC, so this reads the UTC day: the same date in every zone, as
+ * the PDF and the export print it. Not for real timestamps like `paidAt`.
+ */
 export const formatDate = (date: Date | string): string => {
-  const d = typeof date === "string" ? new Date(date) : date;
-  if (isNaN(d.getTime())) return "Invalid date";
-  return d.toLocaleDateString("en-GB", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
+  const day = invoiceDay(date);
+  return day ? formatDay(day) : "Invalid date";
 };
 
 /**
@@ -108,8 +138,7 @@ export const formatDate = (date: Date | string): string => {
  */
 export const getGreeting = (firstName?: string | null): string => {
   const hour = new Date().getHours();
-  const partOfDay =
-    hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
+  const partOfDay = hour < 12 ? "morning" : hour < 18 ? "afternoon" : "evening";
 
   return firstName
     ? `${partOfDay[0].toUpperCase()}${partOfDay.slice(1)}, ${firstName}`

@@ -75,9 +75,7 @@ export const AiChat = () => {
           initialFocus={(openType) =>
             openType === "touch"
               ? true
-              : document.querySelector<HTMLElement>(
-                  '[role="dialog"] textarea',
-                )
+              : document.querySelector<HTMLElement>('[role="dialog"] textarea')
           }
           // The header carries its own close button, in line with the rest of
           // the controls rather than floating over the conversation
@@ -88,13 +86,13 @@ export const AiChat = () => {
             // required at the sm: breakpoint too — the base sets sm:max-w-sm,
             // and a bare max-w-none is a different modifier group, so
             // tailwind-merge keeps both and the media query wins.
-            "bg-background inset-y-4 right-4 flex h-auto w-[min(26rem,calc(100vw-2rem))] max-w-none flex-col gap-0 overflow-hidden rounded-2xl p-0 shadow-xl sm:max-w-none md:border-none",
+            "bg-background rounded-surface shadow-float inset-y-4 right-4 flex h-auto w-[min(26rem,calc(100vw-2rem))] max-w-none flex-col gap-0 overflow-hidden border-none p-0 sm:max-w-none",
             // Width comes from --chat-dock-w (set above), which main's right
             // edge also follows. Below lg the panel floats over the page.
             "motion-safe:transition-[width] motion-safe:duration-200 motion-safe:ease-out lg:w-[var(--chat-dock-w,26rem)]",
             // Docked, it is a pane of the same frame as the page panel: same
             // 0.5rem insets top, bottom and right, same shadow
-            "xl:inset-y-2 xl:right-[max(0.5rem,env(safe-area-inset-right))] xl:shadow-sm dark:xl:shadow-none",
+            "xl:shadow-surface xl:inset-y-2 xl:right-[max(0.5rem,env(safe-area-inset-right))]",
           )}
         >
           <ChatSurface
@@ -102,9 +100,7 @@ export const AiChat = () => {
             // user's messages are the white cards, as on /chat
             surface="canvas"
             title={
-              <SheetTitle className="text-sm leading-none font-semibold">
-                Caley Assistant
-              </SheetTitle>
+              <SheetTitle className="text-heading">Caley Assistant</SheetTitle>
             }
             trailing={
               <SheetClose

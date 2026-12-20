@@ -11,8 +11,10 @@ import {
   parseStoredTerms,
 } from "@/lib/day-invoice";
 import { prisma } from "@/lib/db";
+import { invoiceCreateSchema } from "@/lib/invoice-input";
 import {
   canCorrectInvoice,
+  paidAtAfter,
   statusesThatCanBecome,
 } from "@/lib/invoice-lifecycle";
 import { invoiceRouteError } from "@/lib/invoice-route-error";
@@ -20,70 +22,8 @@ import {
   BANK_DETAILS_MESSAGE,
   hasBankDetails,
 } from "@/lib/profile-readiness";
+import { readJson, routeError } from "@/lib/route-error";
 import { parseDate } from "@/lib/utils";
-
-const customExpenseEntrySchema = z.object({
-  id: z.string(),
-  description: z.string().min(1),
-  quantity: z.number().int().positive(),
-  unitPrice: z.number().nonnegative(),
-  cost: z.number().nonnegative(),
-});
-
-const invoiceInputSchema = z.object({
-  invoiceNumber: z.string().min(1),
-  // An unreadable date fails here, as the caller's mistake, rather than in
-  // the database write
-  invoiceDate: z
-    .string()
-    .transform((s) => new Date(s))
-    .refine((date) => !Number.isNaN(date.getTime()), "Invalid invoice date"),
-  showName: z.string().min(1),
-
-  fullName: z.string().min(1),
-  email: z.email(),
-  addressLine1: z.string().min(1),
-  addressLine2: z.string().optional(),
-  city: z.string().min(1),
-  state: z.string().optional(),
-  postalCode: z.string().min(1),
-  country: z.string().min(1),
-
-  clientId: z.string().optional(),
-  clientName: z.string().optional(),
-  clientAddress1: z.string().optional(),
-  clientAddress2: z.string().optional(),
-  clientCity: z.string().optional(),
-  clientState: z.string().optional(),
-  clientPostalCode: z.string().optional(),
-  clientCountry: z.string().optional(),
-  attentionTo: z.string().optional(),
-
-  // Either pair will do (hasBankDetails): a UK invoice needs no IBAN
-  iban: z.string().optional(),
-  swiftBic: z.string().optional(),
-  accountNumber: z.string().optional(),
-  sortCode: z.string().optional(),
-  bankAddress: z.string().optional(),
-  dateOfBirth: z
-    .string()
-    .refine(
-      (s) => s === "" || !Number.isNaN(parseDate(s).getTime()),
-      "Invalid date of birth",
-    )
-    .optional(),
-  currency: z.string().optional(),
-
-  // The server prices the days from the client's terms
-  days: invoiceDaysSchema,
-  customExpenseEntries: z.array(customExpenseEntrySchema),
-  status: z.enum(["draft", "sent", "paid", "overdue"]).optional(),
-  notes: z.string().optional(),
-  // The issued invoice this one replaces; creating it voids the original
-  correctsId: z.string().min(1).optional(),
-  // The pencil this invoice confirms; creating it links the two
-  holdId: z.string().min(1).optional(),
-});
 
 export const POST = async (req: NextRequest) => {
   // Kept outside the try so a duplicate-number failure can name it
@@ -97,9 +37,7 @@ export const POST = async (req: NextRequest) => {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    // A body that isn't JSON fails validation like any other bad input
-    const json = await req.json().catch(() => null);
-    const parsed = invoiceInputSchema.parse(json);
+    const parsed = invoiceCreateSchema.parse(await readJson(req));
     invoiceNumber = parsed.invoiceNumber;
     if (!hasBankDetails(parsed)) {
       return NextResponse.json({ error: BANK_DETAILS_MESSAGE }, { status: 400 });
@@ -201,6 +139,9 @@ export const POST = async (req: NextRequest) => {
       invoiceDate: parseDate(parsed.invoiceDate),
     };
 
+    // A correction always starts as a draft
+    const createdStatus = original ? "draft" : parsed.status || "draft";
+
     // One transaction: the original can't be voided without its replacement
     const created = await prisma.$transaction(async (tx) => {
       const invoice = await tx.invoice.create({
@@ -245,7 +186,10 @@ export const POST = async (req: NextRequest) => {
           ? parseDate(pdfInput.dateOfBirth as any)
           : null,
         currency: pdfInput.currency ?? "GBP",
-        status: original ? "draft" : parsed.status || "draft",
+        status: createdStatus,
+        // Stamped by the same rule as every other route, so an invoice
+        // created as paid counts as paid in its month
+        paidAt: paidAtAfter("draft", createdStatus, new Date()),
         notes: pdfInput.notes,
         ...dayBilling,
       },
@@ -302,13 +246,28 @@ export const GET = async () => {
       paidAt: true,
       createdAt: true,
       fullName: true,
+      // The job's dated days, for the day marks in the list and the
+      // dashboard's schedule. Display only: money comes from totalAmount.
+      days: {
+        orderBy: { date: "asc" },
+        select: {
+          date: true,
+          type: true,
+          alsoTravel: true,
+          direction: true,
+          overtimeHours: true,
+        },
+      },
     },
   });
   return NextResponse.json(items);
 };
 
 const bulkStatusSchema = z.object({
-  ids: z.array(z.string().min(1)).min(1).max(200),
+  ids: z
+    .array(z.string().min(1).max(100))
+    .min(1, "Choose at least one invoice.")
+    .max(200, "Change at most 200 invoices at once."),
   status: z.enum(["draft", "sent", "paid", "overdue"]),
 });
 
@@ -323,9 +282,11 @@ export const PATCH = async (req: NextRequest) => {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const parsed = bulkStatusSchema.safeParse(await req.json().catch(() => null));
-  if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+  let parsed;
+  try {
+    parsed = { data: bulkStatusSchema.parse(await readJson(req)) };
+  } catch (err) {
+    return await routeError(err, { fallback: "Failed to update invoices" });
   }
 
   // An invoice that can't make this change is left as it is, and isn't counted.

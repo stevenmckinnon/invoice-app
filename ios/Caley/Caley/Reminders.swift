@@ -198,7 +198,6 @@ enum Reminders {
     private static func rebuild() async {
         await removeOurs()
         guard anyEnabled, await Self.allowed() else { return }
-        let center = UNUserNotificationCenter.current()
         // Finished jobs first: there are few of them, and the cap must not push them out
         let wrapUps = wrapUpsEnabled ? WrapUpPlanner.plan(latestHolds, invoices: latest) : []
         let chases = isEnabled ? ReminderPlanner.plan(latest, hideAmounts: SharedStore.hideAmounts) : []
@@ -210,7 +209,7 @@ enum Reminders {
             content.userInfo = ["url": reminder.link]
             let parts = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: reminder.fireAt)
             let trigger = UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)
-            center.add(UNNotificationRequest(identifier: reminder.id, content: content, trigger: trigger)) { _ in }
+            await add(UNNotificationRequest(identifier: reminder.id, content: content, trigger: trigger))
         }
     }
 
@@ -237,6 +236,11 @@ enum Reminders {
                 continuation.resume(returning: ok)
             }
         }
+    }
+
+    /// The `async` form, called off the main actor for the same reason
+    private nonisolated static func add(_ request: UNNotificationRequest) async {
+        try? await UNUserNotificationCenter.current().add(request)
     }
 
     private nonisolated static func pendingIDs() async -> [String] {

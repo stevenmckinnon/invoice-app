@@ -38,7 +38,7 @@ function SheetOverlay({
     <SheetPrimitive.Backdrop
       data-slot="sheet-overlay"
       className={cn(
-        "data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 fixed inset-0 z-50 bg-black/50",
+        "data-open:animate-in data-closed:animate-out data-closed:fade-out-0 data-open:fade-in-0 fixed inset-0 z-50 bg-[oklch(0.2_0.01_60/0.32)] dark:bg-black/55",
         className,
       )}
       {...props}
@@ -66,22 +66,22 @@ function SheetContent({
       <SheetPrimitive.Popup
         data-slot="sheet-content"
         className={cn(
-          "bg-background data-open:animate-in data-closed:animate-out fixed z-50 flex flex-col gap-4 shadow-lg ease-out data-closed:duration-200 data-open:duration-300",
+          "bg-card data-open:animate-in data-closed:animate-out fixed z-50 flex flex-col gap-4 shadow-float ease-out motion-reduce:animate-none data-closed:duration-200 data-open:duration-300",
           side === "right" &&
-            "data-closed:slide-out-to-right data-open:slide-in-from-right inset-y-0 right-0 h-full w-3/4 sm:max-w-sm md:border-l",
+            "data-closed:slide-out-to-right data-open:slide-in-from-right inset-y-0 right-0 h-full w-3/4 sm:max-w-sm",
           side === "left" &&
-            "data-closed:slide-out-to-left data-open:slide-in-from-left inset-y-0 left-0 h-full w-3/4 sm:max-w-sm md:border-r",
+            "data-closed:slide-out-to-left data-open:slide-in-from-left inset-y-0 left-0 h-full w-3/4 sm:max-w-sm",
           side === "top" &&
-            "data-closed:slide-out-to-top data-open:slide-in-from-top inset-x-0 top-0 h-auto border-b",
+            "data-closed:slide-out-to-top data-open:slide-in-from-top inset-x-0 top-0 h-auto rounded-b-surface",
           side === "bottom" &&
-            "data-closed:slide-out-to-bottom data-open:slide-in-from-bottom inset-x-0 bottom-0 h-auto border-t",
+            "data-closed:slide-out-to-bottom data-open:slide-in-from-bottom inset-x-0 bottom-0 h-auto rounded-t-surface",
           className,
         )}
         {...props}
       >
         {children}
         {closeButton && (
-          <SheetPrimitive.Close className="ring-offset-background focus:ring-ring data-open:bg-secondary absolute top-[calc(env(safe-area-inset-top)+1rem)] right-4 rounded-xs opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none">
+          <SheetPrimitive.Close className="text-muted-foreground hover:bg-foreground/5 hover:text-foreground focus-visible:ring-ring absolute top-[calc(env(safe-area-inset-top)+0.75rem)] right-3 grid size-8 place-items-center rounded-md transition-colors duration-120 outline-none focus-visible:ring-2 disabled:pointer-events-none">
             <HugeiconsIcon icon={Cancel01Icon} className="size-4" />
             <span className="sr-only">Close</span>
           </SheetPrimitive.Close>

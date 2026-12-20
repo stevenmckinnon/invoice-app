@@ -2,68 +2,65 @@
 
 import { useEffect } from "react";
 
-import { Alert01Icon, Home01Icon, Refresh01Icon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
+import * as Sentry from "@sentry/nextjs";
 import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+
+/** Server errors arrive with a digest that matches the server's log */
+const errorDigest = (error: unknown) =>
+  error instanceof Error &&
+  "digest" in error &&
+  typeof error.digest === "string"
+    ? error.digest
+    : null;
 
 export default function Error({
   error,
-  reset,
+  retry,
 }: {
-  error: Error & { digest?: string };
-  reset: () => void;
+  error: unknown;
+  retry: () => void;
 }) {
   useEffect(() => {
-    // No error reporting service is wired up yet — this only reaches the
-    // browser console, which is why the copy below doesn't promise otherwise.
+    // Sentry's options (src/lib/sentry-options.ts) strip personal data, and
+    // it sends nothing outside production builds
+    Sentry.captureException(error);
     console.error("Application error:", error);
   }, [error]);
 
+  const digest = errorDigest(error);
+
   return (
-    <div className="flex items-center justify-center p-4 pt-28">
-      <Card className="w-full max-w-lg">
-        <CardContent className="flex flex-col items-center px-6 py-6 text-center">
-          <div
-            className="bg-destructive/10 text-destructive mb-6 flex size-16 items-center justify-center rounded-2xl"
-            aria-hidden="true"
-          >
-            <HugeiconsIcon icon={Alert01Icon} className="size-7" />
-          </div>
+    <div className="flex items-center justify-center px-4 pt-20 pb-16 sm:px-6 sm:pt-28">
+      <div
+        role="alert"
+        className="bg-card rounded-surface shadow-surface w-full max-w-md p-6 sm:p-8"
+      >
+        <h1 className="text-title">This page didn&apos;t load</h1>
+        <p className="text-foreground-2 mt-2 text-sm text-pretty">
+          Something went wrong while it was loading. Trying again usually sorts
+          it.
+        </p>
 
-          <h1 className="text-2xl font-bold tracking-tight">
-            Something went wrong
-          </h1>
-          <p className="text-muted-foreground mt-2 max-w-sm text-sm text-pretty">
-            This page didn&apos;t load. Trying again usually sorts it.
+        {digest && (
+          <p className="text-muted-foreground mt-3 font-mono text-[0.75rem]">
+            Error ID: {digest}
           </p>
+        )}
 
-          {error.digest && (
-            <p className="text-muted-foreground mt-4 font-mono text-xs">
-              Error ID: {error.digest}
-            </p>
-          )}
-
-          <div className="mt-7 flex w-full flex-col gap-3 sm:w-auto sm:flex-row">
-            <Button onClick={reset}>
-              <HugeiconsIcon icon={Refresh01Icon} />
-              Try again
-            </Button>
-            <Button
-              variant="outline"
-              nativeButton={false}
-              render={
-                <Link href="/">
-                  <HugeiconsIcon icon={Home01Icon} />
-                  Back to home
-                </Link>
-              }
-            />
-          </div>
-        </CardContent>
-      </Card>
+        <div className="mt-6 flex flex-col gap-2 sm:flex-row">
+          <Button className="max-sm:h-11" onClick={() => retry()}>
+            Try again
+          </Button>
+          <Button
+            variant="outline"
+            className="max-sm:h-11"
+            nativeButton={false}
+            render={<Link href="/">Go to the home page</Link>}
+          />
+        </div>
+      </div>
     </div>
   );
 }

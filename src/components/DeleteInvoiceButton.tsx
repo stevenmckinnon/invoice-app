@@ -15,8 +15,10 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import { useDeleteInvoice } from "@/hooks/use-invoices";
+import { cn } from "@/lib/utils";
 
 interface DeleteInvoiceButtonProps {
   invoiceId: string;
@@ -67,15 +69,18 @@ export const DeleteInvoiceButton = ({
       )}
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Delete Invoice</AlertDialogTitle>
+          <AlertDialogTitle>
+            Delete {invoiceNumber ?? "this invoice"}?
+          </AlertDialogTitle>
           <AlertDialogDescription>
-            Are you sure you want to delete invoice{" "}
-            {invoiceNumber ? `#${invoiceNumber}` : "this invoice"}? This action
-            cannot be undone.
+            It&apos;s a draft, so it&apos;s removed for good, with its days and
+            expenses. This can&apos;t be undone.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>Cancel</AlertDialogCancel>
+          <AlertDialogCancel disabled={deleteInvoiceMutation.isPending}>
+            Cancel
+          </AlertDialogCancel>
           <AlertDialogAction
             onClick={(e) => {
               // Keep the dialog open while the mutation runs
@@ -83,9 +88,15 @@ export const DeleteInvoiceButton = ({
               handleDelete();
             }}
             disabled={deleteInvoiceMutation.isPending}
-            className="bg-destructive hover:bg-destructive/90 dark:bg-destructive/60 dark:hover:bg-destructive/70 text-white"
+            // The button's own destructive variant, which holds its contrast
+            // in both themes; the press colour stays red rather than blue
+            className={cn(
+              buttonVariants({ variant: "destructive" }),
+              "active:bg-destructive-hover",
+            )}
           >
-            {deleteInvoiceMutation.isPending ? "Deleting..." : "Delete"}
+            {deleteInvoiceMutation.isPending && <Spinner />}
+            Delete invoice
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

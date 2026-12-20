@@ -225,7 +225,7 @@ export const ThemeToggleButton = ({
         showLabel && "gap-2",
         className,
       )}
-      aria-label={`Switch to ${theme === "light" ? "dark" : "light"} theme`}
+      aria-label={`Switch to ${theme === "light" ? "dark" : "light"} mode`}
     >
       {/* Cross-fade rather than a hard swap; initial={false} so the resting
           icon doesn't animate in on page load */}
@@ -250,7 +250,10 @@ export const ThemeToggleButton = ({
         </AnimatePresence>
       </span>
       {showLabel && (
-        <span className="text-sm">{theme === "light" ? "Light" : "Dark"}</span>
+        // Names the destination, like the icon and the accessible name
+        <span className="text-sm">
+          {theme === "light" ? "Dark mode" : "Light mode"}
+        </span>
       )}
     </Button>
   );

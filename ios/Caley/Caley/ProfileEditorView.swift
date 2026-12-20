@@ -28,17 +28,15 @@ struct ProfileEditorView: View {
     @State private var currency = "GBP"
 
     @State private var saving = false
-    @State private var attempted = false
     @State private var error: String?
 
-    private var problems: [String] {
-        let required = [("first name", firstName), ("last name", lastName), ("address", addressLine1), ("city", city),
-                        ("postal code", postalCode), ("country", country)]
-        var problems = required.filter { $0.1.trimmingCharacters(in: .whitespaces).isEmpty }.map { "Add your \($0.0)." }
-        if !Profile.hasBankDetails(iban: iban, swift: swiftBic, sortCode: sortCode, accountNumber: accountNumber) {
-            problems.append("Add a sort code and account number, or an IBAN and SWIFT / BIC.")
-        }
-        return problems
+    /// What new invoices still need, as the invoice editor counts it. The server takes any of these
+    /// fields blank, so Save always saves what's here; this only says what's left.
+    private var gaps: [ProfileGap] {
+        Profile(firstName: firstName, lastName: lastName, fullName: nil, email: email,
+                addressLine1: addressLine1, addressLine2: addressLine2, city: city, state: state,
+                postalCode: postalCode, country: country, dateOfBirth: nil, iban: iban, swiftBic: swiftBic,
+                accountNumber: accountNumber, sortCode: sortCode, bankAddress: bankAddress, currency: currency).gaps
     }
 
     var body: some View {
@@ -65,63 +63,84 @@ struct ProfileEditorView: View {
 
     private var form: some View {
         VStack(spacing: 12) {
-            CardSection(title: "You", footnote: "Shown on your invoices as the sender. Email is your sign-in.") {
-                AdaptiveRow {
-                    LabeledField(label: "First name", text: $firstName)
-                    LabeledField(label: "Last name", text: $lastName)
+            if !gaps.isEmpty { gapsNotice }
+
+            Surface {
+                FormSurfaceSection("You", description: "Shown on your invoices as the sender. Email is your sign-in.") {
+                    AdaptiveRow {
+                        LabeledField(label: "First name", text: $firstName)
+                        LabeledField(label: "Last name", text: $lastName)
+                    }
+                    VStack(alignment: .leading, spacing: 6) {
+                        FieldLabel("Email")
+                        Text(email).caleyFont(.body).foregroundStyle(.ink2)
+                    }
+                    .accessibilityElement(children: .combine)
+                    Toggle(isOn: $hasBirthDate) {
+                        Text("Add date of birth").caleyFont(.body).foregroundStyle(.ink)
+                    }
+                    .frame(minHeight: 44)
+                    if hasBirthDate {
+                        DatePicker(selection: $birthDate, in: ...Date.now, displayedComponents: .date) {
+                            Text("Date of birth").caleyFont(.body).foregroundStyle(.ink)
+                        }
+                    }
                 }
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Email").font(.caption).foregroundStyle(.secondary)
-                    Text(email).foregroundStyle(.secondary)
+
+                SurfaceDivider()
+
+                FormSurfaceSection("Address") {
+                    LabeledField(label: "Address line 1", text: $addressLine1)
+                    LabeledField(label: "Address line 2", text: $addressLine2)
+                    AdaptiveRow {
+                        LabeledField(label: "City", text: $city)
+                        LabeledField(label: "State / county", text: $state)
+                    }
+                    AdaptiveRow {
+                        LabeledField(label: "Postal code", text: $postalCode, capitalization: .characters)
+                        LabeledField(label: "Country", text: $country)
+                    }
                 }
-                Toggle("Add date of birth", isOn: $hasBirthDate)
-                if hasBirthDate {
-                    DatePicker("Date of birth", selection: $birthDate, in: ...Date.now, displayedComponents: .date)
+
+                SurfaceDivider()
+
+                // Either pair is enough: a UK client pays by sort code, one abroad by IBAN
+                FormSurfaceSection("Bank details",
+                                   description: "A sort code and account number, an IBAN and SWIFT / BIC, or both. Invoices show whichever you fill in.") {
+                    AdaptiveRow {
+                        LabeledField(label: "Sort code", text: $sortCode, keyboard: .numbersAndPunctuation, monospaced: true)
+                        LabeledField(label: "Account number", text: $accountNumber, keyboard: .numbersAndPunctuation, monospaced: true)
+                    }
+                    LabeledField(label: "IBAN", text: $iban, keyboard: .asciiCapable, capitalization: .characters, monospaced: true)
+                    LabeledField(label: "SWIFT / BIC", text: $swiftBic, keyboard: .asciiCapable, capitalization: .characters, monospaced: true)
+                    LabeledField(label: "Bank address", text: $bankAddress)
+                }
+
+                SurfaceDivider()
+
+                FormSurfaceSection("Currency", description: "New invoices are made in this currency.") {
+                    Menu {
+                        Picker("Currency", selection: $currency) {
+                            ForEach(Self.currencies, id: \.0) { Text($0.1).tag($0.0) }
+                        }
+                    } label: {
+                        MenuFieldLabel(text: Self.currencies.first { $0.0 == currency }?.1 ?? currency)
+                    }
+                    .accessibilityLabel("Currency, \(currency)")
                 }
             }
 
-            CardSection(title: "Address") {
-                LabeledField(label: "Address line 1", text: $addressLine1)
-                LabeledField(label: "Address line 2", text: $addressLine2)
-                AdaptiveRow {
-                    LabeledField(label: "City", text: $city)
-                    LabeledField(label: "State / county", text: $state)
-                }
-                AdaptiveRow {
-                    LabeledField(label: "Postal code", text: $postalCode, capitalization: .characters)
-                    LabeledField(label: "Country", text: $country)
-                }
-            }
-
-            // Either pair is enough: a UK client pays by sort code, one abroad by IBAN
-            CardSection(title: "Bank details",
-                        footnote: "A sort code and account number, an IBAN and SWIFT / BIC, or both. Invoices show whichever you fill in.") {
-                AdaptiveRow {
-                    LabeledField(label: "Sort code", text: $sortCode, keyboard: .numbersAndPunctuation, monospaced: true)
-                    LabeledField(label: "Account number", text: $accountNumber, keyboard: .numbersAndPunctuation, monospaced: true)
-                }
-                LabeledField(label: "IBAN", text: $iban, keyboard: .asciiCapable, capitalization: .characters, monospaced: true)
-                LabeledField(label: "SWIFT / BIC", text: $swiftBic, keyboard: .asciiCapable, capitalization: .characters, monospaced: true)
-                LabeledField(label: "Bank address", text: $bankAddress)
-            }
-
-            CardSection(title: "Currency", footnote: "New invoices are made in this currency.") {
-                Picker("Currency", selection: $currency) {
-                    ForEach(Self.currencies, id: \.0) { Text($0.1).tag($0.0) }
-                }
-                .pickerStyle(.menu)
-            }
-
-            if attempted, !problems.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(problems, id: \.self) { Text("• \($0)").font(.subheadline) }
-                }
-                .foregroundStyle(.red)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            if let error { Text(error).font(.footnote).foregroundStyle(.red).frame(maxWidth: .infinity, alignment: .leading) }
+            if let error { FormError(error) }
         }
         .padding(16)
+        .readableWidth()
+    }
+
+    /// The same notice the invoice editor shows, without its button: you're already here
+    private var gapsNotice: some View {
+        ThemeNotice(title: "New invoices need \(ProfileGap.describe(gaps))",
+                    detail: "Save what you have now and add the rest later.",
+                    warning: true)
     }
 
     private func load() async {
@@ -153,8 +172,6 @@ struct ProfileEditorView: View {
     }
 
     private func save() {
-        attempted = true
-        guard problems.isEmpty else { return }
         saving = true
         error = nil
         let payload = ProfilePayload(

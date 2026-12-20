@@ -72,7 +72,7 @@ export const PencilToolCard = ({
 
   return (
     <div
-      className={cn("rounded-2xl px-3 py-2.5 text-sm", className)}
+      className={cn("rounded-panel px-3 py-2.5 text-sm", className)}
       aria-live="polite"
     >
       <div className="flex items-center gap-2">
@@ -98,14 +98,14 @@ export const PencilToolCard = ({
         {!working && (
           <Link
             href="/invoices/diary"
-            className="text-muted-foreground hover:text-foreground shrink-0 text-xs underline underline-offset-2"
+            className="text-muted-foreground hover:text-foreground text-label shrink-0 underline underline-offset-2"
           >
             Diary
           </Link>
         )}
       </div>
       {notes.length > 0 && (
-        <ul className="text-muted-foreground mt-1 space-y-0.5 pl-7 text-xs">
+        <ul className="text-muted-foreground text-label mt-1 space-y-0.5 pl-7">
           {notes.map((note) => (
             <li key={note}>{note}</li>
           ))}

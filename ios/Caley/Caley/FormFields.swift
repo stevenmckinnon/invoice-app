@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// A labelled text field in the app's card style, shared by the client and profile forms.
+/// A labelled text field in the design's field style (`caleyField`), shared by the client and
+/// profile forms.
 struct LabeledField: View {
     let label: String
     @Binding var text: String
@@ -8,17 +9,50 @@ struct LabeledField: View {
     var keyboard: UIKeyboardType = .default
     var capitalization: TextInputAutocapitalization = .sentences
     var monospaced = false
+    /// Said under the field, which is outlined in red, while it holds something that can't be saved
+    var error: String?
+
+    private var hasDoneKey: Bool { keyboard == .decimalPad || keyboard == .numberPad }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(label).font(.caption).foregroundStyle(.secondary)
+            Text(label).caleyFont(.caption, weight: .medium).foregroundStyle(.ink2)
             TextField(prompt, text: $text)
                 .keyboardType(keyboard)
                 .textInputAutocapitalization(capitalization)
                 .autocorrectionDisabled(keyboard != .default || monospaced)
-                .font(monospaced ? .body.monospaced() : .body)
-                .padding(12)
-                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .font(monospaced ? .body.monospaced() : .caley(.body))
+                .caleyField(error: error != nil)
+                .modifier(KeyboardDone(enabled: hasDoneKey))
+            if let error { Text(error).caleyFont(.caption).foregroundStyle(.destructive) }
+        }
+    }
+}
+
+extension View {
+    /// A Done key above the keyboard while this field has focus. Number and decimal pads have no
+    /// return key, so without it the keyboard can only be put away by scrolling.
+    func keyboardDone() -> some View { modifier(KeyboardDone(enabled: true)) }
+}
+
+private struct KeyboardDone: ViewModifier {
+    let enabled: Bool
+    @FocusState private var focused: Bool
+
+    func body(content: Content) -> some View {
+        if enabled {
+            content
+                .focused($focused)
+                .toolbar {
+                    ToolbarItemGroup(placement: .keyboard) {
+                        if focused {
+                            Spacer()
+                            Button("Done") { focused = false }.fontWeight(.semibold)
+                        }
+                    }
+                }
+        } else {
+            content
         }
     }
 }
@@ -30,10 +64,10 @@ struct CardSection<Content: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(title).font(.subheadline.weight(.semibold))
+            Text(title).caleyFont(.heading).foregroundStyle(.ink).accessibilityAddTraits(.isHeader)
             content
             if let footnote {
-                Text(footnote).font(.caption).foregroundStyle(.secondary)
+                Text(footnote).caleyFont(.caption).foregroundStyle(.ink2)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -50,14 +84,11 @@ struct SaveBar: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 8) {
-                if busy { ProgressView().tint(.white) }
-                Text(title).fontWeight(.semibold)
+                if busy { ProgressView().tint(.onBrand) }
+                Text(title)
             }
-            .frame(maxWidth: .infinity, minHeight: 50)
-            .foregroundStyle(.white)
-            .background(Color.brand, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
         }
-        .buttonStyle(PressableStyle())
+        .buttonStyle(CaleyButtonStyle(.primary, size: .large, fullWidth: true))
         .disabled(busy)
         .padding(.horizontal, 16).padding(.vertical, 10)
         .background(.bar)

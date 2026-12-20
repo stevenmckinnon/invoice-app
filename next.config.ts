@@ -26,6 +26,14 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
+        // API responses are the signed-in user's own data (bank details
+        // included), so no shared cache or browser history may keep a copy.
+        // These headers win over a route's own, so the avatar is left out: it
+        // is private but versioned, and caches hard (see its route).
+        source: "/api/:path((?!profile/photo).*)",
+        headers: [{ key: "Cache-Control", value: "private, no-store" }],
+      },
+      {
         source: "/:path*",
         headers: [
           // Same-origin rather than 'none': PdfPreviewDialog shows

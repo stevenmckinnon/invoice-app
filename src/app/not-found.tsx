@@ -1,50 +1,46 @@
-import { Home01Icon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
-import Image from "next/image";
+import { cookies } from "next/headers";
 import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 
-export default function NotFound() {
+import type { Metadata } from "next";
+
+export const metadata: Metadata = { title: "Page not found" };
+
+// The session cookie's names, as src/proxy.ts reads them (production adds a
+// `__Secure-` prefix). Only its presence matters: it picks the way back.
+const SESSION_COOKIES = [
+  "better-auth.session_token",
+  "__Secure-better-auth.session_token",
+];
+
+export default async function NotFound() {
+  const jar = await cookies();
+  const signedIn = SESSION_COOKIES.some((name) => jar.has(name));
+
   return (
-    <div className="flex items-center justify-center p-4 pt-28">
-      <Card className="w-full max-w-lg">
-        <CardContent className="flex flex-col items-center px-6 py-6 text-center">
-          <div className="bg-muted mb-6 flex size-32 items-center justify-center overflow-hidden rounded-full">
-            <Image
-              src="/lost.gif"
-              alt=""
-              width={200}
-              height={200}
-              className="size-full object-cover outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10"
-            />
-          </div>
-
-          <p className="text-muted-foreground font-mono text-sm font-medium">
-            404
-          </p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight">
-            Page not found
-          </h1>
-          <p className="text-muted-foreground mt-2 max-w-sm text-sm text-pretty">
-            We couldn&apos;t find that page. It may have moved, or it may never
-            have existed.
-          </p>
-
-          <div className="mt-7">
-            <Button
-              nativeButton={false}
-              render={
-                <Link href="/">
-                  <HugeiconsIcon icon={Home01Icon} />
-                  Back to home
-                </Link>
-              }
-            />
-          </div>
-        </CardContent>
-      </Card>
+    <div className="flex items-center justify-center px-4 pt-20 pb-16 sm:px-6 sm:pt-28">
+      <div className="bg-card rounded-surface shadow-surface w-full max-w-md p-6 sm:p-8">
+        <p className="text-muted-foreground font-mono text-[0.8125rem]">404</p>
+        <h1 className="text-title mt-1.5">Page not found</h1>
+        <p className="text-foreground-2 mt-2 text-sm text-pretty">
+          There&apos;s nothing at this address. The link may be wrong, or the
+          page may have moved.
+        </p>
+        <div className="mt-6">
+          <Button
+            className="max-sm:h-11"
+            nativeButton={false}
+            render={
+              signedIn ? (
+                <Link href="/dashboard">Go to your dashboard</Link>
+              ) : (
+                <Link href="/">Go to the home page</Link>
+              )
+            }
+          />
+        </div>
+      </div>
     </div>
   );
 }

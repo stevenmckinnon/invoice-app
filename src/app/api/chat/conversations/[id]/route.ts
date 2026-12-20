@@ -10,6 +10,7 @@ import {
   saveConversationInput,
 } from "@/lib/chat-conversations";
 import { prisma } from "@/lib/db";
+import { INVALID_JSON_MESSAGE, RequestError, routeError } from "@/lib/route-error";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -21,7 +22,7 @@ const signedInUser = async () => {
 };
 
 /** One saved chat, with its messages */
-export const GET = async (_req: NextRequest, { params }: RouteContext) => {
+const getConversation = async (_req: NextRequest, { params }: RouteContext) => {
   const userId = await signedInUser();
   if (!userId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -46,7 +47,7 @@ export const GET = async (_req: NextRequest, { params }: RouteContext) => {
  * title is the first thing you asked. An id that already belongs to someone
  * else answers as if it didn't exist, so it can't be probed.
  */
-export const PUT = async (req: NextRequest, { params }: RouteContext) => {
+const putConversation = async (req: NextRequest, { params }: RouteContext) => {
   const userId = await signedInUser();
   if (!userId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -67,13 +68,10 @@ export const PUT = async (req: NextRequest, { params }: RouteContext) => {
   try {
     body = JSON.parse(raw);
   } catch {
-    return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
+    throw new RequestError(INVALID_JSON_MESSAGE);
   }
-  const parsed = saveConversationInput.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json({ error: "Invalid conversation" }, { status: 400 });
-  }
-  const { messages } = parsed.data;
+  // A shape that doesn't validate answers 400 naming the field (routeError)
+  const { messages } = saveConversationInput.parse(body);
 
   const existing = await prisma.chatConversation.findUnique({
     where: { id },
@@ -114,7 +112,7 @@ export const PUT = async (req: NextRequest, { params }: RouteContext) => {
   return NextResponse.json(saved, { headers: noStore });
 };
 
-export const DELETE = async (_req: NextRequest, { params }: RouteContext) => {
+const deleteConversation = async (_req: NextRequest, { params }: RouteContext) => {
   const userId = await signedInUser();
   if (!userId) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -127,3 +125,21 @@ export const DELETE = async (_req: NextRequest, { params }: RouteContext) => {
   await prisma.chatConversation.deleteMany({ where: { id, userId } });
   return new Response(null, { status: 204 });
 };
+
+/** Each handler answers its own refusals; anything thrown goes through routeError */
+const guarded =
+  <A extends unknown[]>(
+    handler: (...args: A) => Promise<Response>,
+    fallback: string,
+  ) =>
+  async (...args: A) => {
+    try {
+      return await handler(...args);
+    } catch (err) {
+      return await routeError(err, { fallback });
+    }
+  };
+
+export const GET = guarded(getConversation, "Failed to load this chat");
+export const PUT = guarded(putConversation, "Failed to save this chat");
+export const DELETE = guarded(deleteConversation, "Failed to delete this chat");

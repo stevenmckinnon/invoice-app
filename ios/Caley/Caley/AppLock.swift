@@ -125,12 +125,13 @@ struct LockView: View {
                 .accessibilityHidden(true)
             if lock.locked {
                 VStack(spacing: 6) {
-                    Text("Caley is locked").font(.headline)
+                    Text("Caley is locked").caleyFont(.heading).foregroundStyle(.ink)
+                        .accessibilityAddTraits(.isHeader)
                     Button("Unlock with \(lock.methodName)") { Task { await lock.unlock() } }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.large)
+                        .buttonStyle(CaleyButtonStyle(.primary, size: .large))
                         .padding(.top, 8)
                 }
+                .padding(.horizontal, 24)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)

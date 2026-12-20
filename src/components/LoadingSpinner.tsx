@@ -12,7 +12,7 @@ interface LoadingSpinnerProps {
 export const LoadingSpinner = ({
   className,
   size = "md",
-  text = "Loading...",
+  text = "Loading…",
 }: LoadingSpinnerProps) => {
   const sizeClasses = {
     sm: "h-4 w-4",
@@ -35,7 +35,7 @@ export const LoadingSpinner = ({
         icon={Loading02Icon}
         aria-hidden="true"
         className={cn(
-          "text-primary animate-spin motion-reduce:animate-[spin_3s_linear_infinite]",
+          "text-muted-foreground animate-spin motion-reduce:animate-[spin_3s_linear_infinite]",
           sizeClasses[size],
         )}
       />

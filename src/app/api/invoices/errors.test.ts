@@ -211,7 +211,8 @@ describe(
         );
 
         assert.equal(res.status, 400);
-        assert.match((await res.json()).error, /showName/);
+        // One readable sentence naming the field, not Zod's JSON
+        assert.equal((await res.json()).error, "Job name is required.");
         assert.deepEqual(reported, []);
       });
 
@@ -241,7 +242,7 @@ describe(
           );
 
           assert.equal(res.status, 400);
-          assert.match((await res.json()).error, /Invalid/);
+          assert.match((await res.json()).error, /must be a real date/);
           assert.deepEqual(reported, []);
         });
       }
@@ -252,6 +253,9 @@ describe(
         const res = await calls[method]("{not json");
 
         assert.equal(res.status, 400);
+        assert.deepEqual(await res.json(), {
+          error: "The request body isn't valid JSON.",
+        });
         assert.deepEqual(reported, []);
       });
     }

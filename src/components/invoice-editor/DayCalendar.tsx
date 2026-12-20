@@ -9,8 +9,9 @@ import {
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 
-import { DARK_FILL, TRAVEL_FILL } from "@/components/invoice/day-fills";
+import { TRAVEL_HATCH } from "@/components/invoice/day-fills";
 import { Button } from "@/components/ui/button";
+import type { InvoiceTerms } from "@/lib/billing";
 import {
   BRUSHES,
   type Brush,
@@ -21,7 +22,7 @@ import {
 } from "@/lib/day-editor";
 import { calendarKeyTarget, radioKeyTarget } from "@/lib/day-keyboard";
 import { type StripDay, dayOfMonth, longDate } from "@/lib/day-strip";
-import { cn } from "@/lib/utils";
+import { cn, localDateString } from "@/lib/utils";
 
 const monthName = (year: number, month: number) =>
   new Date(Date.UTC(year, month, 1)).toLocaleDateString("en-GB", {
@@ -30,26 +31,70 @@ const monthName = (year: number, month: number) =>
     timeZone: "UTC",
   });
 
+/** The travel hatch on a tile: stripes over the tile, with an accent edge */
+const TRAVEL_TILE =
+  "bg-tile bg-[repeating-linear-gradient(135deg,var(--primary-line)_0_1.5px,var(--primary-tint)_1.5px_5px)] text-primary inset-ring inset-ring-primary-line";
+
+/**
+ * Each kind of day as a tile. Shadows compose with the selection ring, so
+ * none of these may set box-shadow outside Tailwind's shadow and ring layers.
+ */
+const TILE = {
+  empty:
+    "bg-tile text-foreground shadow-raised hover:shadow-[0_0_0_1px_var(--input),0_2px_4px_rgb(60_40_20/0.08)]",
+  outside: "text-muted-foreground font-normal hover:bg-tile/60",
+  work: "bg-primary text-primary-foreground shadow-[inset_0_1px_0_oklch(1_0_0/0.15),0_0_0_1px_var(--primary-press)]",
+  travel: TRAVEL_TILE,
+  dark: "bg-day-dark text-day-dark-foreground shadow-[inset_0_1px_0_oklch(1_0_0/0.08),0_0_0_1px_color-mix(in_oklch,var(--day-dark)_82%,black)]",
+  // A gap inside the job: an outline, not a fill, since it isn't billed
+  off: "text-muted-foreground border-input border border-dashed",
+} as const;
+
 const BrushSwatch = ({ brush }: { brush: Brush }) => (
   <span
     aria-hidden="true"
     className={cn(
-      "size-2.5 shrink-0 rounded-[3px]",
+      "rounded-mark h-3 w-2.5 shrink-0",
       brush === "work" && "bg-primary",
-      brush === "travel" && TRAVEL_FILL,
-      brush === "dark" && "border-muted-foreground/60 border border-dashed",
-      brush === "off" && "border-muted-foreground/60 border-b border-dashed",
+      brush === "travel" && TRAVEL_HATCH,
+      brush === "dark" && "bg-day-dark",
+      brush === "off" && "border-muted-foreground border border-dashed",
       brush === "worktravel" && "bg-primary flex overflow-hidden",
     )}
   >
     {/* A travel sliver on a work day, as on the strip */}
     {brush === "worktravel" && (
       <span className="bg-card w-[45%]">
-        <span className={cn("block size-full", TRAVEL_FILL)} />
+        <span className={cn("block size-full", TRAVEL_HATCH)} />
       </span>
     )}
   </span>
 );
+
+/** What each brush paints, in plain words, by the client's own rule where
+ *  it has one. Words only: the bill comes from `billDays`. */
+const brushHelp = (
+  brush: Brush,
+  travelWork: InvoiceTerms["travelWork"] = { bill: "both", perDiem: "travel" },
+) => {
+  switch (brush) {
+    case "work":
+      return "A working day, billed at your day rate with the work per diem.";
+    case "worktravel": {
+      const as =
+        travelWork.bill === "both"
+          ? "a work day and a travel day"
+          : `a ${travelWork.bill} day`;
+      return `Worked and travelled the same day: billed as ${as}, with the ${travelWork.perDiem} per diem.`;
+    }
+    case "travel":
+      return "A travel day, billed at your day rate with the travel per diem.";
+    case "dark":
+      return "A paid day with no work, billed at your day rate with the travel per diem.";
+    case "off":
+      return "A day off inside the job. It isn't billed.";
+  }
+};
 
 /**
  * Paint a job's days onto a month. Tap or drag with a brush. Tapping a day
@@ -63,9 +108,9 @@ export const DayCalendar = ({
   days,
   selected,
   onSelect,
-  total,
   initialMonth,
   revealMonth,
+  travelWork,
 }: {
   painted: Painted;
   setPainted: React.Dispatch<React.SetStateAction<Painted>>;
@@ -73,13 +118,13 @@ export const DayCalendar = ({
   days: StripDay[];
   selected: string | null;
   onSelect: (date: string) => void;
-  /** Formatted running total, shown while painting */
-  total: string;
   /** yyyy-mm-dd: which month to open on */
   initialMonth: string;
   /** yyyy-mm-dd: a date changed from outside (the assistant); its month is
    *  brought into view so the change is seen happening */
   revealMonth?: string | null;
+  /** The client's rule for a work day with travel, for the brush's help line */
+  travelWork?: InvoiceTerms["travelWork"];
 }) => {
   const [cursor, setCursor] = useState(() => ({
     year: Number(initialMonth.slice(0, 4)),
@@ -172,6 +217,7 @@ export const DayCalendar = ({
   }, [cursor.year, cursor.month, focusDate]);
 
   const byDate = new Map(days.map((day) => [day.date, day]));
+  const today = localDateString();
   const grid = monthGrid(cursor.year, cursor.month);
   const thisMonth = `${cursor.year}-${String(cursor.month + 1).padStart(2, "0")}`;
   // Tab lands on the day you were last on, else the selected one, else the
@@ -216,49 +262,14 @@ export const DayCalendar = ({
     });
 
   return (
-    <section
-      className="bg-card rounded-2xl p-4 shadow-sm md:p-6 dark:border"
-      aria-label="Days"
-    >
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <div className="flex w-full items-center justify-between gap-4 sm:w-auto">
-          <div className="flex items-center gap-1">
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Previous month"
-              onClick={() => step(-1)}
-            >
-              <HugeiconsIcon icon={ArrowLeft01Icon} />
-            </Button>
-            <h2
-              className="min-w-[8.5rem] text-center text-sm font-semibold"
-              aria-live="polite"
-            >
-              {monthName(cursor.year, cursor.month)}
-            </h2>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label="Next month"
-              onClick={() => step(1)}
-            >
-              <HugeiconsIcon icon={ArrowRight01Icon} />
-            </Button>
-          </div>
-          {/* Live feedback while painting: the paper and its total are
-              further down the page */}
-          <p className="font-mono text-sm font-semibold tabular-nums">
-            {total}
-          </p>
-        </div>
+    <div aria-label="Days" role="region">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <div
           role="radiogroup"
           aria-label="Paint days as"
+          aria-describedby="brush-help"
           onKeyDown={onBrushKeyDown}
-          className="bg-muted flex w-full overflow-x-auto rounded-full p-0.5 text-[11px] font-medium sm:w-auto sm:text-xs"
+          className="bg-muted flex w-full gap-0.5 rounded-control p-0.5 sm:inline-flex sm:w-auto"
         >
           {BRUSHES.map((option) => (
             <button
@@ -273,11 +284,10 @@ export const DayCalendar = ({
               }}
               onClick={() => setBrush(option.id)}
               className={cn(
-                // Below sm the five brushes share the full row
-                "flex flex-auto shrink-0 items-center justify-center gap-1 rounded-full px-1.5 py-1.5 whitespace-nowrap transition-colors sm:flex-none sm:gap-1.5 sm:px-3",
+                "flex h-9.5 min-w-0 flex-auto items-center justify-center gap-1.5 rounded-[6px] px-1.5 text-[0.8125rem] font-medium whitespace-nowrap transition-[color,background-color,box-shadow] duration-120 motion-reduce:transition-none sm:h-8 sm:flex-none sm:px-2.5",
                 brush === option.id
-                  ? "bg-card text-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground",
+                  ? "bg-card text-foreground shadow-raised"
+                  : "text-foreground-2 hover:text-foreground",
               )}
             >
               <BrushSwatch brush={option.id} />
@@ -292,138 +302,224 @@ export const DayCalendar = ({
             </button>
           ))}
         </div>
+        <div className="flex w-full items-center justify-between gap-1 sm:ml-auto sm:w-auto sm:justify-end">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="max-sm:h-10 max-sm:w-11"
+            aria-label="Previous month"
+            onClick={() => step(-1)}
+          >
+            <HugeiconsIcon icon={ArrowLeft01Icon} />
+          </Button>
+          <h2
+            className="text-heading min-w-[8.5rem] text-center"
+            aria-live="polite"
+          >
+            {monthName(cursor.year, cursor.month)}
+          </h2>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="max-sm:h-10 max-sm:w-11"
+            aria-label="Next month"
+            onClick={() => step(1)}
+          >
+            <HugeiconsIcon icon={ArrowRight01Icon} />
+          </Button>
+        </div>
       </div>
 
-      <div
-        className="text-muted-foreground mb-1 grid grid-cols-7 gap-1 text-[11px]"
-        aria-hidden="true"
-      >
-        {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => (
-          // Left-aligned with the date numbers in the tiles below, not centred
-          <span key={d} className="px-1.5 sm:px-2">
-            {d}
-          </span>
-        ))}
-      </div>
+      {/* The tiles sit in a recessed well, so the raised days read as things
+          to press. 4px of padding and gap on a phone keeps seven across at
+          44px or more on a 375px screen */}
+      <div className="bg-inset inset-ring-border mt-2 rounded-panel p-1 inset-ring sm:mt-4 sm:p-2.5">
+        <div
+          className="text-muted-foreground mb-1 grid grid-cols-7 gap-1 text-[0.75rem] font-medium sm:mb-1.5 sm:gap-1.5"
+          aria-hidden="true"
+        >
+          {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => (
+            // Left-aligned with the date numbers on desktop; centred on a
+            // phone, where the tiles carry only the number
+            <span key={d} className="text-center sm:px-2 sm:text-left">
+              {d}
+            </span>
+          ))}
+        </div>
 
-      {/* touch-none so a drag paints instead of scrolling the page */}
-      <div
-        ref={gridRef}
-        role="group"
-        aria-label="Calendar days"
-        aria-describedby="calendar-help"
-        className="grid touch-none grid-cols-7 gap-1 select-none"
-        onPointerMove={onGridPointerMove}
-      >
-        {grid.map((date) => {
-          const entry = painted.get(date);
-          const day = byDate.get(date);
-          const type = day?.type;
-          const travel = day?.alsoTravel;
-          const isSelected = date === selected;
-          const otherMonth = !date.startsWith(thisMonth);
-
-          return (
-            <button
-              key={date}
-              type="button"
-              data-date={date}
-              tabIndex={date === tabDate ? 0 : -1}
-              onFocus={() => setFocusDate(date)}
-              onKeyDown={(e) => onDayKeyDown(e, date)}
-              aria-pressed={isSelected}
-              aria-label={`${longDate(date)}: ${
-                type
-                  ? type === "off"
-                    ? "off"
-                    : `${type} day`
-                  : "not in the job"
-              }${day?.overtimeHours ? `, ${day.overtimeHours}h overtime` : ""}${
-                travel === "out"
-                  ? ", flew in that morning"
+        {/* touch-none so a drag paints instead of scrolling the page */}
+        <div
+          ref={gridRef}
+          role="group"
+          aria-label="Calendar days"
+          aria-describedby="calendar-help"
+          className="grid touch-none grid-cols-7 gap-1 select-none sm:gap-1.5"
+          onPointerMove={onGridPointerMove}
+        >
+          {grid.map((date) => {
+            const entry = painted.get(date);
+            const day = byDate.get(date);
+            const type = day?.type;
+            const travel = day?.alsoTravel;
+            const isSelected = date === selected;
+            const otherMonth = !date.startsWith(thisMonth);
+            const isToday = date === today;
+            // A plane beside the number: which way a travel day goes, or that
+            // a work day also had travel. Flipped for the journey home
+            const plane =
+              type === "travel" ? day?.direction : type === "work" ? travel : undefined;
+            const label =
+              type === "work"
+                ? travel === "out"
+                  ? "Flew in"
                   : travel === "home"
-                    ? ", flew home after wrap"
-                    : ""
-              }`}
-              onPointerDown={(e) => {
-                // Keeps the focus ring off for pointer use; click handles keys
-                e.preventDefault();
-                painting.current = true;
-                const matches = matchesBrush(entry, brush);
-                strokeErases.current = matches;
-                // Tap a matching day to select it; never to clear it
-                if (matches) pendingErase.current = date;
-                else paint(date);
-                select(date);
-              }}
-              onClick={(e) => {
-                // Pointer taps were handled on pointerdown; acting on their
-                // click too would undo them. Keyboard clicks (Enter/Space)
-                // report detail 0, and follow the same paint-or-select rule.
-                if (e.detail !== 0) return;
-                const matches = matchesBrush(entry, brush);
-                strokeErases.current = matches;
-                if (!matches) paint(date);
-                select(date);
-              }}
-              className={cn(
-                "relative flex h-12 flex-col items-start overflow-hidden rounded-lg p-1.5 text-left transition-[box-shadow] sm:h-16 sm:p-2",
-                "focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none",
-                type === "work" && "bg-primary text-primary-foreground",
-                type === "travel" && cn("text-primary", TRAVEL_FILL),
-                type === "dark" && DARK_FILL,
-                type === "off" &&
-                  "border-border text-muted-foreground border-b border-dashed",
-                !type && "hover:bg-muted text-muted-foreground",
-                otherMonth && !type && "opacity-50",
-                isSelected &&
-                  "ring-foreground ring-offset-card ring-2 ring-offset-1",
-              )}
-            >
-              {/* Date top-left, with a plane after it for travel + work;
-                  overtime bottom-right. Fixed corners, so nothing collides
-                  even at 40px */}
-              <span className="flex items-center gap-0.5">
-                <span className="font-mono text-xs font-semibold tabular-nums sm:text-sm">
-                  {dayOfMonth(date)}
-                </span>
-                {travel && (
-                  <HugeiconsIcon
-                    icon={Airplane01Icon}
+                    ? "Flew home"
+                    : "Work"
+                : type === "travel"
+                  ? "Travel"
+                  : type === "dark"
+                    ? "Dark"
+                    : type === "off"
+                      ? "Off"
+                      : null;
+
+            return (
+              <button
+                key={date}
+                type="button"
+                data-date={date}
+                tabIndex={date === tabDate ? 0 : -1}
+                onFocus={() => setFocusDate(date)}
+                onKeyDown={(e) => onDayKeyDown(e, date)}
+                aria-pressed={isSelected}
+                aria-label={`${longDate(date)}: ${
+                  type
+                    ? type === "off"
+                      ? "off"
+                      : `${type} day`
+                    : "not in the job"
+                }${day?.overtimeHours ? `, ${day.overtimeHours}h overtime` : ""}${
+                  travel === "out"
+                    ? ", flew in that morning"
+                    : travel === "home"
+                      ? ", flew home after wrap"
+                      : ""
+                }${isToday ? ", today" : ""}`}
+                onPointerDown={(e) => {
+                  // Keeps the focus ring off for pointer use; click handles keys
+                  e.preventDefault();
+                  painting.current = true;
+                  const matches = matchesBrush(entry, brush);
+                  strokeErases.current = matches;
+                  // Tap a matching day to select it; never to clear it
+                  if (matches) pendingErase.current = date;
+                  else paint(date);
+                  select(date);
+                }}
+                onClick={(e) => {
+                  // Pointer taps were handled on pointerdown; acting on their
+                  // click too would undo them. Keyboard clicks (Enter/Space)
+                  // report detail 0, and follow the same paint-or-select rule.
+                  if (e.detail !== 0) return;
+                  const matches = matchesBrush(entry, brush);
+                  strokeErases.current = matches;
+                  if (!matches) paint(date);
+                  select(date);
+                }}
+                className={cn(
+                  "rounded-tile relative flex h-11 min-w-0 flex-col items-start justify-between p-1.5 text-left text-[0.875rem] font-medium transition-[box-shadow] duration-120 motion-reduce:transition-none sm:h-16 sm:px-2 sm:py-[7px] sm:text-[0.8125rem]",
+                  // Focus is the accent, outside the selection's ink ring, so
+                  // a focused day and a selected one never look alike
+                  "focus-visible:outline-ring focus-visible:z-10 focus-visible:outline-2 focus-visible:outline-offset-4",
+                  TILE[type ?? (otherMonth ? "outside" : "empty")],
+                  isSelected &&
+                    "ring-foreground ring-offset-inset z-[1] ring-2 ring-offset-2",
+                )}
+              >
+                <span
+                  className={cn(
+                    "flex items-center gap-0.5 leading-none",
+                    // Words never sit on the hatch: they get a plain chip
+                    type === "travel" && "bg-tile -ml-1 rounded-[3px] px-1 py-0.5",
+                  )}
+                >
+                  <span
                     className={cn(
-                      "size-3 sm:size-3.5",
-                      travel === "home" && "-scale-x-100",
+                      "tabular-nums",
+                      isToday &&
+                        "underline decoration-2 underline-offset-[3px]",
+                    )}
+                  >
+                    {dayOfMonth(date)}
+                  </span>
+                  {plane && (
+                    <HugeiconsIcon
+                      icon={Airplane01Icon}
+                      className={cn(
+                        "size-3 sm:size-3.5",
+                        plane === "home" && "-scale-x-100",
+                      )}
+                      aria-hidden="true"
+                    />
+                  )}
+                </span>
+                {label && (
+                  <span
+                    className={cn(
+                      "hidden text-[0.75rem] leading-none font-medium sm:block",
+                      type === "travel" &&
+                        "bg-tile -ml-1 rounded-[3px] px-1 py-0.5",
                     )}
                     aria-hidden="true"
-                  />
+                  >
+                    {label}
+                  </span>
                 )}
-              </span>
-              {type === "travel" && (
-                <HugeiconsIcon
-                  icon={Airplane01Icon}
-                  className={cn(
-                    "mt-auto size-3.5",
-                    day?.direction === "home" && "-scale-x-100",
-                  )}
-                  aria-hidden="true"
-                />
-              )}
-              {day?.overtimeHours ? (
-                // On the card, not the blue: amber text on primary fails
-                <span className="bg-card text-warning absolute right-1 bottom-1 rounded-full px-1 font-mono text-[10px] leading-4 font-semibold sm:right-1.5 sm:bottom-1.5 sm:px-1.5">
-                  +{day.overtimeHours}h
-                </span>
-              ) : null}
-            </button>
-          );
-        })}
+                {day?.overtimeHours ? (
+                  // A chip in the tile's own ink, so it reads on any fill
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "absolute right-1 bottom-1 rounded-[4px] px-[3px] text-[9px] leading-[14px] font-semibold tabular-nums sm:top-1.5 sm:right-1.5 sm:bottom-auto sm:px-[5px] sm:text-[10px] sm:leading-4",
+                      type === "work"
+                        ? "bg-primary-foreground text-primary"
+                        : "bg-foreground text-background",
+                    )}
+                  >
+                    +{day.overtimeHours}h
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
+        </div>
       </div>
-      <p id="calendar-help" className="text-muted-foreground mt-3 text-xs">
-        Tap or drag to paint. Tap a painted day to select it and set its
-        overtime, or remove it from the panel below; dragging from a painted
-        day clears every day of that kind it crosses. With a keyboard, the arrow keys move between days, Space paints the day
-        you are on, and Page Up and Page Down change month.
-      </p>
-    </section>
+
+      <div className="text-muted-foreground mt-3 space-y-1 text-[0.75rem] text-pretty">
+        <p id="brush-help">
+          <span className="text-foreground font-medium">
+            {BRUSHES.find((option) => option.id === brush)?.label}:
+          </span>{" "}
+          {brushHelp(brush, travelWork)}
+        </p>
+        <p id="calendar-help">
+          <span className="pointer-coarse:hidden">
+            Click or drag to paint days. Click a painted day for overtime.
+          </span>
+          <span className="hidden pointer-coarse:inline">
+            Tap or drag to paint days. Tap a painted day for overtime.
+          </span>
+          <span className="sr-only">
+            {" "}
+            Dragging from a painted day clears every day of that kind it crosses.
+            With a keyboard, the arrow keys move a day or a week, Home and End go
+            to the ends of the week, Page Up and Page Down change month, and Space
+            or Enter paints the day you are on.
+          </span>
+        </p>
+      </div>
+    </div>
   );
 };

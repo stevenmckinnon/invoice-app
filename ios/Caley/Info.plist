@@ -27,11 +27,13 @@
 	</array>
 	<key>NSCalendarsFullAccessUsageDescription</key>
 	<string>Caley reads your calendar to suggest the days you worked. It never changes it.</string>
+#if CALEY_LOCAL_NETWORK
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+#endif
 	<key>UILaunchScreen</key>
 	<dict>
 		<key>UIColorName</key>
@@ -41,5 +43,9 @@
 		<key>UIImageRespectsSafeAreaInsets</key>
 		<false/>
 	</dict>
+	<key>UIAppFonts</key>
+	<array>
+		<string>InstrumentSans.ttf</string>
+	</array>
 </dict>
 </plist>

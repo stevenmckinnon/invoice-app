@@ -57,9 +57,8 @@ export const ChatHistoryPanel = ({ onDone }: { onDone?: () => void }) => {
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex items-center gap-2 px-3 pt-3 pb-2">
         <Button
-          variant="outline"
-          size="sm"
-          className="flex-1 justify-start gap-2"
+          variant="ghost"
+          className="text-foreground flex-1 justify-start gap-2 px-2 max-md:h-11"
           // Nothing to start over from until something has been said
           disabled={messages.length === 0}
           onClick={() => {
@@ -82,9 +81,9 @@ export const ChatHistoryPanel = ({ onDone }: { onDone?: () => void }) => {
         )}
       </div>
 
-      <p className="text-muted-foreground px-4 pb-1 text-xs font-medium">
+      <h2 className="text-muted-foreground text-caption border-t px-4 pt-3 pb-1.5 font-medium">
         Chats
-      </p>
+      </h2>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
         {isLoading && (
@@ -124,7 +123,7 @@ export const ChatHistoryPanel = ({ onDone }: { onDone?: () => void }) => {
               return (
                 <li key={chat.id} className="flex items-center gap-1">
                   {confirmingId === chat.id ? (
-                    <div className="flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1.5">
+                    <div className="rounded-control bg-destructive-tint flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5">
                       <span className="min-w-0 flex-1 truncate text-sm">
                         Delete this chat?
                       </span>
@@ -155,20 +154,21 @@ export const ChatHistoryPanel = ({ onDone }: { onDone?: () => void }) => {
                           if (await openConversation(chat.id)) onDone?.();
                         }}
                         className={cn(
-                          "hover:bg-muted flex min-w-0 flex-1 flex-col rounded-lg px-2 py-1.5 text-left transition-colors",
-                          active && "bg-muted",
+                          "rounded-control hover:bg-hover focus-visible:ring-ring flex min-h-11 min-w-0 flex-1 flex-col justify-center px-2 py-1.5 text-left transition-colors duration-120 outline-none focus-visible:ring-2 md:min-h-0",
+                          active && "bg-foreground/5 hover:bg-foreground/5",
                         )}
                       >
                         <span className="truncate text-sm font-medium">
                           {chat.title}
                         </span>
-                        <span className="text-muted-foreground text-xs">
+                        <span className="text-muted-foreground text-caption">
                           {whenLabel(chat.updatedAt)}
                         </span>
                       </button>
                       <Button
                         variant="ghost"
                         size="icon-sm"
+                        className="text-muted-foreground hover:text-destructive max-md:size-11"
                         aria-label={`Delete chat: ${chat.title}`}
                         onClick={() => setConfirmingId(chat.id)}
                       >

@@ -1,18 +1,23 @@
 "use client";
 import { useState } from "react";
 
-import { Loading02Icon, Mail01Icon, SparklesIcon, Tick01Icon, ViewIcon, ViewOffIcon } from "@hugeicons/core-free-icons";
+import { Loading02Icon, Mail01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { motion } from "motion/react";
 import Link from "next/link";
-import { toast } from "sonner";
 
-import CaleyLogo from "@/components/CaleyLogo";
-import { BackgroundPattern } from "@/components/hero/background-pattern";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { signUp } from "@/lib/auth-client";
+import { MIN_PASSWORD_LENGTH } from "@/lib/password-policy";
+
+import { AuthFooter, AuthHeading, FieldError, PasswordInput } from "../auth-ui";
+
+type Errors = {
+  email?: React.ReactNode;
+  password?: string;
+  form?: string;
+};
 
 export default function SignUpPage() {
   const [formData, setFormData] = useState({
@@ -23,11 +28,65 @@ export default function SignUpPage() {
   });
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [errors, setErrors] = useState<Errors>({});
   // Set once the account exists but its email still needs confirming
   const [sentTo, setSentTo] = useState<string | null>(null);
 
+  const set =
+    (field: keyof typeof formData) =>
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      setFormData({ ...formData, [field]: e.target.value });
+      // A field's error goes once it's being fixed
+      if (field === "email" || field === "password") {
+        setErrors((prev) => ({ ...prev, [field]: undefined, form: undefined }));
+      }
+    };
+
+  const errorFor = (
+    code: string | undefined,
+    message: string | undefined,
+  ): Errors => {
+    switch (code) {
+      case "USER_ALREADY_EXISTS":
+      case "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL":
+        return {
+          email: (
+            <>
+              There&apos;s already an account with this email.{" "}
+              <Link
+                href={`/auth/signin?email=${encodeURIComponent(formData.email)}`}
+                className="font-medium underline underline-offset-4"
+              >
+                Sign in instead
+              </Link>
+            </>
+          ),
+        };
+      case "DISPOSABLE_EMAIL":
+        return {
+          email:
+            "Use an email address you'll keep. Temporary inboxes can't be used.",
+        };
+      case "INVALID_EMAIL":
+      case "VALIDATION_ERROR":
+        return { email: "Enter a full email address, like name@example.com." };
+      case "PASSWORD_TOO_SHORT":
+        return { password: `Use at least ${MIN_PASSWORD_LENGTH} characters.` };
+      case "PASSWORD_TOO_LONG":
+        return {
+          password: "That password is too long. Use 128 characters or fewer.",
+        };
+      default:
+        return {
+          form:
+            message || "Your account wasn't created. Try again in a moment.",
+        };
+    }
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setErrors({});
     setIsLoading(true);
 
     try {
@@ -45,22 +104,7 @@ export default function SignUpPage() {
       });
 
       if (result.error) {
-        const errorMessage =
-          result.error.message || "Failed to create account. Please try again.";
-
-        if (
-          errorMessage.includes("already exists") ||
-          errorMessage.includes("duplicate")
-        ) {
-          toast.error("Account already exists", {
-            description:
-              "An account with this email already exists. Please sign in instead.",
-          });
-        } else {
-          toast.error("Sign up failed", {
-            description: errorMessage,
-          });
-        }
+        setErrors(errorFor(result.error.code, result.error.message));
         setIsLoading(false);
         return;
       }
@@ -72,225 +116,170 @@ export default function SignUpPage() {
         return;
       }
 
-      toast.success("Account created successfully!", {
-        description: "Welcome to Caley.",
-      });
-
-      // Force a page refresh to update session
-      setTimeout(() => {
-        window.location.href = "/dashboard";
-      }, 500);
+      // A full load, so the new session cookie is read from the start
+      window.location.href = "/dashboard";
     } catch (error) {
       console.error("Signup exception:", error);
-      toast.error("Sign up failed", {
-        description: "Failed to create account. Please try again.",
+      setErrors({
+        form: "Your account wasn't created. Check your connection and try again.",
       });
       setIsLoading(false);
     }
   };
 
+  if (sentTo) {
+    return (
+      <div role="status" className="space-y-3">
+        <HugeiconsIcon
+          icon={Mail01Icon}
+          className="text-muted-foreground size-6"
+          aria-hidden
+        />
+        <h1 className="text-title">Check your email</h1>
+        <p className="text-foreground-2 text-sm text-pretty">
+          We sent a link to{" "}
+          <span className="text-foreground font-medium">{sentTo}</span>. Open it
+          to confirm your email and you&rsquo;ll be signed in.
+        </p>
+        <p className="text-muted-foreground text-sm text-pretty">
+          Nothing there? Check spam, or sign in to get a new link.
+        </p>
+      </div>
+    );
+  }
+
   return (
-    <div className="grid min-h-screen w-full grid-cols-1 lg:grid-cols-2">
-      {/* Brand Sidebar */}
-      <div className="bg-muted relative hidden flex-col p-12 text-white lg:flex dark:border-r">
-        <div className="absolute inset-0 overflow-hidden bg-zinc-900 dark:bg-card">
-          <BackgroundPattern />
-          <div className="absolute inset-0 bg-linear-to-bl from-zinc-900/90 via-zinc-900/50 to-zinc-900/20 dark:from-card/90 dark:via-card/50 dark:to-card/20" />
-        </div>
+    <>
+      <AuthHeading title="Create an account">
+        For freelancers who bill by the day. Free while Caley is in beta.
+      </AuthHeading>
 
-        <Link href="/">
-          <div className="relative z-20 flex items-center gap-2 text-lg font-medium">
-            <CaleyLogo className="h-8 w-8 fill-white text-white" />
-            <span className="text-xl font-bold tracking-tight">
-              Caley
-            </span>
+      <form onSubmit={handleSubmit} className="space-y-5">
+        <div className="grid grid-cols-2 items-start gap-3">
+          <div className="space-y-2">
+            <Label htmlFor="firstName">First name</Label>
+            <Input
+              id="firstName"
+              name="firstName"
+              type="text"
+              autoComplete="given-name"
+              value={formData.firstName}
+              onChange={set("firstName")}
+              required
+              className="h-11"
+            />
           </div>
-        </Link>
 
-        <div className="relative z-20 mt-auto max-w-md">
-          <ul className="space-y-4">
-            <li className="flex items-center gap-3 text-lg font-medium text-white">
-              <HugeiconsIcon icon={Tick01Icon} className="h-5 w-5 shrink-0 text-white/70" />
-              Track day rates, overtime, and per diems
-            </li>
-            <li className="flex items-center gap-3 text-lg font-medium text-white">
-              <HugeiconsIcon icon={Tick01Icon} className="h-5 w-5 shrink-0 text-white/70" />
-              Send a branded PDF invoice in under a minute
-            </li>
-            <li className="flex items-center gap-3 text-lg font-medium text-white">
-              <HugeiconsIcon icon={Tick01Icon} className="h-5 w-5 shrink-0 text-white/70" />
-              Built specifically for film and TV freelancers
-            </li>
-          </ul>
+          <div className="space-y-2">
+            <Label htmlFor="lastName">Last name</Label>
+            <Input
+              id="lastName"
+              name="lastName"
+              type="text"
+              autoComplete="family-name"
+              value={formData.lastName}
+              onChange={set("lastName")}
+              required
+              className="h-11"
+            />
+          </div>
         </div>
-      </div>
 
-      {/* Sign Up Form */}
-      <div className="flex flex-col items-center justify-center p-6 sm:p-12">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5 }}
-          className="w-full max-w-md space-y-8"
+        <div className="space-y-2">
+          <Label htmlFor="email">Email</Label>
+          <Input
+            id="email"
+            name="email"
+            type="email"
+            autoComplete="email"
+            placeholder="name@example.com"
+            value={formData.email}
+            onChange={set("email")}
+            required
+            aria-invalid={Boolean(errors.email) || undefined}
+            aria-describedby={errors.email ? "email-error" : undefined}
+            className="h-11"
+          />
+          <FieldError id="email-error">{errors.email}</FieldError>
+        </div>
+
+        <div className="space-y-2">
+          <Label htmlFor="password">Password</Label>
+          <PasswordInput
+            id="password"
+            name="password"
+            autoComplete="new-password"
+            value={formData.password}
+            onChange={set("password")}
+            required
+            minLength={MIN_PASSWORD_LENGTH}
+            shown={showPassword}
+            onToggle={() => setShowPassword((prev) => !prev)}
+            aria-invalid={Boolean(errors.password) || undefined}
+            aria-describedby={
+              errors.password ? "password-error password-hint" : "password-hint"
+            }
+          />
+          <FieldError id="password-error">{errors.password}</FieldError>
+          <p id="password-hint" className="text-muted-foreground text-label">
+            At least {MIN_PASSWORD_LENGTH} characters
+          </p>
+        </div>
+
+        <FieldError id="form-error">{errors.form}</FieldError>
+
+        <Button
+          type="submit"
+          className="h-11 w-full font-medium"
+          size="lg"
+          disabled={isLoading}
         >
-          <div className="flex flex-col space-y-2 text-center">
-            <div className="mb-4 flex justify-center lg:hidden">
-                <Link href="/">
-                <CaleyLogo className="h-12 w-12" />
-              </Link>
-            </div>
-            <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
-              Create an account
-            </h1>
-            <p className="text-muted-foreground text-sm">
-              Join thousands of freelancers managing their business better
-            </p>
-          </div>
-
-          {sentTo ? (
-            <div
-              role="status"
-              className="bg-muted/50 space-y-3 rounded-xl border p-6 text-center"
-            >
+          {isLoading ? (
+            <>
               <HugeiconsIcon
-                icon={Mail01Icon}
-                className="text-primary mx-auto h-8 w-8"
-                aria-hidden
+                icon={Loading02Icon}
+                className="animate-spin motion-reduce:animate-none"
               />
-              <h2 className="text-lg font-semibold">Check your email</h2>
-              <p className="text-muted-foreground text-sm">
-                We sent a link to{" "}
-                <span className="text-foreground font-medium">{sentTo}</span>.
-                Open it to confirm your email and you&rsquo;ll be signed in.
-              </p>
-              <p className="text-muted-foreground text-sm">
-                Nothing there? Check spam, or sign in to get a new link.
-              </p>
-            </div>
+              Creating your account
+            </>
           ) : (
-            <form onSubmit={handleSubmit} className="space-y-6">
-              <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <Label htmlFor="firstName">First Name</Label>
-                  <Input
-                    id="firstName"
-                    name="firstName"
-                    type="text"
-                    autoComplete="given-name"
-                    placeholder="John"
-                    value={formData.firstName}
-                    onChange={(e) =>
-                      setFormData({ ...formData, firstName: e.target.value })
-                    }
-                    required
-                    className="h-11"
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="lastName">Last Name</Label>
-                  <Input
-                    id="lastName"
-                    name="lastName"
-                    type="text"
-                    autoComplete="family-name"
-                    placeholder="Doe"
-                    value={formData.lastName}
-                    onChange={(e) =>
-                      setFormData({ ...formData, lastName: e.target.value })
-                    }
-                    required
-                    className="h-11"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="email">Email</Label>
-                <Input
-                  id="email"
-                  name="email"
-                  type="email"
-                  autoComplete="email"
-                  placeholder="name@example.com"
-                  value={formData.email}
-                  onChange={(e) =>
-                    setFormData({ ...formData, email: e.target.value })
-                  }
-                  required
-                  className="h-11"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <Label htmlFor="password">Password</Label>
-                <div className="relative">
-                  <Input
-                    id="password"
-                    name="password"
-                    type={showPassword ? "text" : "password"}
-                    autoComplete="new-password"
-                    placeholder="••••••••"
-                    value={formData.password}
-                    onChange={(e) =>
-                      setFormData({ ...formData, password: e.target.value })
-                    }
-                    required
-                    minLength={6}
-                    className="h-11 pr-10"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    className="text-muted-foreground hover:text-foreground absolute inset-y-0 right-1 flex items-center rounded-sm px-2 transition-colors"
-                    aria-label={showPassword ? "Hide password" : "Show password"}
-                  >
-                    {showPassword ? (
-                      <HugeiconsIcon icon={ViewOffIcon} className="h-4 w-4" />
-                    ) : (
-                      <HugeiconsIcon icon={ViewIcon} className="h-4 w-4" />
-                    )}
-                  </button>
-                </div>
-                <p className="text-muted-foreground text-[0.8rem]">
-                  Must be at least 6 characters long
-                </p>
-              </div>
-
-              <Button
-                type="submit"
-                className="h-11 w-full font-medium"
-                size="lg"
-                disabled={isLoading}
-              >
-                {isLoading ? (
-                  <>
-                    <HugeiconsIcon icon={Loading02Icon} className="h-4 w-4 animate-spin" />
-                    Creating account...
-                  </>
-                ) : (
-                  <>
-                    Create Account
-                    <HugeiconsIcon icon={SparklesIcon} className="h-4 w-4" />
-                  </>
-                )}
-              </Button>
-            </form>
+            "Create account"
           )}
+        </Button>
 
-          <div className="text-center text-sm">
-            <span className="text-muted-foreground">
-              Already have an account?{" "}
-            </span>
-            <Link
-              href="/auth/signin"
-              className="text-primary font-medium underline-offset-4 hover:underline"
-            >
-              Sign in
-            </Link>
-          </div>
-        </motion.div>
-      </div>
-    </div>
+        <p className="text-foreground-2 text-label text-pretty">
+          Caley is built for freelancers in the UK for now, and works in the UK
+          tax year (6 April to 5 April).
+        </p>
+
+        <p className="text-muted-foreground text-label text-pretty">
+          By creating an account you agree to the{" "}
+          <Link
+            href="/terms"
+            className="text-foreground underline underline-offset-4"
+          >
+            Terms
+          </Link>{" "}
+          and{" "}
+          <Link
+            href="/privacy"
+            className="text-foreground underline underline-offset-4"
+          >
+            Privacy policy
+          </Link>
+          .
+        </p>
+      </form>
+
+      <AuthFooter>
+        <span className="text-foreground-2">Already have an account? </span>
+        <Link
+          href="/auth/signin"
+          className="text-primary font-medium underline-offset-4 hover:underline"
+        >
+          Sign in
+        </Link>
+      </AuthFooter>
+    </>
   );
 }

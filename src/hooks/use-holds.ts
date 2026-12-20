@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import type { HoldRank } from "@/lib/holds";
+import { releaseOutcome } from "@/lib/settings-copy";
 
 /** A pencil as the API returns it */
 export type Hold = {
@@ -70,17 +71,13 @@ export const useReleaseHold = () => {
         method: "DELETE",
       }),
     onSuccess: ({ promoted }, hold) => {
+      // Read before the refetch, while the list still has the released hold
       const holds = queryClient.getQueryData<Hold[]>(["holds"]) ?? [];
-      const names = holds
-        .filter((h) => promoted.includes(h.id))
-        .map((h) => h.showName);
       queryClient.invalidateQueries({ queryKey: ["holds"] });
       toast.success(
         hold.invoiceId
           ? `${hold.showName} is off the diary. Its invoice stays.`
-          : names.length > 0
-            ? `${hold.showName} released. ${names.join(" and ")} moved up to 1st.`
-            : `${hold.showName} released. Its dates are free again.`,
+          : `${hold.showName} released. ${releaseOutcome(holds, hold, promoted)}`,
       );
     },
     onError: (error: Error) => toast.error(error.message),

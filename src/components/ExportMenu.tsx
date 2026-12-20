@@ -12,7 +12,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { formatFy, getFyStart } from "@/lib/tax-year";
+import { formatFy, taxYearsOf } from "@/lib/tax-year";
 
 /**
  * Downloads a tax year's invoices as a CSV for an accountant. The years are
@@ -20,21 +20,24 @@ import { formatFy, getFyStart } from "@/lib/tax-year";
  */
 export const ExportMenu = ({
   invoiceDates,
+  compact = false,
+  className,
 }: {
   invoiceDates: Array<Date | string>;
+  /** Below md the word is kept for screen readers only: an icon button */
+  compact?: boolean;
+  className?: string;
 }) => {
-  const years = Array.from(
-    new Set([
-      getFyStart(new Date()),
-      ...invoiceDates.map((date) => getFyStart(new Date(date))),
-    ]),
-  ).sort((a, b) => b - a);
+  // By each invoice's calendar day, as the export's UTC bounds count them
+  const years = taxYearsOf(invoiceDates);
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="outline" />}>
+      <DropdownMenuTrigger
+        render={<Button variant="outline" className={className} />}
+      >
         <HugeiconsIcon icon={Download01Icon} />
-        Export
+        <span className={compact ? "max-md:sr-only" : undefined}>Export</span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
         <DropdownMenuGroup>

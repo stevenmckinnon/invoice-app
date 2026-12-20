@@ -13,6 +13,10 @@ struct ChatView: View {
     @State private var openDraft: DraftRef?
     /// The chats list: a column beside the conversation on an iPad, a sheet on a phone
     @State private var showingHistory = false
+    /// A message held back until the data notice has been answered
+    @State private var pendingMessage: String?
+    @State private var showingNotice = false
+    @State private var showingPrivacy = false
     @ScaledMetric(relativeTo: .title) private var sendSize: CGFloat = 34
     @FocusState private var composerFocused: Bool
 
@@ -26,7 +30,7 @@ struct ChatView: View {
                 if wide && showingHistory {
                     ChatHistoryList()
                         .frame(width: 300)
-                    Divider()
+                    SurfaceDivider(axis: .vertical)
                 }
                 Group {
                     if chat.messages.isEmpty {
@@ -64,6 +68,9 @@ struct ChatView: View {
                 }
                 .presentationDetents([.medium, .large])
             }
+            .sheet(isPresented: $showingNotice, onDismiss: { pendingMessage = nil }) {
+                AssistantNoticeSheet(onContinue: acceptNotice, onNotNow: { showingNotice = false })
+            }
             .sheet(item: $openDraft) { draft in
                 NavigationStack {
                     InvoiceDetailView(id: draft.id)
@@ -81,31 +88,49 @@ struct ChatView: View {
 
     private var welcome: some View {
         ScrollView {
-            VStack(spacing: 20) {
-                Image(systemName: "sparkles")
-                    .font(.system(size: 34))
-                    .foregroundStyle(Color.brand)
-                    .padding(.top, 48)
-                    .accessibilityHidden(true)
-                VStack(spacing: 6) {
-                    Text("Ask Caley").font(.title2.weight(.semibold))
+            VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Image(systemName: "sparkles")
+                        .font(.title2)
+                        .foregroundStyle(Color.brand)
+                        .padding(.bottom, 6)
+                        .accessibilityHidden(true)
+                    Text("Ask Caley")
+                        .caleyFont(.title)
+                        .foregroundStyle(.ink)
+                        .accessibilityAddTraits(.isHeader)
                     Text("Describe a job and it drafts the invoice, or ask about what you're owed.")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
+                        .caleyFont(.body)
+                        .foregroundStyle(.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                VStack(spacing: 10) {
+                .padding(.top, 32)
+                Surface {
                     suggestion("What's outstanding right now?")
+                    SurfaceDivider(inset: 16)
                     suggestion("Which invoices are overdue?")
+                    SurfaceDivider(inset: 16)
                     suggestion("Draft an invoice for the job I just finished", fill: "Draft an invoice for ")
                 }
-                .padding(.top, 4)
+                // What leaves the device, said before anything is typed; the sheet still asks before
+                // the first message is sent
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(AssistantNotice.Copy.body)
+                        .caleyFont(.caption)
+                        .foregroundStyle(.ink2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Button(AssistantNotice.Copy.privacyLink) { showingPrivacy = true }
+                        .buttonStyle(.caleyLink)
+                }
+                .padding(.horizontal, 4)
             }
-            .padding(.horizontal, 20)
-            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 16)
+            .padding(.bottom, 24)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .scrollDismissesKeyboard(.interactively)
         .readableScroll()
+        .legalPage(isPresented: $showingPrivacy)
     }
 
     /// Questions run at once; a draft needs details, so it fills the field for you to finish
@@ -115,19 +140,26 @@ struct ChatView: View {
                 input = fill
                 composerFocused = true
             } else {
-                chat.send(text, auth: auth, invoices: invoices)
+                send(text)
             }
         } label: {
-            Text(text)
-                .font(.subheadline.weight(.medium))
-                .multilineTextAlignment(.leading)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 14)
-                .background(Color.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .foregroundStyle(.primary)
+            HStack(spacing: 12) {
+                Text(text)
+                    .caleyFont(.body)
+                    .foregroundStyle(.ink)
+                    .multilineTextAlignment(.leading)
+                Spacer(minLength: 8)
+                Image(systemName: fill == nil ? "arrow.up.right" : "pencil")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(.ink3)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+            .contentShape(Rectangle())
         }
-        .buttonStyle(PressableStyle())
+        .buttonStyle(SurfaceRowButtonStyle())
     }
 
     // MARK: Conversation
@@ -148,11 +180,14 @@ struct ChatView: View {
                     }
                     if let error = chat.error {
                         Text(error)
-                            .font(.footnote)
-                            .foregroundStyle(.red)
-                            .padding(12)
+                            .caleyFont(.label)
+                            .foregroundStyle(.destructive)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 12)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(Color.red.opacity(0.1), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .background(Color.surfaceSub, in: RoundedRectangle(cornerRadius: Theme.Radius.panel, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.panel, style: .continuous).strokeBorder(Color.hairline))
                     }
                     Color.clear.frame(height: 1).id("bottom")
                 }
@@ -187,18 +222,25 @@ struct ChatView: View {
                 .focused($composerFocused)
                 .submitLabel(.send)
                 .onSubmit(submit)
+                .caleyFont(.body)
+                .foregroundStyle(.ink)
                 .padding(.horizontal, 14)
-                .padding(.vertical, 10)
-                .background(Color.card, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .padding(.vertical, 11)
+                .frame(minHeight: 44)
+                .background(Color.surface, in: RoundedRectangle(cornerRadius: Theme.Radius.panel, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: Theme.Radius.panel, style: .continuous)
+                    .strokeBorder(composerFocused ? Color.brandLine : Color.rule, lineWidth: 1))
             if chat.sending {
                 Button(action: chat.stop) {
                     Image(systemName: "stop.circle.fill").font(.system(size: sendSize)).foregroundStyle(Color.brand)
+                        .frame(minWidth: 44, minHeight: 44)
                 }
                 .accessibilityLabel("Stop")
             } else {
                 Button(action: submit) {
                     Image(systemName: "arrow.up.circle.fill").font(.system(size: sendSize)).foregroundStyle(Color.brand)
                         .opacity(canSend ? 1 : 0.35)
+                        .frame(minWidth: 44, minHeight: 44)
                 }
                 .disabled(!canSend)
                 .accessibilityLabel("Send")
@@ -209,13 +251,33 @@ struct ChatView: View {
         .padding(.vertical, 10)
         .readableWidth()
         .background(Color.canvas)
+        .overlay(alignment: .top) { if !chat.messages.isEmpty { SurfaceDivider() } }
     }
 
     private func submit() {
         guard canSend, !chat.sending else { return }
-        let text = input
-        input = ""
+        send(input)
+    }
+
+    /// Nothing leaves the device until the data notice has been accepted once; until then the
+    /// message waits (and stays in the box) while the notice is up
+    private func send(_ text: String) {
+        guard AssistantNotice.accepted else {
+            pendingMessage = text
+            composerFocused = false
+            showingNotice = true
+            return
+        }
+        if input == text { input = "" }
         chat.send(text, auth: auth, invoices: invoices)
+    }
+
+    private func acceptNotice() {
+        AssistantNotice.accept()
+        let text = pendingMessage
+        pendingMessage = nil
+        showingNotice = false
+        if let text { send(text) }
     }
 }
 
@@ -239,10 +301,11 @@ private struct MessageView: View {
         switch message.role {
         case .user:
             Text(message.text)
+                .caleyFont(.body)
+                .foregroundStyle(.ink)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
-                .foregroundStyle(.white)
-                .background(Color.brand, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .surfaceStyle(radius: Theme.Radius.panel)
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .padding(.leading, 48)
                 .accessibilityLabel("You: \(message.text)")
@@ -277,8 +340,8 @@ private struct ToolCallView: View {
                 HStack(spacing: 8) {
                     ProgressView()
                     Text(call.name == ToolCall.createDraft ? "Drafting the invoice…" : "Updating the draft…")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .caleyFont(.label)
+                        .foregroundStyle(.ink2)
                 }
                 .accessibilityElement(children: .combine)
             case .done:
@@ -297,22 +360,26 @@ private struct ToolCallView: View {
         return Button { openDraft(id) } label: {
             HStack(spacing: 12) {
                 Image(systemName: "doc.text")
-                    .font(.title3)
+                    .font(.body)
                     .foregroundStyle(Color.brand)
+                    .frame(width: 36, height: 36)
+                    .background(Color.brandTint, in: RoundedRectangle(cornerRadius: Theme.Radius.control, style: .continuous))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(call.name == ToolCall.createDraft ? "Draft \(number ?? "saved")" : "Draft updated")
-                        .font(.subheadline.weight(.semibold))
+                        .caleyFont(.label, weight: .semibold)
+                        .foregroundStyle(.ink)
                     if !detail.isEmpty {
-                        Text(detail).font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                        Text(detail).caleyFont(.caption, figures: true).foregroundStyle(.ink2)
                     }
                 }
                 Spacer(minLength: 8)
-                Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.ink3)
+                    .accessibilityHidden(true)
             }
-            .padding(14)
+            .padding(12)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.card, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .surfaceStyle()
             .contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle())

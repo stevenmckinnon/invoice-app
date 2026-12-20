@@ -411,16 +411,21 @@ export const InvoicePaper = ({
 
         {(edit || invoice.notes) && (
           <div className="mt-8">
-            <Eyebrow>Notes</Eyebrow>
+            <Eyebrow>{edit ? "Note on the invoice" : "Notes"}</Eyebrow>
             {edit ? (
-              <EditableText
-                multiline
-                label="Notes"
-                value={invoice.notes ?? ""}
-                placeholder="Add a note, like a PO number or payment terms"
-                onChange={(notes) => edit.set({ notes })}
-                className="block w-full whitespace-pre-wrap"
-              />
+              <>
+                <EditableText
+                  multiline
+                  label="Note on the invoice"
+                  value={invoice.notes ?? ""}
+                  placeholder="Add a note, like a PO number or payment terms"
+                  onChange={(notes) => edit.set({ notes })}
+                  className="block w-full whitespace-pre-wrap"
+                />
+                <p className="text-muted-foreground mt-1 text-xs">
+                  Printed on the PDF your client receives.
+                </p>
+              </>
             ) : (
               <p className="whitespace-pre-wrap">{invoice.notes}</p>
             )}

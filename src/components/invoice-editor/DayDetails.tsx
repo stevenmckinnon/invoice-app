@@ -39,7 +39,7 @@ const Segmented = <T extends string | undefined>({
     <div
       role="radiogroup"
       aria-label={label}
-      className="bg-muted flex w-fit rounded-full p-0.5 text-xs font-medium"
+      className="bg-muted flex w-full gap-0.5 rounded-control p-0.5 sm:inline-flex sm:w-auto"
       onKeyDown={(e) => {
         const next = radioKeyTarget(options.length, current, e.key);
         if (next === null) return;
@@ -61,10 +61,10 @@ const Segmented = <T extends string | undefined>({
           tabIndex={index === current ? 0 : -1}
           onClick={() => onChange(option.value)}
           className={cn(
-            "rounded-full px-3 py-1.5 transition-colors",
+            "h-9.5 flex-auto rounded-[6px] px-2.5 text-[0.8125rem] font-medium whitespace-nowrap transition-[color,background-color,box-shadow] duration-120 motion-reduce:transition-none sm:h-8 sm:flex-none",
             value === option.value
-              ? "bg-card text-foreground shadow-sm"
-              : "text-muted-foreground hover:text-foreground",
+              ? "bg-card text-foreground shadow-raised"
+              : "text-foreground-2 hover:text-foreground",
           )}
         >
           {option.label}
@@ -127,111 +127,72 @@ export const DayDetails = ({
   const rate = (r: string) => r.replace("x", "×");
   const bill = terms?.travelWork.bill;
 
-  return (
-    <section
-      className="bg-card rounded-2xl p-4 shadow-sm md:p-6 dark:border"
-      aria-label="Selected day"
+  const kind = !entry
+    ? null
+    : entry.type === "off"
+      ? "day off"
+      : `${entry.type} day`;
+  const removeButton = entry && (
+    // The one way a tap removes a day: tapping it on the calendar only
+    // selects it, so opening a day for its overtime can't erase it
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      className="text-foreground-2 -mr-2 shrink-0"
+      onClick={remove}
     >
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-sm font-semibold">{longDate(date)}</h2>
-        {/* The one way a tap removes a day: tapping it on the calendar only
-            selects it, so opening a day for its overtime can't erase it */}
-        {entry && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="text-muted-foreground -my-1 -mr-2"
-            onClick={remove}
-          >
-            Remove day
-          </Button>
-        )}
-      </div>
+      Remove day
+    </Button>
+  );
 
-      {!entry || entry.type === "off" ? (
-        <p className="text-muted-foreground mt-1 text-sm">
-          {day
-            ? "A day off inside the job: not billed. Paint it to bill it."
-            : "Not part of this job. Paint it to add it."}
-        </p>
-      ) : entry.type === "dark" ? (
-        <p className="text-muted-foreground mt-1 text-sm">
-          Dark day: billed at the day rate, with the travel per diem.
-        </p>
-      ) : entry.type === "travel" ? (
-        <div className="mt-4">
-          <Segmented<TravelDirection | undefined>
-            label="Travel direction"
-            options={[
-              { value: undefined, label: "Automatic" },
-              { value: "out", label: "Travelling out" },
-              { value: "home", label: "Travelling home" },
-            ]}
-            value={entry.direction}
-            onChange={(direction) => update({ direction })}
-          />
-          <p className="text-muted-foreground mt-2 text-xs">
-            {entry.direction
-              ? "Set by hand."
-              : `Worked out as travelling ${day?.direction ?? "out"} from the days around it.`}
+  return (
+    <section aria-label="Selected day">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-[0.9375rem] font-semibold">
+            {longDate(date)}
+            {kind ? `, ${kind}` : ""}
+          </h2>
+          <p className="text-muted-foreground mt-0.5 text-[0.8125rem] text-pretty">
+            {!entry || entry.type === "off"
+              ? day
+                ? "A day off inside the job: not billed. Paint it to bill it."
+                : "Not part of this job. Paint it to add it."
+              : entry.type === "dark"
+                ? "Dark day: billed at the day rate, with the travel per diem."
+                : entry.type === "travel"
+                  ? entry.direction
+                    ? "Set by hand."
+                    : `Worked out as travelling ${day?.direction ?? "out"} from the days around it.`
+                  : hours
+                    ? tier && after
+                      ? `${first}h at ${rate(tier.firstRate)} and ${after}h at ${rate(tier.afterRate)}: the rate changes after ${tier.tierHours}h.`
+                      : `${hours}h at ${rate(tier?.firstRate ?? "1.5x")}.`
+                    : "Overtime: hours past a 10-hour day."}
           </p>
         </div>
-      ) : (
-        <div className="mt-4 grid gap-6 sm:grid-cols-2">
-          <div>
-            <p className="mb-2 text-xs font-medium">Travel on this day</p>
-            <Segmented<TravelDirection | "auto" | undefined>
-              label="Travel on this day"
-              options={[
-                { value: undefined, label: "None" },
-                { value: "out", label: "Flew in" },
-                { value: "home", label: "Flew home" },
-              ]}
-              // An automatic direction shows as whichever it resolved to
-              value={
-                entry.alsoTravel === "auto" ? day?.alsoTravel : entry.alsoTravel
-              }
-              onChange={(alsoTravel) => update({ alsoTravel })}
-            />
-            <p className="text-muted-foreground mt-2 text-xs">
-              {entry.alsoTravel
-                ? `Bills as ${
-                    bill === "both"
-                      ? "a work day and a travel day"
-                      : `a ${bill ?? "work"} day`
-                  }, with the ${terms?.travelWork.perDiem ?? "travel"} per diem.${
-                    entry.alsoTravel === "auto"
-                      ? " Direction worked out from the days around it."
-                      : ""
-                  }`
-                : "Flew in before call, or home after wrap? Mark it here."}
-            </p>
-          </div>
 
-          <div>
-            <p className="mb-2 text-xs font-medium" id={`ot-${date}`}>
-              Overtime
-            </p>
-            <div
-              className="flex items-center gap-2"
-              role="group"
-              aria-labelledby={`ot-${date}`}
+        {entry?.type === "work" ? (
+          // Type the hours, or step by half hours; the box takes Up and
+          // Down too
+          <div
+            role="group"
+            aria-label="Overtime"
+            className="bg-card shadow-control inline-flex h-11 shrink-0 items-stretch rounded-control sm:h-10"
+          >
+            <button
+              type="button"
+              aria-label="Half an hour less"
+              disabled={hours <= 0}
+              onClick={() =>
+                update({ overtimeHours: Math.max(0, hours - OT_STEP) })
+              }
+              className="text-foreground-2 hover:bg-hover hover:text-foreground grid w-11 place-items-center rounded-l-control transition-colors duration-120 disabled:pointer-events-none disabled:opacity-40 motion-reduce:transition-none sm:w-10"
             >
-              <Button
-                type="button"
-                variant="outline"
-                size="icon-sm"
-                aria-label="Half an hour less"
-                disabled={hours <= 0}
-                onClick={() =>
-                  update({ overtimeHours: Math.max(0, hours - OT_STEP) })
-                }
-              >
-                <HugeiconsIcon icon={MinusSignIcon} />
-              </Button>
-              {/* Type the hours, or step by half hours; the box takes
-                  Up and Down too */}
+              <HugeiconsIcon icon={MinusSignIcon} className="size-4" />
+            </button>
+            <label className="border-border flex w-16 items-center justify-center gap-0.5 border-x focus-within:shadow-[inset_0_0_0_2px_var(--ring)]">
               <input
                 type="number"
                 inputMode="decimal"
@@ -259,30 +220,77 @@ export const DayDetails = ({
                     setDraft(null);
                   }
                 }}
-                className="border-input bg-background focus-visible:ring-ring h-8 w-16 rounded-md border text-center font-mono text-base font-semibold tabular-nums focus-visible:ring-2 focus-visible:outline-none"
+                className="field-sizing-content min-w-[1ch] max-w-[4ch] [appearance:textfield] bg-transparent text-right text-base font-semibold tabular-nums outline-none [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
               />
-              <span className="text-muted-foreground text-sm" aria-hidden="true">
+              <span className="text-foreground-2 text-base font-semibold" aria-hidden="true">
                 h
               </span>
-              <Button
-                type="button"
-                variant="outline"
-                size="icon-sm"
-                aria-label="Half an hour more"
-                disabled={hours >= OT_MAX}
-                onClick={() => update({ overtimeHours: hours + OT_STEP })}
-              >
-                <HugeiconsIcon icon={PlusSignIcon} />
-              </Button>
-            </div>
-            <p className="text-muted-foreground mt-2 text-xs">
-              {hours
-                ? tier && after
-                  ? `${first}h at ${rate(tier.firstRate)} and ${after}h at ${rate(tier.afterRate)}: the rate changes after ${tier.tierHours}h.`
-                  : `${hours}h at ${rate(tier?.firstRate ?? "1.5x")}.`
-                : "Hours past a 10-hour day."}
+            </label>
+            <button
+              type="button"
+              aria-label="Half an hour more"
+              disabled={hours >= OT_MAX}
+              onClick={() => update({ overtimeHours: hours + OT_STEP })}
+              className="text-foreground-2 hover:bg-hover hover:text-foreground grid w-11 place-items-center rounded-r-control transition-colors duration-120 disabled:pointer-events-none disabled:opacity-40 motion-reduce:transition-none sm:w-10"
+            >
+              <HugeiconsIcon icon={PlusSignIcon} className="size-4" />
+            </button>
+          </div>
+        ) : (
+          entry?.type !== "travel" && removeButton
+        )}
+      </div>
+
+      {entry?.type === "travel" && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+          <Segmented<TravelDirection | undefined>
+            label="Travel direction"
+            options={[
+              { value: undefined, label: "Automatic" },
+              { value: "out", label: "Travelling out" },
+              { value: "home", label: "Travelling home" },
+            ]}
+            value={entry.direction}
+            onChange={(direction) => update({ direction })}
+          />
+          {removeButton}
+        </div>
+      )}
+
+      {entry?.type === "work" && (
+        <div className="mt-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
+          <div className="min-w-0">
+            <p className="text-foreground-2 mb-1.5 text-[0.75rem] font-medium">
+              Travel on this day
+            </p>
+            <Segmented<TravelDirection | "auto" | undefined>
+              label="Travel on this day"
+              options={[
+                { value: undefined, label: "None" },
+                { value: "out", label: "Flew in" },
+                { value: "home", label: "Flew home" },
+              ]}
+              // An automatic direction shows as whichever it resolved to
+              value={
+                entry.alsoTravel === "auto" ? day?.alsoTravel : entry.alsoTravel
+              }
+              onChange={(alsoTravel) => update({ alsoTravel })}
+            />
+            <p className="text-muted-foreground mt-1.5 text-[0.75rem] text-pretty">
+              {entry.alsoTravel
+                ? `Bills as ${
+                    bill === "both"
+                      ? "a work day and a travel day"
+                      : `a ${bill ?? "work"} day`
+                  }, with the ${terms?.travelWork.perDiem ?? "travel"} per diem.${
+                    entry.alsoTravel === "auto"
+                      ? " Direction worked out from the days around it."
+                      : ""
+                  }`
+                : "Flew in before call, or home after wrap? Mark it here."}
             </p>
           </div>
+          {removeButton}
         </div>
       )}
     </section>

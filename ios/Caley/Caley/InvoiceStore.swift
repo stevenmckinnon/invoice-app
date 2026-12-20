@@ -6,6 +6,9 @@ final class InvoiceStore {
     private(set) var invoices: [InvoiceListItem] = []
     private(set) var loaded = false
     var error: String?
+    /// A refresh that failed once the list was already showing. The old list stays on screen, and
+    /// the screens say it may be out of date.
+    var refreshError: String?
     private var prefetching: Task<Void, Never>?
 
     /// Forget everything: on sign-out the next person to sign in must not see this one's invoices
@@ -17,12 +20,14 @@ final class InvoiceStore {
         invoices = []
         loaded = false
         error = nil
+        refreshError = nil
     }
 
     func load(auth: AuthStore) async {
         do {
             invoices = try await auth.api.invoices()
             error = nil
+            refreshError = nil
             loaded = true
             // Only a live answer goes to the widgets: a saved copy would just show them old numbers again
             if !Connectivity.shared.showingSavedCopy {
@@ -40,7 +45,13 @@ final class InvoiceStore {
         } catch APIError.unauthorized {
             auth.sessionExpired()
         } catch {
-            self.error = error.localizedDescription
+            if loaded {
+                // A refresh cut short (the screen went away mid-pull) didn't fail
+                if case APIError.network(let underlying) = error, (underlying as? URLError)?.code == .cancelled { return }
+                refreshError = error.localizedDescription
+            } else {
+                self.error = error.localizedDescription
+            }
         }
     }
 
@@ -77,33 +88,84 @@ final class InvoiceStore {
 
     /// Optimistic: the list and dashboard move at once, and roll back if the server refuses.
     func setStatus(_ status: InvoiceStatus, for id: String, auth: AuthStore) async -> Bool {
-        guard let index = invoices.firstIndex(where: { $0.id == id }) else { return false }
-        let previous = invoices[index].status
-        let previousPaidAt = invoices[index].paidAt
-        invoices[index].status = status
-        // The server's rule (`paidAtAfter`): becoming paid stamps the date, going back to sent or
-        // overdue clears it, and voiding keeps it. The next load brings the server's own value.
-        if status != previous {
-            if status == .paid {
-                invoices[index].paidAt = ISO8601DateFormatter().string(from: .now)
-            } else if previous == .paid && status != .void {
-                invoices[index].paidAt = nil
+        let api = auth.api
+        return await setStatus(status, for: id,
+                               send: { try await api.setStatus($0, id: $1) },
+                               reload: { [weak self] in await self?.load(auth: auth) },
+                               unauthorized: { auth.sessionExpired() })
+    }
+
+    /// The status change itself, with the network passed in so it can be tested. The row is looked
+    /// up by id on each side of the request, never by an index kept across it: a refresh or sign-out
+    /// can replace the list while the request is out.
+    func setStatus(_ status: InvoiceStatus, for id: String,
+                   send: (InvoiceStatus, String) async throws -> Void,
+                   reload: () async -> Void,
+                   unauthorized: () -> Void) async -> Bool {
+        // Opened from a widget or a notification before the list loaded: there is nothing to move
+        // at once, so change it on the server and bring the list in after
+        guard let row = invoices.first(where: { $0.id == id }) else {
+            do {
+                try await send(status, id)
+                Haptics.success()
+                await reload()
+                return true
+            } catch {
+                fail(error, unauthorized: unauthorized)
+                return false
+            }
+        }
+        let previous = row.status
+        let previousPaidAt = row.paidAt
+        update(id) { invoice in
+            invoice.status = status
+            // The server's rule (`paidAtAfter`): becoming paid stamps the date, going back to sent or
+            // overdue clears it, and voiding keeps it. The next load brings the server's own value.
+            if status != previous {
+                if status == .paid {
+                    invoice.paidAt = ISO8601DateFormatter().string(from: .now)
+                } else if previous == .paid && status != .void {
+                    invoice.paidAt = nil
+                }
             }
         }
         do {
-            try await auth.api.setStatus(status, id: id)
-            WidgetSync.publish(invoices)
-            Reminders.sync(invoices)
-            Spotlight.sync(invoices)
+            try await send(status, id)
+            publish()
             Haptics.success()
             return true
         } catch {
-            invoices[index].status = previous
-            invoices[index].paidAt = previousPaidAt
-            Haptics.failure()
-            if case APIError.unauthorized = error { auth.sessionExpired() }
-            self.error = error.localizedDescription
+            // Only if the row is still there and still shows this change: a reload meanwhile has
+            // brought the server's own value, which is better than the one from before
+            update(id) { invoice in
+                guard invoice.status == status else { return }
+                invoice.status = previous
+                invoice.paidAt = previousPaidAt
+            }
+            fail(error, unauthorized: unauthorized)
             return false
         }
+    }
+
+    /// Replaces the whole list, as a load does. Tests use it to stand in for one.
+    func replaceInvoices(_ list: [InvoiceListItem]) {
+        invoices = list
+    }
+
+    private func update(_ id: String, _ change: (inout InvoiceListItem) -> Void) {
+        guard let index = invoices.firstIndex(where: { $0.id == id }) else { return }
+        change(&invoices[index])
+    }
+
+    private func publish() {
+        WidgetSync.publish(invoices)
+        Reminders.sync(invoices)
+        Spotlight.sync(invoices)
+    }
+
+    private func fail(_ error: Error, unauthorized: () -> Void) {
+        Haptics.failure()
+        if case APIError.unauthorized = error { unauthorized() }
+        self.error = error.localizedDescription
     }
 }
