@@ -74,6 +74,11 @@ test("a corrected invoice replaces a sent one, which becomes void", async ({
   expect(await invoiceNumber(page)).toBe(originalNumber);
   await statusMenu(page).click();
   await page.getByRole("option", { name: "Sent", exact: true }).click();
+  // Sending locks the billing, so it asks first
+  await page
+    .getByRole("alertdialog", { name: "Mark as sent?" })
+    .getByRole("button", { name: "Mark as sent" })
+    .click();
   await expect(statusMenu(page)).toHaveText("Sent");
   await expect(statusMenu(page)).toBeEnabled();
 
@@ -120,11 +125,10 @@ test("a corrected invoice replaces a sent one, which becomes void", async ({
   await expect(
     page.getByRole("button", { name: "Edit notes", exact: true }),
   ).toBeVisible();
-  // The ⋯ menu opens on nothing: no delete, no void, no second correction
-  const actions = await moreActions(page);
-  await expect(page.getByRole("menu")).toBeVisible();
-  await expect(actions).toHaveCount(0);
-  await page.keyboard.press("Escape");
+  // There is no ⋯ menu at all: no delete, no void, no second correction
+  await expect(page.getByRole("button", { name: "More actions" })).toHaveCount(
+    0,
+  );
 
   // Asking the server directly gets the same answer
   const deleted = await page.request.delete(`/api/invoices/${originalId}`);
