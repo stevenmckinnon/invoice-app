@@ -26,10 +26,22 @@ db_ready || { echo "check: no database on localhost:55432. Is Docker running?" >
 pnpm prisma generate || { echo "check: prisma generate failed" >&2; exit 1; }
 pnpm prisma migrate deploy || { echo "check: migrations failed" >&2; exit 1; }
 
+# These don't depend on each other, so they run side by side. Each writes to its
+# own log, printed whole once it's done, so their output doesn't interleave.
+checks=(lint typecheck test)
+logs=$(mktemp -d)
+trap 'rm -rf "$logs"' EXIT
+pids=()
+for check in "${checks[@]}"; do
+  pnpm "$check" >"$logs/$check" 2>&1 &
+  pids+=($!)
+done
+
 failed=()
-for check in lint typecheck test; do
-  echo "── $check"
-  pnpm "$check" || failed+=("$check")
+for i in "${!checks[@]}"; do
+  wait "${pids[$i]}" || failed+=("${checks[$i]}")
+  echo "── ${checks[$i]}"
+  cat "$logs/${checks[$i]}"
 done
 
 if [ ${#failed[@]} -gt 0 ]; then
