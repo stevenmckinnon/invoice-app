@@ -17,11 +17,10 @@
       "Bash(git checkout -- *)",
       "Bash(git restore *)",
       "Bash(git stash drop *)",
-      "Bash(git stash clear*)"
-    ],
-    "ask": [
-      "Bash(gh pr merge *)",
-      "Bash(gh api *merge*)"
+      "Bash(git stash clear*)",
+      "Bash(gh pr merge*)",
+      "Bash(gh api *pulls/*/merge*)",
+      "Bash(gh api *mergePullRequest*)"
     ]
   }
 }
