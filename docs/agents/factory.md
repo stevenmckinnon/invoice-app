@@ -41,7 +41,7 @@ A bug fix inside one of these areas that changes no rule (a crash, a wrong statu
 
 ## Doing the work
 
-- Read `CLAUDE.md` and `AGENTS.md` first. Their rules apply in full.
+- Read `CLAUDE.md` and `AGENTS.md` first, and the `docs/` file for the area. Their rules apply in full.
 - Work in a worktree under `.claude/worktrees/` (ignored), on a branch named `factory/<issue>-<short-slug>`, cut from `origin/main`.
 - A bug gets a failing test before the fix. New behaviour gets a test for each acceptance criterion that code can check.
 - Make the smallest change that meets the criteria. Anything else you notice goes in the PR under **Noticed**, not in the diff.
@@ -49,32 +49,19 @@ A bug fix inside one of these areas that changes no rule (a crash, a wrong statu
 
 ## Checks before the PR
 
-Run these in the worktree, and fix what fails:
+Run this in the worktree, and fix what fails:
 
 ```bash
-pnpm install --frozen-lockfile
-pnpm prisma generate
-
-# The local database: one container, shared with the main checkout
-docker start caley-dev-db
-pnpm prisma migrate deploy
-
-# The one secret the tests need, from the main checkout (three levels up)
-export BETTER_AUTH_SECRET="$(grep -E '^BETTER_AUTH_SECRET=' ../../../.env | cut -d= -f2-)"
-
-pnpm lint
-pnpm typecheck
-pnpm test
+bash scripts/check.sh
 ```
 
-Two things a fresh worktree gets wrong without those steps:
+It installs, starts the local database container (shared with the main checkout), migrates it, then runs lint, typecheck and the tests. It sets `DATABASE_URL` itself, so it can't reach production. **Never copy or link `.env` into the worktree**: its `DATABASE_URL` is the production database, and nothing here needs it.
 
-- **The database.** `compose.yaml` fixes the container's name, so `pnpm db:local:up` fails from a worktree while the main checkout's container exists. Start that container instead. If `docker start` says there is no such container, run `pnpm db:local:up` once from the main checkout. `migrate deploy` is safe here: the worktree has only `.env.development`, which points at the container.
-- **The auth secret.** The container's stored signing keys are encrypted with `BETTER_AUTH_SECRET`, which lives in the main checkout's untracked `.env`. Without it about fifty database-backed tests fail with "Failed to decrypt private key". Pass that one variable in, as above. **Never copy or link `.env` into the worktree**: its `DATABASE_URL` is the production database.
+Then follow the `verify` skill to try the change itself.
 
 `pnpm test` should end with no failures and nothing skipped. If Docker isn't running and you can't start it, run the rest, and say in the PR that the database-backed tests ran only in CI.
 
-Then have a separate reviewer agent read the diff against the issue, without your summary, and act on what it finds.
+Then have a separate reviewer agent read the diff against the issue and `REVIEW.md`, without your summary, and act on what it finds.
 
 ## The pull request
 

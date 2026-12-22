@@ -69,9 +69,9 @@ dev@caley.test / devpassword123
 The app runs against a postgres container defined in [`compose.yaml`](compose.yaml) rather than a hosted database, so ordinary development can't touch production data.
 
 ```bash
-pnpm db:local:up     # start the container and push the current schema
+pnpm db:local:up     # start the container and apply migrations
 pnpm db:local:down   # stop it (data survives in a named volume)
-pnpm db:local:reset  # wipe the volume, recreate, push schema, reseed
+pnpm db:local:reset  # wipe the volume, recreate, migrate, reseed
 pnpm db:seed         # reseed without wiping
 ```
 
@@ -87,7 +87,7 @@ process.env  →  .env.development.local  →  .env.local  →  .env.development
 
 The Prisma CLI (via `prisma.config.ts`) and `pnpm test` mirror that chain, because neither has one of its own. **All three must stay in agreement** — if only some of them read the local file, `pnpm dev` runs against the local database while `pnpm db:push` rewrites the hosted one.
 
-To work against a hosted database, set `DATABASE_URL` in your own `.env.local`, which is untracked and sits above `.env.development`. Secrets (`BETTER_AUTH_SECRET`, `ANTHROPIC_API_KEY`, `RESEND_API_KEY`) always come from `.env`.
+To work against a hosted database, set `DATABASE_URL` in your own `.env.local`, which is untracked and sits above `.env.development`. Set that database's `BETTER_AUTH_SECRET` there too, because `.env.development` sets a throwaway one for the container. Other secrets (`ANTHROPIC_API_KEY`, `RESEND_API_KEY`) come from `.env`.
 
 ### What gets seeded
 
@@ -96,8 +96,6 @@ To work against a hosted database, set `DATABASE_URL` in your own `.env.local`, 
 Re-running is safe: the seeded user is deleted first and everything else cascades. The script **refuses to run against a non-local host**, since it deletes data (override with `SEED_ALLOW_REMOTE=1` if you genuinely mean it).
 
 > **Sign out and back in after reseeding.** Reseeding replaces the user, but Better Auth's session cookie cache keeps serving the old one for up to 5 minutes — the app stays logged in and shows no data, which looks like the seed failed. Signing out clears it immediately.
-
-> **Use `db:push`, not `db:migrate`, on a fresh database.** `20250116000000_add_client_model` sorts before `20251014163218_init_postgres` but references `Invoice`, so replaying the migration history from empty fails immediately. `db:local:up` uses `db:push` for this reason. Existing databases are unaffected — `db:migrate` still applies new migrations there.
 
 ### Email Setup
 
