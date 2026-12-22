@@ -1,0 +1,47 @@
+#!/usr/bin/env node
+// Runs Playwright's CLI for the focus group: approved commands only, localhost only.
+import { spawnSync } from "node:child_process";
+import { mkdirSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const CLI = "@playwright/cli@0.1.22";
+const COMMANDS = new Set([
+  "open", "goto", "close", "snapshot", "find", "screenshot", "console",
+  "click", "dblclick", "type", "fill", "select", "check", "uncheck", "hover",
+  "press", "keydown", "keyup", "mousewheel", "resize",
+  "go-back", "go-forward", "reload", "dialog-accept", "dialog-dismiss",
+  "tab-list", "tab-select",
+]);
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1"]);
+
+function refuse(message) {
+  console.error(`pw: ${message}`);
+  process.exit(2);
+}
+
+const args = process.argv.slice(2);
+if (!args[0]?.startsWith("-s=")) refuse("pass a session first: pw -s=<session> <command>");
+
+const command = args[1];
+if (!COMMANDS.has(command)) refuse(`"${command}" isn't allowed. Allowed: ${[...COMMANDS].join(", ")}`);
+
+if (command === "open" || command === "goto") {
+  for (const arg of args.slice(2).filter((a) => !a.startsWith("-"))) {
+    let host;
+    try {
+      host = new URL(arg).hostname;
+    } catch {
+      refuse(`"${arg}" isn't a full URL`);
+    }
+    if (!LOCAL_HOSTS.has(host)) refuse(`"${host}" isn't localhost`);
+  }
+}
+
+// Screenshots and snapshots land in the current run's folder.
+const here = dirname(fileURLToPath(import.meta.url));
+const workdir = resolve(here, "../../../focus-group/latest");
+mkdirSync(workdir, { recursive: true });
+
+const result = spawnSync("npx", ["-y", CLI, ...args], { cwd: workdir, stdio: "inherit" });
+process.exit(result.status ?? 1);
