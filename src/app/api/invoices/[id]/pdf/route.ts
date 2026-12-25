@@ -125,6 +125,7 @@ const renderPdf = async (req: NextRequest, context: RouteContext) => {
       cost: Number(entry.cost),
     })),
     notes: invoice.notes || undefined,
+    totalAmount: Number(invoice.totalAmount),
     terms: parseStoredTerms(invoice.terms),
     days: invoice.days.map((day) => ({
       date: day.date.toISOString().slice(0, 10),

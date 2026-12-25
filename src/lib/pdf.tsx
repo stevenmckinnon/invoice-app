@@ -82,12 +82,18 @@ export type InvoicePdfInput = {
 
   notes?: string;
 
+  /** The stored total: the PDF prints it, so it can't differ from the page */
+  totalAmount: number;
+
   /** Day-based invoices: the dated days and the terms they were priced at */
   days?: StoredDay[];
   terms?: InvoiceTerms | null;
 };
 
-export const calculateInvoiceTotals = (input: InvoicePdfInput) => {
+/** Adds the lines up; the total is the stored one when the invoice has one */
+export const calculateInvoiceTotals = (
+  input: Omit<InvoicePdfInput, "totalAmount"> & { totalAmount?: number },
+) => {
   const currency = input.currency || "GBP";
   const regularRate = deriveOvertimeHourlyRate(input.items);
 
@@ -110,7 +116,8 @@ export const calculateInvoiceTotals = (input: InvoicePdfInput) => {
   const subtotalPerDiem = 0;
   const subtotalTravel = 0;
   const itemsTotal = normalized.reduce((sum, it) => sum + (it.cost ?? 0), 0);
-  const totalAmount = itemsTotal + overtimeTotal + customExpensesTotal;
+  const totalAmount =
+    input.totalAmount ?? itemsTotal + overtimeTotal + customExpensesTotal;
 
   return {
     currency,
