@@ -613,6 +613,7 @@ const EditorBody = ({
     customExpenseEntries: bill?.customExpenseEntries ?? [],
     days: billable,
     terms,
+    totalAmount: bill?.totalAmount,
   });
   const overtime = overtimeByDate(bill?.overtimeEntries ?? []);
 
@@ -679,7 +680,10 @@ const EditorBody = ({
     stopKeeping.current = true;
     stored.remove(storageKey);
   };
-  const unsaved = useUnsavedChanges(dirty, { onLeave: forget });
+  const unsaved = useUnsavedChanges(dirty, {
+    onLeave: forget,
+    home: "/invoices",
+  });
 
   /** Take the person to the first thing that needs doing, not just say so */
   const focusFirstProblem = () => {

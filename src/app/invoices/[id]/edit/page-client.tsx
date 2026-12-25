@@ -33,7 +33,9 @@ export default function EditInvoicePage() {
   const invoiceId = params.id as string;
   const { data: invoice, isLoading, error } = useInvoice(invoiceId);
 
-  if (error) {
+  // Only with nothing to show: a background refresh that fails leaves the
+  // invoice in place, and whatever has been typed with it
+  if (error && !invoice) {
     return (
       <div className="mx-auto w-full max-w-3xl px-4 pt-4 md:px-6 md:pt-8">
         <BackLink href="/invoices" label="Invoices" />
