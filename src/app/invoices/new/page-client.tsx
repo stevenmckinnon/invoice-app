@@ -2,16 +2,12 @@
 
 import { useState } from "react";
 
-import { ArrowLeft01Icon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
-import Link from "next/link";
-
+import { BackLink } from "@/components/BackLink";
 import {
   InvoiceEditor,
   InvoiceEditorSkeleton,
 } from "@/components/invoice-editor/InvoiceEditor";
 import { LoadError } from "@/components/LoadError";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { type Hold, useHolds } from "@/hooks/use-holds";
 import { InvoiceLoadError, useInvoice } from "@/hooks/use-invoices";
@@ -115,18 +111,7 @@ const SourceProblem = ({
   children: React.ReactNode;
 }) => (
   <div className="mx-auto w-full max-w-3xl px-4 pt-4 md:px-6 md:pt-8">
-    <Button
-      variant="ghost"
-      size="sm"
-      className="mb-2 -ml-2.5"
-      nativeButton={false}
-      render={
-        <Link href={back} transitionTypes={["back"]}>
-          <HugeiconsIcon icon={ArrowLeft01Icon} />
-          {backLabel}
-        </Link>
-      }
-    />
+    <BackLink href={back} label={backLabel} />
     <Card className="mt-4 py-0">{children}</Card>
   </div>
 );

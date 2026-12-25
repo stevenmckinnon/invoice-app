@@ -28,7 +28,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -47,7 +47,6 @@ import {
 import { useClients, useDeleteClient } from "@/hooks/use-clients";
 import { useHolds } from "@/hooks/use-holds";
 import { clientDeleteWarning, holdsForClient } from "@/lib/settings-copy";
-import { cn } from "@/lib/utils";
 
 /** "Leeds, United Kingdom", or nothing: an absent place is left empty */
 const placeOf = (client: Client) =>
@@ -407,10 +406,7 @@ export default function ClientsPage() {
                 handleConfirmDelete();
               }}
               disabled={deleteClientMutation.isPending}
-              className={cn(
-                buttonVariants({ variant: "destructive" }),
-                "active:bg-destructive-hover",
-              )}
+              variant="destructive"
             >
               {deleteClientMutation.isPending ? "Deleting…" : "Delete client"}
             </AlertDialogAction>

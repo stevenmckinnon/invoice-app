@@ -77,13 +77,15 @@ const NOTICE_ERRORS = new Set([
   "rate_limited",
   "assistant_budget",
   "assistant_paused",
+  "too_long",
 ]);
 
 /**
  * The chat transport turns a failed response's body into the error message,
- * so a 429 (too many requests, or the assistant's daily or monthly budget
- * spent) or a 503 (the assistant paused) arrives as its JSON, with a
- * `message` to show as it is. Anything else is a real fault.
+ * so a 413 (the conversation too long to send), a 429 (too many requests, or
+ * the assistant's daily or monthly budget spent) or a 503 (the assistant
+ * paused) arrives as its JSON, with a `message` to show as it is. Anything
+ * else is a real fault.
  */
 const getNoticeMessage = (error: Error | undefined): string | null => {
   if (!error) return null;
@@ -96,19 +98,6 @@ const getNoticeMessage = (error: Error | undefined): string | null => {
     return null;
   }
 };
-
-/** A 413 from /api/chat: the conversation is over the server's limit */
-const isTooLong = (error: Error | undefined): boolean => {
-  if (!error) return false;
-  try {
-    return JSON.parse(error.message)?.error === "too_long";
-  } catch {
-    return false;
-  }
-};
-
-const TOO_LONG_NOTICE =
-  "This conversation is too long to send. Start a new chat.";
 
 const getMessageText = (message: UIMessage): string =>
   message.parts
@@ -270,8 +259,7 @@ export const ChatContent = ({
   };
 
   // None of these is a fault, so each is a plain notice rather than an error
-  const noticeMessage =
-    getNoticeMessage(error) ?? (isTooLong(error) ? TOO_LONG_NOTICE : null);
+  const noticeMessage = getNoticeMessage(error);
 
   const visibleMessages = messages.filter(
     (m) => m.role === "user" || m.role === "assistant",

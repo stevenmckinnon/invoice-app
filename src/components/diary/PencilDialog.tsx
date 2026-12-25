@@ -1,11 +1,12 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 
 import { ClientSelector } from "@/components/ClientSelector";
 import { CreateClientDialog } from "@/components/CreateClientDialog";
 import { DatePickerGrid } from "@/components/diary/DatePickerGrid";
 import { RequiredMark } from "@/components/FormSection";
+import { Segmented } from "@/components/Segmented";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -18,7 +19,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { type Hold, useSaveHold } from "@/hooks/use-holds";
-import { radioKeyTarget } from "@/lib/day-keyboard";
 import { type HoldRank, holdRangeLabel } from "@/lib/holds";
 import { cn } from "@/lib/utils";
 
@@ -89,7 +89,6 @@ const PencilForm = ({
   const [dates, setDates] = useState<string[]>(editing?.dates ?? []);
   const [attempted, setAttempted] = useState(false);
   const [creatingClient, setCreatingClient] = useState(false);
-  const rankRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const busy = new Set(
     holds.filter((h) => h.id !== editing?.id).flatMap((h) => h.dates),
@@ -207,42 +206,13 @@ const PencilForm = ({
           <p className="mb-2 text-sm font-medium" id="pencil-rank-label">
             Pencil
           </p>
-          {/* A radio group is one Tab stop; the arrows choose within it */}
-          <div
-            role="radiogroup"
+          <Segmented
+            size="touch"
             aria-labelledby="pencil-rank-label"
-            className="bg-muted inset-ring-border flex w-fit gap-0.5 rounded-[10px] p-[3px] text-sm font-medium inset-ring"
-            onKeyDown={(e) => {
-              const next = radioKeyTarget(RANKS.length, current, e.key);
-              if (next === null) return;
-              e.preventDefault();
-              setRank(RANKS[next]!.value);
-              rankRefs.current[next]?.focus();
-            }}
-          >
-            {RANKS.map((option, index) => (
-              <button
-                key={option.value}
-                ref={(el) => {
-                  rankRefs.current[index] = el;
-                }}
-                type="button"
-                role="radio"
-                aria-checked={rank === option.value}
-                tabIndex={rank === option.value ? 0 : -1}
-                onClick={() => setRank(option.value)}
-                className={cn(
-                  // 38px, so the track makes a 44px target
-                  "rounded-control focus-visible:ring-ring h-[38px] px-3.5 transition-[color,background-color,box-shadow] duration-120 outline-none focus-visible:ring-2 motion-reduce:transition-none",
-                  rank === option.value
-                    ? "bg-card dark:bg-tile text-foreground shadow-raised"
-                    : "text-foreground-2 hover:text-foreground",
-                )}
-              >
-                {option.label}
-              </button>
-            ))}
-          </div>
+            options={RANKS}
+            value={rank}
+            onChange={setRank}
+          />
           <p className="text-muted-foreground text-label mt-2 text-pretty">
             {RANKS[current]?.hint}
           </p>

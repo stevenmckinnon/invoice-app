@@ -1,11 +1,12 @@
 "use client";
 import { useState } from "react";
 
-import { ArrowLeft01Icon, LockIcon } from "@hugeicons/core-free-icons";
+import { LockIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 
+import { BackLink } from "@/components/BackLink";
 import {
   InvoiceEditor,
   InvoiceEditorSkeleton,
@@ -144,23 +145,5 @@ function LockedInvoice({ invoice }: { invoice: InvoiceWithRelations }) {
         </form>
       </Card>
     </div>
-  );
-}
-
-/** Back to where the person came from */
-function BackLink({ href, label }: { href: string; label: string }) {
-  return (
-    <Button
-      variant="ghost"
-      size="sm"
-      className="mb-2 -ml-2.5"
-      nativeButton={false}
-      render={
-        <Link href={href} transitionTypes={["back"]}>
-          <HugeiconsIcon icon={ArrowLeft01Icon} />
-          {label}
-        </Link>
-      }
-    />
   );
 }

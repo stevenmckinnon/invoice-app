@@ -2,8 +2,12 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useForm } from "react-hook-form";
-import { z } from "zod";
 
+import {
+  type ClientFormValues,
+  EMPTY_CLIENT,
+  clientSchema,
+} from "@/components/client-form";
 import { ClientFormFields } from "@/components/ClientFormFields";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,28 +19,8 @@ import {
 } from "@/components/ui/dialog";
 import { Form } from "@/components/ui/form";
 import { useCreateClient } from "@/hooks/use-clients";
-import { OVERTIME_RATE_TYPES } from "@/lib/overtime";
 
 import { type Client } from "./ClientSelector";
-
-const clientSchema = z.object({
-  name: z.string().min(1, "Name is required"),
-  addressLine1: z.string().optional(),
-  addressLine2: z.string().optional(),
-  city: z.string().optional(),
-  state: z.string().optional(),
-  postalCode: z.string().optional(),
-  country: z.string().optional(),
-  attentionTo: z.string().optional(),
-  dayRate: z.union([z.string(), z.number()]).optional(),
-  perDiemWork: z.union([z.string(), z.number()]).optional(),
-  perDiemTravel: z.union([z.string(), z.number()]).optional(),
-  overtimeTierHours: z.union([z.string(), z.number()]).optional(),
-  overtimeFirstRate: z.enum(OVERTIME_RATE_TYPES),
-  overtimeAfterRate: z.enum(OVERTIME_RATE_TYPES),
-  travelWorkBill: z.enum(["both", "work", "travel"]),
-  travelWorkPerDiem: z.enum(["travel", "work"]),
-});
 
 interface CreateClientDialogProps {
   open: boolean;
@@ -51,43 +35,13 @@ export const CreateClientDialog = ({
 }: CreateClientDialogProps) => {
   const createClientMutation = useCreateClient();
 
-  const form = useForm<z.infer<typeof clientSchema>>({
+  const form = useForm<ClientFormValues>({
     resolver: zodResolver(clientSchema),
-    defaultValues: {
-      name: "",
-      addressLine1: "",
-      addressLine2: "",
-      city: "",
-      state: "",
-      postalCode: "",
-      country: "",
-      attentionTo: "",
-      dayRate: 0,
-      perDiemWork: 0,
-      perDiemTravel: 0,
-      overtimeTierHours: "",
-      overtimeFirstRate: "1.5x",
-      overtimeAfterRate: "2x",
-      travelWorkBill: "both",
-      travelWorkPerDiem: "travel",
-    },
+    defaultValues: EMPTY_CLIENT,
   });
 
-  const onSubmit = async (values: z.infer<typeof clientSchema>) => {
-    // Convert string fields to appropriate types for dayRate, perDiemWork, perDiemTravel
-    const payload = {
-      ...values,
-      dayRate: values.dayRate ? Number(values.dayRate) : undefined,
-      perDiemWork: values.perDiemWork ? Number(values.perDiemWork) : undefined,
-      perDiemTravel: values.perDiemTravel
-        ? Number(values.perDiemTravel)
-        : undefined,
-      // Blank hours means no tiering — the API clears the whole rule
-      overtimeTierHours: values.overtimeTierHours
-        ? Number(values.overtimeTierHours)
-        : undefined,
-    };
-    createClientMutation.mutate(payload, {
+  const onSubmit = (values: ClientFormValues) => {
+    createClientMutation.mutate(values, {
       onSuccess: (client) => {
         onClientCreated(client);
         form.reset();

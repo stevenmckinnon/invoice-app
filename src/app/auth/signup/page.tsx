@@ -1,17 +1,22 @@
 "use client";
 import { useState } from "react";
 
-import { Loading02Icon, Mail01Icon } from "@hugeicons/core-free-icons";
+import { Mail01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import Link from "next/link";
 
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { signUp } from "@/lib/auth-client";
 import { MIN_PASSWORD_LENGTH } from "@/lib/password-policy";
 
-import { AuthFooter, AuthHeading, FieldError, PasswordInput } from "../auth-ui";
+import {
+  AuthFooter,
+  AuthHeading,
+  FieldError,
+  PasswordInput,
+  SubmitButton,
+} from "../auth-ui";
 
 type Errors = {
   email?: React.ReactNode;
@@ -228,24 +233,9 @@ export default function SignUpPage() {
 
         <FieldError id="form-error">{errors.form}</FieldError>
 
-        <Button
-          type="submit"
-          className="h-11 w-full font-medium"
-          size="lg"
-          disabled={isLoading}
-        >
-          {isLoading ? (
-            <>
-              <HugeiconsIcon
-                icon={Loading02Icon}
-                className="animate-spin motion-reduce:animate-none"
-              />
-              Creating your account
-            </>
-          ) : (
-            "Create account"
-          )}
-        </Button>
+        <SubmitButton loading={isLoading} loadingLabel="Creating your account">
+          Create account
+        </SubmitButton>
 
         <p className="text-foreground-2 text-label text-pretty">
           Caley is built for freelancers in the UK for now, and works in the UK

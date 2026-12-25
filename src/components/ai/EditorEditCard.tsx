@@ -1,11 +1,9 @@
 "use client";
 
-import { Alert01Icon, Tick02Icon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 
 import type { EditorEditOutput } from "@/components/ai/editor-bridge";
+import { StepIcon } from "@/components/ai/StepIcon";
 import { Shimmer } from "@/components/ai-elements/shimmer";
-import { Spinner } from "@/components/ui/spinner";
 import { EDIT_OPEN_INVOICE_TOOL } from "@/lib/editor-edits";
 import { cn } from "@/lib/utils";
 
@@ -49,27 +47,15 @@ export const EditorEditCard = ({
       aria-live="polite"
     >
       <div className="flex items-center gap-2">
-        <span className="flex size-5 shrink-0 items-center justify-center">
-          {working ? (
-            <Spinner
-              aria-hidden
-              role={undefined}
-              aria-label={undefined}
-              className="text-primary size-4"
-            />
-          ) : failed || (rejected.length && !applied.length) ? (
-            <HugeiconsIcon
-              icon={Alert01Icon}
-              className="text-destructive size-4"
-            />
-          ) : (
-            <HugeiconsIcon
-              icon={Tick02Icon}
-              strokeWidth={2}
-              className="text-success size-4"
-            />
-          )}
-        </span>
+        <StepIcon
+          status={
+            working
+              ? "active"
+              : failed || (rejected.length && !applied.length)
+                ? "error"
+                : "done"
+          }
+        />
         <span className="min-w-0 flex-1 font-medium">
           {working ? <Shimmer as="span">{heading}</Shimmer> : heading}
         </span>

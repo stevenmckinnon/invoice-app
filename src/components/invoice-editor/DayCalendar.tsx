@@ -11,25 +11,19 @@ import { HugeiconsIcon } from "@hugeicons/react";
 
 import { TRAVEL_HATCH } from "@/components/invoice/day-fills";
 import { Button } from "@/components/ui/button";
+import { useCalendarCursor } from "@/hooks/use-calendar-cursor";
 import type { InvoiceTerms } from "@/lib/billing";
+import { monthTitle } from "@/lib/calendar-date";
 import {
   BRUSHES,
   type Brush,
   type Painted,
   applyStroke,
   matchesBrush,
-  monthGrid,
 } from "@/lib/day-editor";
-import { calendarKeyTarget, radioKeyTarget } from "@/lib/day-keyboard";
+import { radioKeyTarget } from "@/lib/day-keyboard";
 import { type StripDay, dayOfMonth, longDate } from "@/lib/day-strip";
 import { cn, localDateString } from "@/lib/utils";
-
-const monthName = (year: number, month: number) =>
-  new Date(Date.UTC(year, month, 1)).toLocaleDateString("en-GB", {
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  });
 
 /** The travel hatch on a tile: stripes over the tile, with an accent edge */
 const TRAVEL_TILE =
@@ -126,29 +120,26 @@ export const DayCalendar = ({
   /** The client's rule for a work day with travel, for the brush's help line */
   travelWork?: InvoiceTerms["travelWork"];
 }) => {
-  const [cursor, setCursor] = useState(() => ({
-    year: Number(initialMonth.slice(0, 4)),
-    month: Number(initialMonth.slice(5, 7)) - 1,
-  }));
+  const {
+    cursor,
+    showMonthOf,
+    step,
+    grid,
+    thisMonth,
+    focused,
+    setFocusDate,
+    gridRef,
+    onDayKeyDown,
+  } = useCalendarCursor(initialMonth);
   // Adjusted while rendering rather than in an effect, so the month changes
   // in the same frame the painted days do
   const [revealed, setRevealed] = useState(revealMonth);
   if (revealMonth !== revealed) {
     setRevealed(revealMonth);
-    if (revealMonth) {
-      setCursor({
-        year: Number(revealMonth.slice(0, 4)),
-        month: Number(revealMonth.slice(5, 7)) - 1,
-      });
-    }
+    if (revealMonth) showMonthOf(revealMonth);
   }
   const [brush, setBrush] = useState<Brush>("work");
   const brushRefs = useRef<Partial<Record<Brush, HTMLButtonElement | null>>>({});
-  // The one day Tab lands on; arrow keys move it. Without this every day of
-  // the month is its own Tab stop, 30 to get past
-  const [focusDate, setFocusDate] = useState<string | null>(null);
-  const gridRef = useRef<HTMLDivElement>(null);
-  const pendingFocus = useRef<string | null>(null);
   const painting = useRef(false);
   // Decided once per gesture by the day it starts on and held for the whole
   // drag, so one stroke never flickers days on and off
@@ -205,45 +196,15 @@ export const DayCalendar = ({
     };
   }, []);
 
-  // After an arrow key moves the roving stop (and maybe the month), put the
-  // focus on its button once it has been drawn
-  useEffect(() => {
-    const date = pendingFocus.current;
-    if (!date) return;
-    pendingFocus.current = null;
-    gridRef.current
-      ?.querySelector<HTMLElement>(`[data-date="${date}"]`)
-      ?.focus();
-  }, [cursor.year, cursor.month, focusDate]);
-
   const byDate = new Map(days.map((day) => [day.date, day]));
   const today = localDateString();
-  const grid = monthGrid(cursor.year, cursor.month);
-  const thisMonth = `${cursor.year}-${String(cursor.month + 1).padStart(2, "0")}`;
   // Tab lands on the day you were last on, else the selected one, else the
   // first day of the job in view, else the 1st
   const tabDate =
-    (focusDate && grid.includes(focusDate) && focusDate) ||
+    focused ||
     (selected && grid.includes(selected) && selected) ||
     grid.find((date) => date.startsWith(thisMonth) && byDate.has(date)) ||
     `${thisMonth}-01`;
-
-  const onDayKeyDown = (e: React.KeyboardEvent, date: string) => {
-    if (e.altKey || e.ctrlKey || e.metaKey) return;
-    const target = calendarKeyTarget(date, e.key);
-    if (!target) return;
-    // Moving never paints: Space and Enter do that, as before
-    e.preventDefault();
-    pendingFocus.current = target;
-    setFocusDate(target);
-    const paging = e.key === "PageUp" || e.key === "PageDown";
-    if (paging || !grid.includes(target)) {
-      setCursor({
-        year: Number(target.slice(0, 4)),
-        month: Number(target.slice(5, 7)) - 1,
-      });
-    }
-  };
 
   const onBrushKeyDown = (e: React.KeyboardEvent) => {
     const index = BRUSHES.findIndex((option) => option.id === brush);
@@ -254,12 +215,6 @@ export const DayCalendar = ({
     setBrush(option.id);
     brushRefs.current[option.id]?.focus();
   };
-
-  const step = (delta: number) =>
-    setCursor(({ year, month }) => {
-      const m = month + delta;
-      return { year: year + Math.floor(m / 12), month: ((m % 12) + 12) % 12 };
-    });
 
   return (
     <div aria-label="Days" role="region">
@@ -317,7 +272,7 @@ export const DayCalendar = ({
             className="text-heading min-w-[8.5rem] text-center"
             aria-live="polite"
           >
-            {monthName(cursor.year, cursor.month)}
+            {monthTitle(cursor.year, cursor.month)}
           </h2>
           <Button
             type="button"

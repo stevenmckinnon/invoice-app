@@ -49,8 +49,6 @@ export const UserMenu = ({
 }: UserMenuProps) => {
   const isRail = variant === "rail";
   const initial = (user.name?.[0] || user.email?.[0] || "U").toUpperCase();
-  // Keyed on the id so renaming yourself keeps your colour
-  const tintStyle = avatarTintStyle(user.id || user.email || "");
 
   const chatSession = useChatSessionOptional();
 
@@ -80,6 +78,19 @@ export const UserMenu = ({
     }
   };
 
+  // The tint is keyed on the id so renaming yourself keeps your colour
+  const avatar = (size: string) => (
+    <Avatar className={size}>
+      <AvatarImage src={user.image || undefined} alt="Profile photo" />
+      <AvatarFallback
+        className={cn("text-xs font-semibold", AVATAR_TINT_CLASS)}
+        style={avatarTintStyle(user.id || user.email || "")}
+      >
+        {initial}
+      </AvatarFallback>
+    </Avatar>
+  );
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -95,15 +106,7 @@ export const UserMenu = ({
           />
         }
       >
-        <Avatar className="h-7 w-7">
-          <AvatarImage src={user.image || undefined} alt="Profile photo" />
-          <AvatarFallback
-            className={cn("text-xs font-semibold", AVATAR_TINT_CLASS)}
-            style={tintStyle}
-          >
-            {initial}
-          </AvatarFallback>
-        </Avatar>
+        {avatar("size-7")}
         {isRail ? (
           <span className="rail-expanded:flex hidden min-w-0 flex-col text-left">
             <span className="truncate text-sm leading-tight font-medium">
@@ -123,18 +126,7 @@ export const UserMenu = ({
         <DropdownMenuGroup>
           <DropdownMenuLabel className="px-2 py-2">
             <div className="flex items-center gap-2.5">
-              <Avatar className="size-8">
-                <AvatarImage
-                  src={user.image || undefined}
-                  alt="Profile photo"
-                />
-                <AvatarFallback
-                  className={cn("text-xs font-semibold", AVATAR_TINT_CLASS)}
-                  style={tintStyle}
-                >
-                  {initial}
-                </AvatarFallback>
-              </Avatar>
+              {avatar("size-8")}
               <div className="flex min-w-0 flex-col gap-0.5">
                 <p className="text-foreground truncate text-sm font-medium">
                   {user.name || "User"}

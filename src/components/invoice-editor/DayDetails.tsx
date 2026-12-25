@@ -1,10 +1,11 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 
 import { MinusSignIcon, PlusSignIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 
+import { Segmented } from "@/components/Segmented";
 import { Button } from "@/components/ui/button";
 import type { InvoiceTerms, TravelDirection } from "@/lib/billing";
 import type { PaintedDay, Painted } from "@/lib/day-editor";
@@ -12,67 +13,8 @@ import {
   OT_MAX,
   OT_STEP,
   parseOvertime,
-  radioKeyTarget,
 } from "@/lib/day-keyboard";
 import { type StripDay, longDate } from "@/lib/day-strip";
-import { cn } from "@/lib/utils";
-
-const Segmented = <T extends string | undefined>({
-  label,
-  options,
-  value,
-  onChange,
-}: {
-  label: string;
-  options: ReadonlyArray<{ value: T; label: string }>;
-  value: T;
-  onChange: (value: T) => void;
-}) => {
-  const buttons = useRef<Array<HTMLButtonElement | null>>([]);
-  // None of the options may match (an unresolved direction): Tab still has to land somewhere
-  const current = Math.max(
-    0,
-    options.findIndex((option) => option.value === value),
-  );
-
-  return (
-    <div
-      role="radiogroup"
-      aria-label={label}
-      className="bg-muted flex w-full gap-0.5 rounded-control p-0.5 sm:inline-flex sm:w-auto"
-      onKeyDown={(e) => {
-        const next = radioKeyTarget(options.length, current, e.key);
-        if (next === null) return;
-        // A radio group is one Tab stop and the arrows choose within it
-        e.preventDefault();
-        onChange(options[next]!.value);
-        buttons.current[next]?.focus();
-      }}
-    >
-      {options.map((option, index) => (
-        <button
-          key={option.label}
-          ref={(el) => {
-            buttons.current[index] = el;
-          }}
-          type="button"
-          role="radio"
-          aria-checked={value === option.value}
-          tabIndex={index === current ? 0 : -1}
-          onClick={() => onChange(option.value)}
-          className={cn(
-            "h-9.5 flex-auto rounded-[6px] px-2.5 text-[0.8125rem] font-medium whitespace-nowrap transition-[color,background-color,box-shadow] duration-120 motion-reduce:transition-none sm:h-8 sm:flex-none",
-            value === option.value
-              ? "bg-card text-foreground shadow-raised"
-              : "text-foreground-2 hover:text-foreground",
-          )}
-        >
-          {option.label}
-        </button>
-      ))}
-    </div>
-  );
-};
 
 /**
  * Detail for the day last tapped: travel on a work day, a travel day's
@@ -244,7 +186,7 @@ export const DayDetails = ({
       {entry?.type === "travel" && (
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
           <Segmented<TravelDirection | undefined>
-            label="Travel direction"
+            aria-label="Travel direction"
             options={[
               { value: undefined, label: "Automatic" },
               { value: "out", label: "Travelling out" },
@@ -264,7 +206,7 @@ export const DayDetails = ({
               Travel on this day
             </p>
             <Segmented<TravelDirection | "auto" | undefined>
-              label="Travel on this day"
+              aria-label="Travel on this day"
               options={[
                 { value: undefined, label: "None" },
                 { value: "out", label: "Flew in" },

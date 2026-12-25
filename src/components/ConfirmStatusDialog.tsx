@@ -12,12 +12,10 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { getInvoiceStatusConfig } from "@/lib/invoice-status";
-import { cn } from "@/lib/utils";
 
 /** Ticking "Don't ask again" on the lock warning is remembered here */
 const SKIP_LOCK_KEY = "caley-skip-lock-confirm";
@@ -119,13 +117,7 @@ export const ConfirmStatusDialog = ({
               onConfirm();
             }}
             disabled={pending}
-            className={cn(
-              copy.destructive &&
-                cn(
-                  buttonVariants({ variant: "destructive" }),
-                  "active:bg-destructive-hover",
-                ),
-            )}
+            variant={copy.destructive ? "destructive" : "default"}
           >
             {pending && <Spinner />}
             {copy.action}

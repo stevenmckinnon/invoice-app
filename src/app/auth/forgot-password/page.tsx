@@ -1,16 +1,20 @@
 "use client";
 import { useState } from "react";
 
-import { ArrowLeft01Icon, Loading02Icon } from "@hugeicons/core-free-icons";
+import { ArrowLeft01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import Link from "next/link";
 
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { requestPasswordReset } from "@/lib/auth-client";
 
-import { AuthFooter, AuthHeading, FieldError } from "../auth-ui";
+import {
+  AuthFooter,
+  AuthHeading,
+  FieldError,
+  SubmitButton,
+} from "../auth-ui";
 
 const BackToSignIn = () => (
   <AuthFooter>
@@ -102,24 +106,9 @@ const ForgotPasswordPage = () => {
           <FieldError id="email-error">{error}</FieldError>
         </div>
 
-        <Button
-          type="submit"
-          className="h-11 w-full font-medium"
-          size="lg"
-          disabled={isLoading}
-        >
-          {isLoading ? (
-            <>
-              <HugeiconsIcon
-                icon={Loading02Icon}
-                className="animate-spin motion-reduce:animate-none"
-              />
-              Sending
-            </>
-          ) : (
-            "Send reset link"
-          )}
-        </Button>
+        <SubmitButton loading={isLoading} loadingLabel="Sending">
+          Send reset link
+        </SubmitButton>
       </form>
 
       <BackToSignIn />

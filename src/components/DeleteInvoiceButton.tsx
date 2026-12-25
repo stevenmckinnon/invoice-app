@@ -9,10 +9,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { buttonVariants } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { useDeleteInvoice } from "@/hooks/use-invoices";
-import { cn } from "@/lib/utils";
 
 interface DeleteInvoiceButtonProps {
   invoiceId: string;
@@ -66,12 +64,7 @@ export const DeleteInvoiceButton = ({
               handleDelete();
             }}
             disabled={deleteInvoiceMutation.isPending}
-            // The button's own destructive variant, which holds its contrast
-            // in both themes; the press colour stays red rather than blue
-            className={cn(
-              buttonVariants({ variant: "destructive" }),
-              "active:bg-destructive-hover",
-            )}
+            variant="destructive"
           >
             {deleteInvoiceMutation.isPending && <Spinner />}
             Delete invoice

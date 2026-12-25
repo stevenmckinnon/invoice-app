@@ -25,6 +25,65 @@ export interface ThemeToggleButtonProps {
   onClick?: () => void;
 }
 
+/**
+ * The circle that opens from `start` as the theme changes: styles for the
+ * next view transition, removed once it's over. Callers check
+ * `prefers-reduced-motion` first, because these would win over globals.css.
+ */
+export const injectThemeAnimation = (start: StartPosition = "center") => {
+  // Inject animation styles for this specific transition
+  const styleId = `theme-transition-${Date.now()}`;
+  const style = document.createElement("style");
+  style.id = styleId;
+
+  // Generate animation CSS
+  const positions = {
+    center: "center",
+    "top-left": "top left",
+    "top-right": "top right",
+    "bottom-left": "bottom left",
+    "bottom-right": "bottom right",
+  };
+
+  const cx =
+    start === "center" ? "50" : start.includes("left") ? "0" : "100";
+  const cy =
+    start === "center" ? "50" : start.includes("top") ? "0" : "100";
+  const css = `
+    @supports (view-transition-name: root) {
+      ::view-transition-old(root) { 
+        animation: none;
+      }
+      ::view-transition-new(root) {
+        animation: circle-blur-expand 0.5s ease-out;
+        transform-origin: ${positions[start]};
+        filter: blur(0);
+      }
+      @keyframes circle-blur-expand {
+        from {
+          clip-path: circle(0% at ${cx}% ${cy}%);
+          filter: blur(4px);
+        }
+        to {
+          clip-path: circle(150% at ${cx}% ${cy}%);
+          filter: blur(0);
+        }
+      }
+    }
+  `;
+
+  style.textContent = css;
+  document.head.appendChild(style);
+
+  // Clean up animation styles after transition
+  setTimeout(() => {
+    const styleEl = document.getElementById(styleId);
+    if (styleEl) {
+      styleEl.remove();
+    }
+  }, 3000);
+};
+
 export const ThemeToggleButton = ({
   theme = "light",
   showLabel = false,
@@ -42,58 +101,7 @@ export const ThemeToggleButton = ({
   }, []);
 
   const handleClick = useCallback(() => {
-    // Inject animation styles for this specific transition
-    const styleId = `theme-transition-${Date.now()}`;
-    const style = document.createElement("style");
-    style.id = styleId;
-
-    // Generate animation CSS
-    const positions = {
-      center: "center",
-      "top-left": "top left",
-      "top-right": "top right",
-      "bottom-left": "bottom left",
-      "bottom-right": "bottom right",
-    };
-
-    const cx =
-      start === "center" ? "50" : start.includes("left") ? "0" : "100";
-    const cy =
-      start === "center" ? "50" : start.includes("top") ? "0" : "100";
-    const css = `
-      @supports (view-transition-name: root) {
-        ::view-transition-old(root) { 
-          animation: none;
-        }
-        ::view-transition-new(root) {
-          animation: circle-blur-expand 0.5s ease-out;
-          transform-origin: ${positions[start]};
-          filter: blur(0);
-        }
-        @keyframes circle-blur-expand {
-          from {
-            clip-path: circle(0% at ${cx}% ${cy}%);
-            filter: blur(4px);
-          }
-          to {
-            clip-path: circle(150% at ${cx}% ${cy}%);
-            filter: blur(0);
-          }
-        }
-      }
-    `;
-
-    style.textContent = css;
-    document.head.appendChild(style);
-
-    // Clean up animation styles after transition
-    setTimeout(() => {
-      const styleEl = document.getElementById(styleId);
-      if (styleEl) {
-        styleEl.remove();
-      }
-    }, 3000);
-
+    injectThemeAnimation(start);
     // Call the onClick handler if provided
     onClick?.();
   }, [onClick, start]);

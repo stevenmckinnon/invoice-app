@@ -1,6 +1,11 @@
-import { ViewIcon, ViewOffIcon } from "@hugeicons/core-free-icons";
+import {
+  Loading02Icon,
+  ViewIcon,
+  ViewOffIcon,
+} from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 /** The heading block every auth page opens with */
@@ -80,5 +85,46 @@ export const PasswordInput = ({
     >
       <HugeiconsIcon icon={shown ? ViewOffIcon : ViewIcon} className="size-4" />
     </button>
+  </div>
+);
+
+/** The form's one action, with its working label while the request runs */
+export const SubmitButton = ({
+  loading,
+  loadingLabel,
+  children,
+}: {
+  loading: boolean;
+  loadingLabel: string;
+  children: React.ReactNode;
+}) => (
+  <Button
+    type="submit"
+    className="h-11 w-full font-medium"
+    size="lg"
+    disabled={loading}
+  >
+    {loading ? (
+      <>
+        <HugeiconsIcon
+          icon={Loading02Icon}
+          className="animate-spin motion-reduce:animate-none"
+        />
+        {loadingLabel}
+      </>
+    ) : (
+      children
+    )}
+  </Button>
+);
+
+/** Shown while a form that reads the address bar is still loading */
+export const AuthLoading = () => (
+  <div className="flex justify-center py-12">
+    <HugeiconsIcon
+      icon={Loading02Icon}
+      className="text-muted-foreground size-6 animate-spin motion-reduce:animate-none"
+      aria-label="Loading"
+    />
   </div>
 );
