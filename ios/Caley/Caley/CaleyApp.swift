@@ -77,21 +77,25 @@ struct RootView: View {
     @Environment(AppNavigation.self) private var navigation
     @Environment(AppLock.self) private var lock
     @Environment(\.scenePhase) private var scenePhase
+    @State private var cover = LockCover()
 
     var body: some View {
         content
             .animation(.easeOut(duration: 0.25), value: phase)
             .overlay {
-                // Locked, or just not in front (the app switcher snapshots whatever is showing)
-                if lock.enabled, auth.isSignedIn, lock.locked || scenePhase != .active {
-                    LockView().transition(.opacity)
+                // `cover` hides sheets too; this hides the app from the first frame, before its window is up
+                if lock.covers(signedIn: auth.isSignedIn, phase: scenePhase) {
+                    LockView(phase: scenePhase).transition(.opacity)
                 }
             }
             .animation(.easeOut(duration: 0.2), value: lock.locked)
             .onChange(of: scenePhase) { _, phase in
                 lock.scenePhaseChanged(phase)
+                updateCover(phase)
                 if phase == .background { BackgroundRefresh.schedule() }
             }
+            .onChange(of: lock.locked) { _, _ in updateCover(scenePhase) }
+            .onAppear { updateCover(scenePhase) }
             // Whatever the reason for signing out (button, expired session), drop the cached invoices
             .onChange(of: auth.isSignedIn) { _, signedIn in
                 if !signedIn {
@@ -108,7 +112,12 @@ struct RootView: View {
                     lock.signedOut()
                     navigation.accountPath = []
                 }
+                updateCover(scenePhase)
             }
+    }
+
+    private func updateCover(_ phase: ScenePhase) {
+        cover.update(lock: lock, signedIn: auth.isSignedIn, phase: phase)
     }
 
     private var phase: Int {
