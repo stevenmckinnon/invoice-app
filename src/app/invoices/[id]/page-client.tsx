@@ -143,6 +143,7 @@ export default function InvoiceDetailPage({ params }: Props) {
         status,
         invoiceNumber: invoice.invoiceNumber,
         from: invoice.status,
+        fromPaidAt: invoice.paidAt,
       },
       // The dialog, if one asked, stays up until the change has landed
       { onSettled: () => setConfirming(null) },

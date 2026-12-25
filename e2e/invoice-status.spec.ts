@@ -64,3 +64,20 @@ test("a sent invoice is marked paid and put back to sent", async ({ page }) => {
   await expectAfterReload(page, "Sent");
   expect(await offered(page)).toEqual(["Draft", "Sent", "Paid", "Overdue"]);
 });
+
+test("Undo puts a paid invoice back with the date it had", async ({ page }) => {
+  const id = await openInvoice(page, INVOICE, JOB);
+  await choose(page, "Paid");
+  const paidAt = async () =>
+    (await (await page.request.get(`/api/invoices/${id}`)).json()).paidAt;
+  const before = await paidAt();
+  expect(before).toBeTruthy();
+
+  await page.reload();
+  await choose(page, "Sent");
+  expect(await paidAt()).toBeNull();
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(statusMenu(page)).toHaveText("Paid");
+  await expect(statusMenu(page)).toBeEnabled();
+  expect(await paidAt()).toBe(before);
+});

@@ -282,6 +282,46 @@ describe(
       assert.equal((await stored(voided))?.status, "void");
     });
 
+    it("puts back the paid date an undo sends", async () => {
+      const id = await make("paid");
+      const paidAt = "2026-09-20T10:00:00.000Z";
+      await mod.prisma.invoice.update({ where: { id }, data: { paidAt } });
+      await patch(id, { status: "sent" });
+      assert.equal((await stored(id))?.paidAt, null);
+
+      const res = await patch(id, { status: "paid", paidAt });
+      assert.equal(res.status, 200);
+      assert.equal((await stored(id))?.paidAt?.toISOString(), paidAt);
+
+      // Paid before the date was recorded: undo doesn't invent one
+      await patch(id, { status: "sent" });
+      assert.equal(
+        (await patch(id, { status: "paid", paidAt: null })).status,
+        200,
+      );
+      assert.equal((await stored(id))?.paidAt, null);
+    });
+
+    it("refuses a paid date that can't be right", async () => {
+      const id = await make("sent");
+      const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+      for (const payload of [
+        { status: "paid", paidAt: tomorrow },
+        { status: "paid", paidAt: "last week" },
+        { status: "overdue", paidAt: "2026-09-20T10:00:00.000Z" },
+        { paidAt: "2026-09-20T10:00:00.000Z" },
+      ]) {
+        assert.equal(
+          (await patch(id, payload)).status,
+          400,
+          JSON.stringify(payload),
+        );
+      }
+      const after = await stored(id);
+      assert.equal(after?.status, "sent");
+      assert.equal(after?.paidAt, null);
+    });
+
     it("voids a sent invoice but not a draft", async () => {
       const sent = await make("sent");
       assert.equal((await patch(sent, { status: "void" })).status, 200);

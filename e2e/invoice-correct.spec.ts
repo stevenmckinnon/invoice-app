@@ -108,6 +108,12 @@ test("a corrected invoice replaces a sent one, which becomes void", async ({
     paper(page).getByText(new RegExp(`^Replaces invoice ${originalNumber}`)),
   ).toBeVisible();
 
+  // Following the link to the original shows it void at once: this browser
+  // opened it as sent a moment ago, and must not show that copy
+  await page.getByRole("link", { name: originalNumber, exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/invoices/${originalId}$`));
+  await expect(page.getByText("This invoice is void")).toBeVisible();
+
   // The original is void, and says what replaced it
   await page.goto(`/invoices/${originalId}`);
   await expect(page.getByText("This invoice is void")).toBeVisible();

@@ -22,6 +22,7 @@ import {
   loadConversation,
   saveConversation,
 } from "@/hooks/use-chat-conversations";
+import { mayHaveChangedDiary } from "@/lib/chat-tools";
 import { EDIT_OPEN_INVOICE_TOOL, editorEditSchema } from "@/lib/editor-edits";
 
 const STORAGE_KEY = "caley-chat-session";
@@ -280,6 +281,10 @@ export const ChatProvider = ({ children }: { children: React.ReactNode }) => {
     }
     if (!unsaved.current || !mounted || messages.length === 0) return;
     unsaved.current = false;
+    // The tools write straight to the database, past the Diary's own hooks
+    if (mayHaveChangedDiary(messages)) {
+      void queryClient.invalidateQueries({ queryKey: ["holds"] });
+    }
     void saveConversation(conversationId, messages).then((saved) => {
       if (saved) refreshHistory();
     });
