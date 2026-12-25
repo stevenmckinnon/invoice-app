@@ -1,8 +1,6 @@
-import { headers } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 
-import { auth } from "@/lib/auth";
 import { billDays, termsFromClient } from "@/lib/billing";
 import {
   clientTermsSelect,
@@ -17,6 +15,7 @@ import {
   MAX_UNIT_PRICE,
   text,
 } from "@/lib/input-limits";
+import { requireSession } from "@/lib/require-session";
 import { RequestError, readJson, routeError } from "@/lib/route-error";
 
 const previewSchema = z.object({
@@ -44,10 +43,7 @@ const previewSchema = z.object({
  */
 export const POST = async (req: NextRequest) => {
   try {
-    const session = await auth.api.getSession({ headers: await headers() });
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const session = await requireSession();
 
     const { clientId, invoiceId, days, expenses } = previewSchema.parse(
       await readJson(req),

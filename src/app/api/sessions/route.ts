@@ -1,9 +1,8 @@
-import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
-import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { requireSession } from "@/lib/require-session";
 import { readJson, routeError } from "@/lib/route-error";
 
 const revokeSchema = z.object({
@@ -15,13 +14,7 @@ const revokeSchema = z.object({
 
 export const GET = async () => {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const session = await requireSession();
 
     const sessions = await prisma.session.findMany({
       where: {
@@ -47,13 +40,7 @@ export const GET = async () => {
 
 export const DELETE = async (req: Request) => {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const session = await requireSession();
 
     const { sessionId } = revokeSchema.parse(await readJson(req));
 

@@ -1,18 +1,14 @@
-import { headers } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 
-import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { holdInputSchema, holdSelect } from "@/lib/holds";
+import { requireSession } from "@/lib/require-session";
 import { readJson, routeError } from "@/lib/route-error";
 
 /** Every pencil you hold, confirmed ones too, by their first date */
 export const GET = async () => {
   try {
-    const session = await auth.api.getSession({ headers: await headers() });
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const session = await requireSession();
     const holds = await prisma.hold.findMany({
       where: { userId: session.user.id },
       select: holdSelect,
@@ -33,10 +29,7 @@ export const POST = async (req: NextRequest) => {
 };
 
 const createHold = async (req: NextRequest) => {
-  const session = await auth.api.getSession({ headers: await headers() });
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const session = await requireSession();
   const parsed = { data: holdInputSchema.parse(await readJson(req)) };
   // A clientId from another user would put your pencil on their client
   const client = await prisma.client.findFirst({

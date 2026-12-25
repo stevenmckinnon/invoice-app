@@ -1,9 +1,8 @@
-import { headers } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 
-import { auth } from "@/lib/auth";
 import { clientData, clientInputSchema, clientSelect } from "@/lib/client-input";
 import { prisma } from "@/lib/db";
+import { requireSession } from "@/lib/require-session";
 import { readJson, routeError } from "@/lib/route-error";
 
 export const PUT = async (
@@ -11,13 +10,7 @@ export const PUT = async (
   { params }: { params: Promise<{ id: string }> },
 ) => {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const session = await requireSession();
 
     const { id } = await params;
 
@@ -50,13 +43,7 @@ export const DELETE = async (
   { params }: { params: Promise<{ id: string }> },
 ) => {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const session = await requireSession();
 
     const { id } = await params;
 

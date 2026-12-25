@@ -21,19 +21,14 @@ import {
   BANK_DETAILS_MESSAGE,
   hasBankDetails,
 } from "@/lib/profile-readiness";
+import { requireSession } from "@/lib/require-session";
 import { readJson, routeError } from "@/lib/route-error";
 
 export const POST = async (req: NextRequest) => {
   // Kept outside the try so a duplicate-number failure can name it
   let invoiceNumber = "";
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const session = await requireSession();
 
     const parsed = invoiceCreateSchema.parse(await readJson(req));
     invoiceNumber = parsed.invoiceNumber;

@@ -12,6 +12,7 @@ import {
   isCalendarDate,
   text,
 } from "@/lib/input-limits";
+import { requireSession } from "@/lib/require-session";
 import { readJson, routeError } from "@/lib/route-error";
 import { parseDate } from "@/lib/utils";
 
@@ -107,13 +108,7 @@ export const GET = async () => {
 
 export const PUT = async (req: NextRequest) => {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const session = await requireSession();
 
     const body = await readJson(req);
     const parsed = profileUpdateSchema.parse(body);

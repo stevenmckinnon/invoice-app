@@ -1,7 +1,5 @@
-import { headers } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 
-import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import {
   holdSelect,
@@ -9,6 +7,7 @@ import {
   isPencilled,
   promotedByRelease,
 } from "@/lib/holds";
+import { requireSession } from "@/lib/require-session";
 import { readJson, routeError } from "@/lib/route-error";
 
 type RouteContext = { params: Promise<{ id: string }> };
@@ -23,10 +22,7 @@ export const PATCH = async (req: NextRequest, context: RouteContext) => {
 };
 
 const updateHold = async (req: NextRequest, { params }: RouteContext) => {
-  const session = await auth.api.getSession({ headers: await headers() });
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const session = await requireSession();
   const { id } = await params;
   const parsed = { data: holdUpdateSchema.parse(await readJson(req)) };
   const hold = await prisma.hold.findFirst({
@@ -70,10 +66,7 @@ export const DELETE = async (req: NextRequest, context: RouteContext) => {
 };
 
 const releaseHold = async (_req: NextRequest, { params }: RouteContext) => {
-  const session = await auth.api.getSession({ headers: await headers() });
-  if (!session?.user?.id) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const session = await requireSession();
   const { id } = await params;
   const userId = session.user.id;
   // Read, delete and promote as one unit: two releases at the same moment

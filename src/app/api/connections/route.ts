@@ -1,8 +1,7 @@
-import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 
-import { auth } from "@/lib/auth";
 import { listConnections } from "@/lib/connections";
+import { requireSession } from "@/lib/require-session";
 import { routeError } from "@/lib/route-error";
 
 /**
@@ -12,10 +11,7 @@ import { routeError } from "@/lib/route-error";
  */
 export const GET = async () => {
   try {
-    const session = await auth.api.getSession({ headers: await headers() });
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const session = await requireSession();
     const connections = await listConnections(session.user.id);
     return NextResponse.json(
       { connections },

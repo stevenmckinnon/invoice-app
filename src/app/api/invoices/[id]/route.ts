@@ -1,8 +1,6 @@
-import { headers } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 
-import { auth } from "@/lib/auth";
 import { termsFromClient } from "@/lib/billing";
 import {
   clearBilling,
@@ -29,6 +27,7 @@ import {
   BANK_DETAILS_MESSAGE,
   hasBankDetails,
 } from "@/lib/profile-readiness";
+import { requireSession } from "@/lib/require-session";
 import { readJson } from "@/lib/route-error";
 
 // What still changes on any invoice, including one whose billing is locked
@@ -50,13 +49,7 @@ export const PUT = async (req: NextRequest, context: RouteContext) => {
   // Kept outside the try so a duplicate-number failure can name it
   let invoiceNumber = "";
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const session = await requireSession();
 
     const params = await context.params;
     const { id } = params;
@@ -173,13 +166,7 @@ export const PUT = async (req: NextRequest, context: RouteContext) => {
 
 export const DELETE = async (req: NextRequest, context: RouteContext) => {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const session = await requireSession();
 
     const params = await context.params;
     const { id } = params;
@@ -206,13 +193,7 @@ export const DELETE = async (req: NextRequest, context: RouteContext) => {
 
 export const GET = async (req: NextRequest, context: RouteContext) => {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const session = await requireSession();
 
     const params = await context.params;
     const { id } = params;
@@ -244,13 +225,7 @@ export const GET = async (req: NextRequest, context: RouteContext) => {
 
 export const PATCH = async (req: NextRequest, context: RouteContext) => {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const session = await requireSession();
 
     const params = await context.params;
     const { id } = params;

@@ -56,7 +56,7 @@ pnpm prisma generate    # After editing prisma/schema.prisma (dev and build do i
 
 ## Code that would surprise you
 
-- **Auth is `better-auth`**, not NextAuth. In route handlers: `await auth.api.getSession({ headers: await headers() })` from `@/lib/auth`. In client components: `useSession()` from `@/lib/auth-client`. It and its three MCP packages are pinned to one version and move together.
+- **Auth is `better-auth`**, not NextAuth. In route handlers: `await requireSession()` from `@/lib/require-session`, inside the `try` that ends in `routeError` (it throws the 401); a handler with no such `try` calls `auth.api.getSession({ headers: await headers() })` from `@/lib/auth`. In client components: `useSession()` from `@/lib/auth-client`. It and its three MCP packages are pinned to one version and move together.
 - **The Prisma client is generated into `src/generated/prisma/`.** Import from `@/generated/prisma/client`, and use the singleton in `src/lib/db.ts`.
 - **The assistant uses AI SDK v7**, which keeps deprecated v6 names that still typecheck. The current names are in `docs/assistant.md`.
 - **`src/components/ai-elements/` is forked.** Re-running the AI Elements installer would overwrite our changes.
