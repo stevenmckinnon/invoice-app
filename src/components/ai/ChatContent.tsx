@@ -11,6 +11,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import { isTextUIPart, type ToolUIPart, type UIMessage } from "ai";
+import { toast } from "sonner";
 
 import { AssistantDataNotice } from "@/components/ai/AssistantDataNotice";
 import { useChatSession } from "@/components/ai/ChatProvider";
@@ -221,6 +222,11 @@ const PROSE = "text-[0.9375rem] leading-[1.6]";
 /** A tool card's surface: raised on the canvas, a quiet band in a card */
 const toolCard = (onCanvas: boolean) =>
   onCanvas ? "bg-card shadow-surface" : "bg-surface-sub";
+
+const explainNoFiles = () =>
+  toast.error("The assistant can't read files", {
+    description: "Type or paste the details as text instead.",
+  });
 
 export const ChatContent = ({
   className,
@@ -495,6 +501,9 @@ export const ChatContent = ({
       >
         <PromptInput
           onSubmit={handleSubmit}
+          // Only text is sent, so a pasted or dropped file is refused aloud
+          maxFiles={0}
+          onError={explainNoFiles}
           className={cn(onCanvas && canvasComposer)}
         >
           <PromptInputTextarea
