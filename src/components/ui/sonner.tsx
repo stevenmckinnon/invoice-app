@@ -29,7 +29,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
       toastOptions={{
         classNames: {
           toast: "shadow-float! font-sans! text-sm!",
-          description: "opacity-80!",
+          // Sonner colours this line for a panel that isn't inverted
+          description: "text-background! opacity-80!",
           success: isDark
             ? "[&_[data-icon]]:text-[oklch(0.5_0.115_152)]!"
             : "[&_[data-icon]]:text-[oklch(0.8_0.13_152)]!",
