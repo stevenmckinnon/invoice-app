@@ -37,12 +37,6 @@ enum HoldRules {
         return invoiceStatus == .draft ? .finishedUnsent : nil
     }
 
-    /// The web's `followUpOf`: a job is over the day after its last date, and owes nothing before
-    static func followUp(_ hold: Hold, invoiceStatus: InvoiceStatus?, today: String) -> HoldFollowUp? {
-        guard let last = hold.dates.max(), last < today else { return nil }
-        return needs(hold, invoiceStatus: invoiceStatus)
-    }
-
     private static let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
     private struct Parts { let year: Int; let month: Int; let day: Int }

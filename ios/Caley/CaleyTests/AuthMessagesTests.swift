@@ -33,11 +33,6 @@ final class AuthMessagesTests: XCTestCase {
                        "Too many accounts have been made from this connection. Try again later.")
     }
 
-    func testWrongCredentialsAreTheUsualSentence() {
-        XCTAssertEqual(ServerMessage.text(status: 401, code: "INVALID_EMAIL_OR_PASSWORD", message: nil),
-                       "Email or password is incorrect.")
-    }
-
     func testAnUnknownCodeKeepsTheServersMessage() {
         XCTAssertEqual(ServerMessage.text(status: 400, code: nil, message: "Client name is required"), "Client name is required")
         XCTAssertEqual(ServerMessage.text(status: 500, code: "SOMETHING_NEW", message: nil), "Request failed (500)")

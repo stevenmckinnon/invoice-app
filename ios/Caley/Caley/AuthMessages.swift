@@ -19,8 +19,6 @@ enum ServerMessage {
         switch code {
         case "EMAIL_NOT_VERIFIED":
             return emailNotVerified
-        case "INVALID_EMAIL_OR_PASSWORD":
-            return wrongCredentials
         case "USER_ALREADY_EXISTS", "USER_ALREADY_EXISTS_USE_ANOTHER_EMAIL":
             return "There's already an account with this email. Sign in instead."
         case "DISPOSABLE_EMAIL":

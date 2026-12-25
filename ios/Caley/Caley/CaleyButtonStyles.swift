@@ -6,7 +6,7 @@ import SwiftUI
 ///
 ///     Button("Create invoice", action: save).buttonStyle(.caleyPrimary)
 ///     Button("Cancel") { dismiss() }.buttonStyle(.caleySecondary)
-///     Button("Delete", role: .destructive) { … }.buttonStyle(.caleyDestructive)
+///     Button("Delete", role: .destructive) { … }.buttonStyle(CaleyButtonStyle(.destructive))
 ///     Button("All invoices") { … }.buttonStyle(.caleyLink)
 ///     Button("New invoice", systemImage: "plus") { … }.buttonStyle(CaleyButtonStyle(.primary, size: .large, fullWidth: true))
 struct CaleyButtonStyle: ButtonStyle {
@@ -99,7 +99,6 @@ extension ButtonStyle where Self == CaleyButtonStyle {
     static var caleyPrimary: CaleyButtonStyle { CaleyButtonStyle(.primary) }
     static var caleySecondary: CaleyButtonStyle { CaleyButtonStyle(.secondary) }
     static var caleyQuiet: CaleyButtonStyle { CaleyButtonStyle(.quiet) }
-    static var caleyDestructive: CaleyButtonStyle { CaleyButtonStyle(.destructive) }
 }
 
 extension ButtonStyle where Self == CaleyLinkButtonStyle {

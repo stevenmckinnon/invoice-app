@@ -242,11 +242,9 @@ struct APIClient {
         let _: Hold = try await send("api/holds/\(id)", method: "PATCH", body: payload)
     }
 
-    /// Releases a pencil; returns the ids of the 2nd pencils that moved up to 1st
-    func releaseHold(id: String) async throws -> [String] {
-        struct Released: Decodable { let promoted: [String] }
-        let released: Released = try await send("api/holds/\(id)", method: "DELETE")
-        return released.promoted
+    func releaseHold(id: String) async throws {
+        struct Ignored: Decodable {}
+        let _: Ignored = try await send("api/holds/\(id)", method: "DELETE")
     }
 
     // MARK: Assistant

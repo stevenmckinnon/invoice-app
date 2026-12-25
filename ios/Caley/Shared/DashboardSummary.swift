@@ -90,40 +90,24 @@ struct DashboardSummary: Equatable {
 
     struct MonthBar: Identifiable, Equatable {
         let id: Int // 0 = April … 11 = March
-        let label: String
         /// Nil for a month still to come
         let value: Decimal?
-        /// The same month a year earlier; nil with no earlier year to compare
-        let previous: Decimal?
     }
 
-    /// The selected tax year as twelve months, April first, with last year's months beside them.
-    /// Drafts don't count. The web dashboard's `MonthBars` draws the same thing.
+    /// The selected tax year as twelve months, April first. Drafts don't count.
     var monthBars: [MonthBar] {
         let issued = inCurrency.filter { Self.countsAsInvoiced($0.status) }
-        func totals(_ year: Int) -> [Decimal] {
-            var sums = [Decimal](repeating: 0, count: 12)
-            for invoice in issued {
-                guard let date = invoice.date, DateOnly.fyStart(of: date) == year else { continue }
-                sums[Self.fyMonthIndex(of: date)] += invoice.totalAmount.value
-            }
-            return sums
+        var sums = [Decimal](repeating: 0, count: 12)
+        for invoice in issued {
+            guard let date = invoice.date, DateOnly.fyStart(of: date) == fy else { continue }
+            sums[Self.fyMonthIndex(of: date)] += invoice.totalAmount.value
         }
-        let current = totals(fy)
-        let previousYear = issued.contains { $0.date.map(DateOnly.fyStart(of:)) == fy - 1 }
-        let previous = previousYear ? totals(fy - 1) : nil
         let lastElapsed = isCurrentFy ? Self.fyMonthIndex(of: now) : 11
-        let symbols = DateFormatter()
-        symbols.locale = Locale(identifier: "en_GB")
-        return (0..<12).map { i in
-            MonthBar(id: i, label: symbols.shortMonthSymbols[(i + 3) % 12],
-                     value: i <= lastElapsed ? current[i] : nil,
-                     previous: previous?[i])
-        }
+        return (0..<12).map { i in MonthBar(id: i, value: i <= lastElapsed ? sums[i] : nil) }
     }
 
     /// 0 = April … 11 = March. 1–5 April belongs to the year that's ending, so it lands in that
-    /// year's last slot, as `getFyMonthIndex` on the web.
+    /// year's last slot, as `fyMonthIndexOfDay` on the web.
     static func fyMonthIndex(of date: Date) -> Int {
         let c = DateOnly.calendar.dateComponents([.year, .month], from: date)
         if c.month == 4 && DateOnly.fyStart(of: date) < c.year! { return 11 }

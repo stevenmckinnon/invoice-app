@@ -7,8 +7,6 @@ struct SpotlightEntry: Equatable {
     let title: String
     let detail: String
     let keywords: [String]
-    /// Where tapping the result goes
-    let link: String
 }
 
 /// Invoices and clients in the system's search, so "INV-2605" or "Triplemania" from the home screen
@@ -29,8 +27,7 @@ enum SpotlightPlanner {
                 id: invoicePrefix + invoice.id,
                 title: "\(invoice.invoiceNumber) · \(invoice.showName)",
                 detail: detail.joined(separator: " · "),
-                keywords: [invoice.invoiceNumber, invoice.showName, invoice.clientName].compactMap { $0 },
-                link: "caley://invoice/\(invoice.id)"
+                keywords: [invoice.invoiceNumber, invoice.showName, invoice.clientName].compactMap { $0 }
             )
         }
     }
@@ -41,8 +38,7 @@ enum SpotlightPlanner {
                 id: clientPrefix + client.id,
                 title: client.name,
                 detail: ["Client", client.city].compactMap { $0 }.joined(separator: " · "),
-                keywords: [client.name, "client"],
-                link: "caley://clients"
+                keywords: [client.name, "client"]
             )
         }
     }

@@ -46,17 +46,6 @@ enum Brush: String, CaseIterable, Identifiable {
     }
 }
 
-extension Brush {
-    var tint: Color {
-        switch self {
-        case .work, .worktravel: .brand
-        case .travel: .orange
-        case .dark: .indigo
-        case .off: .gray
-        }
-    }
-}
-
 enum DayEditor {
     /// Whether a painted day is exactly what this brush paints
     static func matches(_ day: PaintedDay?, _ brush: Brush) -> Bool {

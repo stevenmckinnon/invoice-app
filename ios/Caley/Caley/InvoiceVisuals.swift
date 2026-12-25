@@ -286,7 +286,7 @@ struct JobStrip: View {
                 }
             }
             .frame(height: headroom + 6)
-            cell(day, capped: ot != nil)
+            cell(day)
         }
         .lineLimit(1)
         .frame(maxWidth: .infinity)
@@ -307,7 +307,7 @@ struct JobStrip: View {
         .padding(.bottom, -2)
     }
 
-    private func cell(_ day: StripDay, capped: Bool) -> some View {
+    private func cell(_ day: StripDay) -> some View {
         DayFill(kind: day.kind)
             .overlay {
                 if day.kind == .travel {

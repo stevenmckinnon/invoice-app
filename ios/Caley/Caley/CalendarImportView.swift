@@ -4,15 +4,12 @@ import SwiftUI
 /// lets you narrow them by title, and adds the ticked dates that aren't painted yet.
 struct CalendarImportView: View {
     let painted: Painted
-    let initialStart: Date
-    let initialEnd: Date
     let onAdd: (_ dates: [String], _ suggestedName: String?) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @State private var reader = CalendarReader()
     @State private var allowed = false
-    @State private var asked = false
     @State private var start: Date
     @State private var end: Date
     @State private var filter = ""
@@ -24,8 +21,6 @@ struct CalendarImportView: View {
 
     init(painted: Painted, start: Date, end: Date, onAdd: @escaping ([String], String?) -> Void) {
         self.painted = painted
-        initialStart = start
-        initialEnd = end
         self.onAdd = onAdd
         _start = State(initialValue: start)
         _end = State(initialValue: end)
@@ -81,7 +76,6 @@ struct CalendarImportView: View {
                 Button("Allow calendar access") {
                     Task {
                         allowed = await reader.requestAccess()
-                        asked = true
                         if allowed { load() }
                     }
                 }

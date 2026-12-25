@@ -209,7 +209,7 @@ struct DiaryView: View {
     private func release(_ hold: Hold) async {
         let moves = HoldRules.promoted(byReleasing: hold, in: holds).map(\.showName)
         do {
-            _ = try await auth.api.releaseHold(id: hold.id)
+            try await auth.api.releaseHold(id: hold.id)
             Haptics.success()
             await load()
             show(moves.isEmpty

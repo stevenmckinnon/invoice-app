@@ -1,8 +1,7 @@
 import SwiftUI
 
 /// The design's container: one white surface with a hairline edge and a tight warm shadow (radius
-/// 14), divided inside by hairlines rather than stacked as separate cards. The web's `Card` with
-/// `CardSection`s.
+/// 14), divided inside by hairlines rather than stacked as separate cards. The web's `Card`.
 ///
 ///     Surface {
 ///         SurfaceSection { Text("Invoiced this year").caleyFont(.label) }
@@ -11,7 +10,6 @@ import SwiftUI
 ///     }
 ///
 /// `Surface` doesn't pad its content; `SurfaceSection` pads by 16 (pass `padding:` to change it).
-/// `.cardStyle()` is the shorthand for one padded surface, kept for the screens that use it.
 struct Surface<Content: View>: View {
     var tone: SurfaceTone = .raised
     @ViewBuilder let content: Content
@@ -107,13 +105,6 @@ struct SectionHeading<Trailing: View>: View {
             Spacer(minLength: 8)
             trailing
         }
-    }
-}
-
-extension View {
-    /// One padded surface. The old card, re-pointed at the design.
-    func cardStyle() -> some View {
-        padding(16).frame(maxWidth: .infinity, alignment: .leading).surfaceStyle()
     }
 }
 

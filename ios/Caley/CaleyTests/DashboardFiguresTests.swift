@@ -93,17 +93,12 @@ final class DashboardFiguresTests: XCTestCase {
         ]
         let bars = DashboardSummary(invoices: invoices, now: now).monthBars
         XCTAssertEqual(bars.count, 12)
-        XCTAssertEqual(bars[0].label, "Apr")
         XCTAssertEqual(bars[1].value, 1000)
-        XCTAssertEqual(bars[1].previous, 400)
-        XCTAssertEqual(bars[11].previous, 300)
+        let lastYear = DashboardSummary(invoices: invoices, fy: 2025, now: now).monthBars
+        XCTAssertEqual(lastYear[1].value, 400)
+        XCTAssertEqual(lastYear[11].value, 300)
         // November has happened (it's in progress); December hasn't
         XCTAssertEqual(bars[7].value, 0)
         XCTAssertNil(bars[8].value)
-    }
-
-    func testNoPreviousYearMeansNoMarks() throws {
-        let bars = DashboardSummary(invoices: [try item("2026-05-18", "1000", "paid")], now: now).monthBars
-        XCTAssertTrue(bars.allSatisfy { $0.previous == nil })
     }
 }

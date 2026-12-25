@@ -76,8 +76,6 @@ struct BillingBreakdown: View {
     let groups: [BillingGroup]
     let total: Decimal
     let currency: String
-    /// Said beside "Total" on the band, e.g. "5 days"
-    var totalNote: String?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -99,10 +97,7 @@ struct BillingBreakdown: View {
             SurfaceDivider()
             SurfaceSection(tone: .sub) {
                 HStack(alignment: .lastTextBaseline, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text("Total").caleyFont(.label, weight: .medium).foregroundStyle(.ink2)
-                        if let totalNote { Text(totalNote).caleyFont(.caption).foregroundStyle(.ink3) }
-                    }
+                    Text("Total").caleyFont(.label, weight: .medium).foregroundStyle(.ink2)
                     Spacer(minLength: 8)
                     MoneyText(total, currency: currency, size: .figure)
                 }

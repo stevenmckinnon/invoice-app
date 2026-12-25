@@ -44,7 +44,7 @@ final class InvoiceListTests: XCTestCase {
         XCTAssertFalse(snapshot.recent.contains { $0.id == "b" })
 
         XCTAssertTrue(ReminderPlanner.plan(list, now: now, hideAmounts: false).allSatisfy { !$0.link.hasSuffix("/b") })
-        let spotlight = SpotlightPlanner.invoices(list, hideAmounts: false).first { $0.link.hasSuffix("/b") }
+        let spotlight = SpotlightPlanner.invoices(list, hideAmounts: false).first { $0.id == "invoice:b" }
         XCTAssertEqual(spotlight?.detail.contains("5,000"), false)
     }
 
@@ -141,7 +141,6 @@ final class InvoiceListTests: XCTestCase {
         XCTAssertEqual(runs.map(\.dates), ["8 Jun 2026", "9–11 Jun 2026", "12 Jun 2026", "15 Jun 2026", "16 Jun 2026"])
         XCTAssertEqual(runs.map(\.kind), ["Travel out", "Work", "Travel home", "Work", "Dark"])
         XCTAssertEqual(runs[1].count, 3)
-        XCTAssertEqual(runs[1].totalOvertime, 3.5)
         XCTAssertEqual(runs[1].overtime.count, 2)
         XCTAssertEqual(runs[3].travelNote, "flew home after wrap")
         XCTAssertEqual(runs[1].spoken,

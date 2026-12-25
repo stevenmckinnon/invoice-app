@@ -1,9 +1,9 @@
-import SwiftUI
+import Foundation
 
 /// The stored days of a day-based invoice, as rows to read: consecutive dates of one kind (and, for
 /// travel, one direction) are one range, the way the web's day strip makes legs (`toLegs` in
 /// `src/lib/day-strip.ts`). Display only: money always comes from the stored lines and total.
-struct DayRun: Equatable, Identifiable {
+struct DayRun: Equatable {
     struct Overtime: Equatable {
         let date: Date
         let hours: Decimal
@@ -20,8 +20,6 @@ struct DayRun: Equatable, Identifiable {
     /// Such a day is a row of its own, so the travel is pinned to its date.
     let alsoTravel: String?
     let overtime: [Overtime]
-
-    var id: Date { first }
 
     var kind: String {
         switch type {
@@ -45,8 +43,6 @@ struct DayRun: Equatable, Identifiable {
         default: nil
         }
     }
-
-    var totalOvertime: Decimal { overtime.reduce(0) { $0 + $1.hours } }
 
     /// "9 Jun 2026", "8–12 Jun 2026", "29 Jun – 3 Jul 2026", "30 Dec 2026 – 2 Jan 2027"
     var dates: String {
@@ -110,46 +106,5 @@ struct DayRun: Equatable, Identifiable {
             }
         }
         return runs
-    }
-}
-
-/// The days an invoice bills, above its billing on the invoice page
-struct InvoiceDaysList: View {
-    let runs: [DayRun]
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            ForEach(runs) { run in
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(alignment: .firstTextBaseline) {
-                        Text(run.dates).monospacedDigit()
-                        Spacer(minLength: 8)
-                        Text(run.count > 1 ? "\(run.kind) · \(run.count) days" : run.kind)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.trailing)
-                    }
-                    .font(.subheadline)
-                    if let note = run.travelNote {
-                        Text(note.prefix(1).uppercased() + note.dropFirst())
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    if !run.overtime.isEmpty {
-                        Text(overtimeLine(run)).font(.caption).foregroundStyle(.secondary).monospacedDigit()
-                    }
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(run.spoken)
-                if run.id != runs.last?.id { Divider() }
-            }
-        }
-    }
-
-    /// One day: "+2h overtime". A range says which days: "Overtime: 9 Jun 2h, 11 Jun 1.5h"
-    private func overtimeLine(_ run: DayRun) -> String {
-        guard run.count > 1 else { return "+\(DayRun.shortHours(run.totalOvertime))h overtime" }
-        let days = run.overtime.map {
-            "\(DateOnly.format($0.date, .dateTime.day().month(.abbreviated))) \(DayRun.shortHours($0.hours))h"
-        }
-        return "Overtime: " + days.joined(separator: ", ")
     }
 }

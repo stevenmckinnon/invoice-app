@@ -154,8 +154,6 @@ final class YearScheduleTests: XCTestCase {
         let lanes = try year()
         XCTAssertEqual(lanes[0].jobs.map(\.id), ["2601", "2607", "2609"])
         XCTAssertEqual(lanes[0].dayCount, 5)
-        XCTAssertEqual(YearSchedule.laneSummary(lanes[0]), "3 jobs, 5 days")
-        XCTAssertEqual(YearSchedule.laneSummary(lanes[1]), "1 job")
     }
 
     func testDaysOutsideTheYearAreClipped() throws {
