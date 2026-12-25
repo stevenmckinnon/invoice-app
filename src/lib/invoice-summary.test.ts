@@ -130,6 +130,51 @@ describe("summariseInvoice", () => {
     );
   });
 
+  it("adds up to the stored total when overtime comes to half a penny", () => {
+    const pence = (amount: number) => Math.round(amount * 100);
+    // Day rates with pence, where three hours' overtime ends in half a penny
+    for (let rate = 10_005; rate < 60_000; rate += 45) {
+      const terms: InvoiceTerms = { ...mallard, dayRate: rate / 100 };
+      const days: BillableDay[] = [
+        { date: "2026-09-16", type: "work", overtimeHours: 3 },
+      ];
+      const bill = billDays({ days, terms, expenses });
+      const summary = summariseInvoice({
+        items: bill.items,
+        overtimeEntries: bill.overtimeEntries,
+        customExpenseEntries: bill.customExpenseEntries,
+        totalAmount: bill.totalAmount,
+        days,
+        terms,
+      });
+      const totals = summaryTotals(summary);
+      const label = `day rate ${terms.dayRate}`;
+      assert.equal(totals.total, bill.totalAmount, label);
+      assert.equal(
+        pence(totals.labour) + pence(totals.perDiems) + pence(totals.expenses),
+        pence(bill.totalAmount),
+        label,
+      );
+      // The legend lists work and overtime apart
+      assert.equal(
+        pence(summary.work.amount) + pence(summary.overtime.amount),
+        pence(totals.labour),
+        label,
+      );
+    }
+  });
+
+  it("doesn't hide a stored total that is really different", () => {
+    const { bill, summary } = stored();
+    const wrong = summariseInvoice({
+      items: bill.items,
+      overtimeEntries: bill.overtimeEntries,
+      customExpenseEntries: bill.customExpenseEntries,
+      totalAmount: bill.totalAmount + 5,
+    });
+    assert.equal(wrong.overtime.amount, summary.overtime.amount);
+  });
+
   it("reads other fees on an old invoice with the expenses", () => {
     const summary = summariseInvoice({
       items: [

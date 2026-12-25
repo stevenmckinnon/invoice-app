@@ -45,6 +45,17 @@ describe("summariseTotals", () => {
   });
 });
 
+describe("invoiceTotals input", () => {
+  it("refuses a date that doesn't exist", async () => {
+    const { invoiceTotalsInput } = await import("@/lib/invoice-totals-tool");
+    const accepts = (from: string, to: string) =>
+      invoiceTotalsInput.safeParse({ from, to }).success;
+    assert.equal(accepts("2026-06-01", "2026-06-30"), true);
+    assert.equal(accepts("2026-06-01", "2026-06-31"), false);
+    assert.equal(accepts("2026-13-01", "2026-12-31"), false);
+  });
+});
+
 describe("dayRange", () => {
   it("includes the whole of the last day", async () => {
     const { dayRange } = await import("@/lib/invoice-totals-tool");
@@ -188,6 +199,33 @@ describe(
       // a 5 April invoice also lands in this tax year by paid date
       assert.equal(result.currencies?.[0]?.paid, "£1,400.00");
       assert.match(result.note ?? "", /paid dates/);
+    });
+
+    it("puts a payment in the month it was marked paid in the UK", async () => {
+      // Half past midnight on 1 June in the UK, still 31 May in UTC
+      const { id } = await mod.prisma.invoice.findFirstOrThrow({
+        where: { userId, showName: "Job 2026-06-01" },
+      });
+      const paidAt = async (moment: string) =>
+        mod.prisma.invoice.update({
+          where: { id },
+          data: { paidAt: new Date(moment) },
+        });
+      const paidIn = async (from: string, to: string) =>
+        (await totals({ from, to, dateField: "paidAt" })).currencies?.[0]
+          ?.paid;
+      try {
+        await paidAt("2026-05-31T23:30:00.000Z");
+        assert.equal(await paidIn("2026-06-01", "2026-06-30"), "£400.00");
+        assert.equal(await paidIn("2026-05-01", "2026-05-31"), undefined);
+
+        // In winter the two clocks agree
+        await paidAt("2027-01-31T23:30:00.000Z");
+        assert.equal(await paidIn("2027-01-01", "2027-01-31"), "£400.00");
+        assert.equal(await paidIn("2027-02-01", "2027-02-28"), undefined);
+      } finally {
+        await paidAt("2026-07-01");
+      }
     });
 
     it("narrows to one client", async () => {

@@ -62,6 +62,24 @@ export const shiftMonth = (
   month: (((month + by) % 12) + 12) % 12,
 });
 
+/**
+ * The moment a calendar day starts in the UK: midnight UTC in winter, an hour
+ * earlier in summer. For ranges of real timestamps worked out on the server,
+ * whose own clock is UTC. The clocks never change at midnight, so the offset
+ * at midnight UTC is the day's own.
+ */
+export const startOfUkDay = (day: CalendarDay): Date => {
+  const midnightUtc = Date.parse(`${day}T00:00:00Z`);
+  const ukHour = Number(
+    new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Europe/London",
+      hour: "2-digit",
+      hourCycle: "h23",
+    }).format(midnightUtc),
+  );
+  return new Date(midnightUtc - ukHour * 3_600_000);
+};
+
 /** "yyyy-mm", for bucketing by calendar month */
 export const monthKey = (day: CalendarDay) => day.slice(0, 7);
 

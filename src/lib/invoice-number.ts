@@ -29,7 +29,9 @@ export const generateNextInvoiceNumber = async (
   let prefix = `INV-${yearSuffix}`;
   let width = 2;
   let suffix = "";
-  let start = 1;
+  // A bigint, because an all-digit number can be longer than a JavaScript
+  // number counts exactly, and adding one to it would then do nothing
+  let next = BigInt(1);
 
   if (latest?.invoiceNumber) {
     // Split into leading text, the trailing number group, and any suffix
@@ -39,11 +41,11 @@ export const generateNextInvoiceNumber = async (
       prefix = matchedPrefix;
       width = digits.length;
       suffix = matchedSuffix;
-      start = parseInt(digits, 10) + 1;
+      next = BigInt(digits) + BigInt(1);
     }
   }
 
-  const build = (n: number) =>
+  const build = (n: bigint) =>
     `${prefix}${n.toString().padStart(width, "0")}${suffix}`;
 
   // Skip past any number this user has already used. Their numbers are read
@@ -56,13 +58,8 @@ export const generateNextInvoiceNumber = async (
       })
     ).map((invoice) => invoice.invoiceNumber),
   );
-  let n = start;
-  for (let i = 0; i < 1000; i++, n++) {
-    const candidate = build(n);
-    if (!used.has(candidate)) return candidate;
-  }
-
-  return build(start);
+  while (used.has(build(next))) next += BigInt(1);
+  return build(next);
 };
 
 /**

@@ -36,6 +36,8 @@ export interface SummaryLine {
   dates?: string[];
 }
 
+const cents = (value: number) => Math.round(value * 100) / 100;
+
 const dateOnly = (value: Date | string) =>
   (value instanceof Date ? value.toISOString() : String(value)).slice(0, 10);
 
@@ -45,12 +47,15 @@ export const summariseInvoice = ({
   customExpenseEntries,
   days = [],
   terms,
+  totalAmount,
 }: {
   items: StoredItem[];
   overtimeEntries: StoredOvertime[];
   customExpenseEntries: StoredItem[];
   days?: Array<{ type: string; alsoTravel?: string | null }>;
   terms?: InvoiceTerms | null;
+  /** The stored total, which settles a half penny of overtime; see below */
+  totalAmount?: number | string | null;
 }) => {
   const item = (description: (typeof STANDARD_LINE_ITEMS)[number]) =>
     items.find((i) => i.description === description) ?? {
@@ -150,6 +155,21 @@ export const summariseInvoice = ({
     line(e, e.description),
   );
 
+  // Every stored cost is whole pence but overtime isn't: three hours can come
+  // to half a penny, which `billDays` rounds once, inside the total. Rounded
+  // here on its own it can go the other way, so what's shown is what the total
+  // leaves for it. Only ever that half penny: a stored total that is out by
+  // more is a different fault, and this mustn't hide it.
+  const overtimeAmount = (() => {
+    const worked = overtimeLines.reduce((n, l) => n + l.amount, 0);
+    if (!worked || totalAmount == null) return cents(worked);
+    const others = [...items, ...customExpenseEntries];
+    const left = cents(
+      Number(totalAmount) - others.reduce((n, i) => n + i.cost, 0),
+    );
+    return Math.abs(left - worked) < 0.009 ? left : cents(worked);
+  })();
+
   return {
     labour,
     perDiems,
@@ -165,15 +185,13 @@ export const summariseInvoice = ({
     overtime: {
       first: overtimeAt("1.5x").reduce((n, l) => n + l.hours, 0),
       after: overtimeAt("2x").reduce((n, l) => n + l.hours, 0),
-      amount: overtimeLines.reduce((n, l) => n + l.amount, 0),
+      amount: overtimeAmount,
     },
     comboDays: combo,
   };
 };
 
 export type Summary = ReturnType<typeof summariseInvoice>;
-
-const cents = (value: number) => Math.round(value * 100) / 100;
 
 /**
  * What the groups come to, in the three the invoice is read in. They add up
@@ -183,7 +201,10 @@ const cents = (value: number) => Math.round(value * 100) / 100;
 export const summaryTotals = (summary: Summary) => {
   const sum = (lines: SummaryLine[]) =>
     lines.reduce((total, l) => total + l.amount, 0);
-  const labour = cents(sum(summary.labour));
+  const { work, travel, dark, overtime } = summary;
+  const labour = cents(
+    work.amount + travel.amount + dark.amount + overtime.amount,
+  );
   const perDiems = cents(sum(summary.perDiems));
   // Anything else on the invoice (kit hire, a fee) is read with the expenses
   const expenses = cents(sum(summary.expenses) + sum(summary.other));

@@ -80,6 +80,20 @@ describe("generateNextInvoiceNumber", () => {
     );
   });
 
+  it("counts on from a number too long for a JavaScript number", async () => {
+    rows = invoicesFor("alice", "20261225123456789");
+    assert.equal(await generateNextInvoiceNumber("alice"), "20261225123456790");
+  });
+
+  it("never offers a used number, however many are taken", async () => {
+    const taken = Array.from(
+      { length: 1200 },
+      (_, i) => `INV-${(i + 2).toString().padStart(4, "0")}`,
+    );
+    rows = invoicesFor("alice", ...taken, "INV-0001");
+    assert.equal(await generateNextInvoiceNumber("alice"), "INV-1202");
+  });
+
   it("reads only the user's own invoices", async () => {
     rows = [
       ...invoicesFor("alice", "INV-2601"),

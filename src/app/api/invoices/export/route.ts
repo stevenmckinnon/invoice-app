@@ -80,6 +80,7 @@ export const GET = async (req: NextRequest) => {
           rateType: o.rateType,
         })),
         customExpenseEntries: i.customExpenseEntries.map(line),
+        totalAmount: Number(i.totalAmount),
       });
       return {
         invoiceNumber: i.invoiceNumber,
