@@ -13,8 +13,9 @@ import { HugeiconsIcon } from "@hugeicons/react";
 
 import { type Act, Collapse, Count, Stage } from "@/components/stageshow/kit";
 import { monthGrid } from "@/lib/day-editor";
+import { weekdayShort } from "@/lib/day-strip";
 import type { SummaryLine } from "@/lib/invoice-summary";
-import { cn } from "@/lib/utils";
+import { cn, formatCurrency } from "@/lib/utils";
 
 import {
   type Bill,
@@ -23,7 +24,6 @@ import {
   TERMS,
   billFor,
   hoursOf,
-  money,
   splitText,
 } from "./bill";
 import "./caley-demo.css";
@@ -101,14 +101,8 @@ const slots = (bill: Bill) => {
   ];
 };
 
-const whole = (n: number) => money(n).replace(/\.\d\d$/, "");
-const pence = (n: number) => money(n).slice(-3);
-
-const shortDay = (iso: string) =>
-  new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-GB", {
-    weekday: "short",
-    timeZone: "UTC",
-  });
+const whole = (n: number) => formatCurrency(n).replace(/\.\d\d$/, "");
+const pence = (n: number) => formatCurrency(n).slice(-3);
 
 function Line({
   label,
@@ -130,10 +124,10 @@ function Line({
             value={line?.qty ?? 0}
             format={(n) => `${Math.round(n * 2) / 2}${unit ?? ""}`}
           />{" "}
-          × {money(rate)}
+          × {formatCurrency(rate)}
         </span>
         <span className="cd-line__amount figures">
-          <Count value={line?.amount ?? 0} format={money} />
+          <Count value={line?.amount ?? 0} format={formatCurrency} />
         </span>
       </div>
     </Collapse>
@@ -453,7 +447,7 @@ export function CaleyDemo() {
                 <div className="text-muted-foreground mt-1.5 grid grid-cols-5 gap-[3px] text-[12px]">
                   {JOB_DAYS.map((iso) => (
                     <span key={iso}>
-                      {shortDay(iso)}{" "}
+                      {weekdayShort(iso)}{" "}
                       <span className="text-foreground font-medium">
                         {Number(iso.slice(8))}
                       </span>

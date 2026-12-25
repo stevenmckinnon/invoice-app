@@ -22,6 +22,7 @@ import {
   requiredText,
   text,
 } from "@/lib/input-limits";
+import { parseDate } from "@/lib/utils";
 
 const optionalName = (label: string) => text(label, MAX_NAME_LENGTH).optional();
 const optionalShort = (label: string) =>
@@ -104,6 +105,41 @@ export const invoiceBodySchema = z.object({
     .max(MAX_EXPENSES, `An invoice can have at most ${MAX_EXPENSES} expenses.`),
   status: z.enum(["draft", "sent", "paid", "overdue"]).optional(),
   notes: text("Notes", MAX_NOTES_LENGTH).optional(),
+});
+
+/**
+ * The columns both routes write from the body. The body is the whole invoice,
+ * so an optional field left out is stored as empty: Prisma would read
+ * `undefined` as "leave it as it was".
+ */
+export const invoiceColumns = (parsed: z.infer<typeof invoiceBodySchema>) => ({
+  invoiceNumber: parsed.invoiceNumber,
+  invoiceDate: parsed.invoiceDate,
+  showName: parsed.showName,
+  fullName: parsed.fullName,
+  email: parsed.email,
+  addressLine1: parsed.addressLine1,
+  addressLine2: parsed.addressLine2 ?? null,
+  city: parsed.city,
+  state: parsed.state ?? null,
+  postalCode: parsed.postalCode,
+  country: parsed.country,
+  clientName: parsed.clientName ?? null,
+  clientAddress1: parsed.clientAddress1 ?? null,
+  clientAddress2: parsed.clientAddress2 ?? null,
+  clientCity: parsed.clientCity ?? null,
+  clientState: parsed.clientState ?? null,
+  clientPostalCode: parsed.clientPostalCode ?? null,
+  clientCountry: parsed.clientCountry ?? null,
+  attentionTo: parsed.attentionTo ?? null,
+  iban: parsed.iban ?? "",
+  swiftBic: parsed.swiftBic ?? "",
+  accountNumber: parsed.accountNumber ?? null,
+  sortCode: parsed.sortCode ?? null,
+  bankAddress: parsed.bankAddress ?? null,
+  dateOfBirth: parsed.dateOfBirth ? parseDate(parsed.dateOfBirth) : null,
+  currency: parsed.currency ?? "GBP",
+  notes: parsed.notes ?? null,
 });
 
 /** Creating also takes the invoice it corrects or the pencil it confirms */

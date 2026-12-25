@@ -115,12 +115,6 @@ export const auth = betterAuth({
       // Send email via Resend if configured
       if (resend) {
         try {
-          // Construct base URL for assets
-          const baseUrl =
-            process.env.BETTER_AUTH_URL ||
-            process.env.NEXT_PUBLIC_APP_URL ||
-            "http://localhost:3000";
-
           const { data, error } = await resend.emails.send({
             from: process.env.EMAIL_FROM || "onboarding@resend.dev",
             to: user.email,
@@ -128,7 +122,7 @@ export const auth = betterAuth({
             html: getPasswordResetEmailHtml({
               resetUrl: url,
               userEmail: user.email,
-              logoUrl: `${baseUrl}/email-logo.png`,
+              logoUrl: `${baseURL}/email-logo.png`,
             }),
             text: getPasswordResetEmailText({
               resetUrl: url,

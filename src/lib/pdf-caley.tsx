@@ -3,7 +3,9 @@ import { Document, Fixed, Page, Text, View } from "@formepdf/react";
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
+import { formatDay } from "@/lib/calendar-date";
 import { type StripDay, shortDateList, toStripDays } from "@/lib/day-strip";
+import { MONTHS } from "@/lib/holds";
 import { summariseInvoice, type SummaryLine } from "@/lib/invoice-summary";
 import type { InvoicePdfInput, calculateInvoiceTotals } from "@/lib/pdf";
 
@@ -147,27 +149,8 @@ const outline = (color: string) => ({
   margin: STROKE / 2,
 });
 
-const MONTHS = [
-  "Jan",
-  "Feb",
-  "Mar",
-  "Apr",
-  "May",
-  "Jun",
-  "Jul",
-  "Aug",
-  "Sep",
-  "Oct",
-  "Nov",
-  "Dec",
-];
-
 const dayMonth = (date: string) =>
-  new Date(`${date}T00:00:00`).toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
+  formatDay(date, { day: "numeric", month: "long", year: "numeric" });
 
 const Eyebrow = ({ children }: { children: string }) => (
   <Text
@@ -214,11 +197,9 @@ const Block = ({
 /** One day as a block, with its overtime stood on top */
 const ScheduleDay = ({
   day,
-  overtime,
   first,
 }: {
   day: StripDay;
-  overtime: number;
   first: boolean;
 }) => {
   // A long job crosses months, so the first of each one says which
@@ -237,10 +218,10 @@ const ScheduleDay = ({
   return (
     <View style={{ width: CELL + 4, paddingRight: 4, paddingBottom: 6 }}>
       <View style={{ height: 9, justifyContent: "flex-end" }}>
-        {overtime > 0 && (
+        {day.overtimeHours > 0 && (
           <View
             style={{
-              height: Math.min(8, 2 + overtime * 1.2) - STROKE,
+              height: Math.min(8, 2 + day.overtimeHours * 1.2) - STROKE,
               backgroundColor: WARNING_TINT,
               ...outline(WARNING),
             }}
@@ -438,11 +419,6 @@ export const generateCaleyInvoicePdf = async (
     terms: input.terms,
   });
   const days = toStripDays(storedDays);
-  const overtime = new Map<string, number>();
-  for (const e of totals.overtimeEntries) {
-    const date = e.date.toISOString().slice(0, 10);
-    overtime.set(date, (overtime.get(date) ?? 0) + e.hours);
-  }
 
   const payment = [
     ["IBAN", input.iban],
@@ -469,7 +445,6 @@ export const generateCaleyInvoicePdf = async (
             key={day.date}
             first={i === 0}
             day={day}
-            overtime={overtime.get(day.date) ?? 0}
           />
         ))}
       </View>

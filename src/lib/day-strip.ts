@@ -3,16 +3,11 @@
  * and the mini schedule on the paper. Display only; nothing here touches
  * money, which always comes from the stored line items and total.
  */
-import type { DayType, TravelDirection } from "@/lib/billing";
+import type { BillableDay, DayType, TravelDirection } from "@/lib/billing";
+import { formatDay, shiftDays } from "@/lib/calendar-date";
 
-export interface StoredDay {
-  /** yyyy-mm-dd */
-  date: string;
-  type: DayType;
-  alsoTravel?: TravelDirection | null;
-  direction?: TravelDirection | null;
-  overtimeHours?: number | null;
-}
+/** An invoice's day as stored: the same shape the API bills */
+export type StoredDay = BillableDay;
 
 export interface StripDay {
   date: string;
@@ -31,10 +26,6 @@ export interface Leg {
   direction?: TravelDirection;
 }
 
-const DAY_MS = 86_400_000;
-const toUtc = (date: string) => Date.parse(`${date}T00:00:00Z`);
-const fromUtc = (ms: number) => new Date(ms).toISOString().slice(0, 10);
-
 /**
  * Every date from the first day to the last, gaps filled as days off, with
  * each travel day's direction resolved. A stored direction wins; otherwise
@@ -44,13 +35,11 @@ const fromUtc = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 export const toStripDays = (stored: StoredDay[]): StripDay[] => {
   if (!stored.length) return [];
   const byDate = new Map(stored.map((day) => [day.date, day]));
-  const times = stored.map((day) => toUtc(day.date));
-  const first = Math.min(...times);
-  const last = Math.max(...times);
+  const dates = [...byDate.keys()].sort();
+  const last = dates[dates.length - 1];
 
   const days: StripDay[] = [];
-  for (let t = first; t <= last; t += DAY_MS) {
-    const date = fromUtc(t);
+  for (let date = dates[0]; date <= last; date = shiftDays(date, 1)) {
     const day = byDate.get(date);
     days.push(
       day
@@ -101,25 +90,18 @@ export const legLabel = (leg: Leg) =>
         ? { full: "Dark", short: "Dark" }
         : { full: "Off", short: "Off" };
 
-/** Calendar dates are stored as plain dates, so format them in UTC */
-const format = (date: string, options: Intl.DateTimeFormatOptions) =>
-  new Date(`${date}T12:00:00Z`).toLocaleDateString("en-GB", {
-    ...options,
-    timeZone: "UTC",
-  });
-
 export const weekdayShort = (date: string) =>
-  format(date, { weekday: "short" });
+  formatDay(date, { weekday: "short" });
 export const dayOfMonth = (date: string) => Number(date.slice(8, 10));
 export const longDate = (date: string) =>
-  format(date, { weekday: "long", day: "numeric", month: "long" });
+  formatDay(date, { weekday: "long", day: "numeric", month: "long" });
 
 /** "8–13 September 2026", or "28 September – 4 October 2026" across months */
 export const dateRange = (first: string, last: string) => {
   const sameMonth = first.slice(0, 7) === last.slice(0, 7);
   return sameMonth
-    ? `${dayOfMonth(first)}–${format(last, { day: "numeric", month: "long", year: "numeric" })}`
-    : `${format(first, { day: "numeric", month: "long" })} – ${format(last, { day: "numeric", month: "long", year: "numeric" })}`;
+    ? `${dayOfMonth(first)}–${formatDay(last, { day: "numeric", month: "long", year: "numeric" })}`
+    : `${formatDay(first, { day: "numeric", month: "long" })} – ${formatDay(last, { day: "numeric", month: "long", year: "numeric" })}`;
 };
 
 /** "11, 16 Sep" within a month; "30 Sep, 2 Oct" across months */
@@ -127,8 +109,8 @@ export const shortDateList = (dates: string[]) => {
   const sorted = [...dates].sort();
   const months = new Set(sorted.map((d) => d.slice(0, 7)));
   return months.size === 1
-    ? `${sorted.map(dayOfMonth).join(", ")} ${format(sorted[0], { month: "short" })}`
+    ? `${sorted.map(dayOfMonth).join(", ")} ${formatDay(sorted[0], { month: "short" })}`
     : sorted
-        .map((d) => format(d, { day: "numeric", month: "short" }))
+        .map((d) => formatDay(d, { day: "numeric", month: "short" }))
         .join(", ");
 };

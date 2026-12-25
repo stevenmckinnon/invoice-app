@@ -5,6 +5,7 @@
  */
 import { z } from "zod";
 
+import { clientTermsSelect } from "@/lib/day-invoice";
 import {
   MAX_NAME_LENGTH,
   MAX_SHORT_TEXT_LENGTH,
@@ -74,14 +75,7 @@ export const clientSelect = {
   postalCode: true,
   country: true,
   attentionTo: true,
-  dayRate: true,
-  perDiemWork: true,
-  perDiemTravel: true,
-  overtimeTierHours: true,
-  overtimeFirstRate: true,
-  overtimeAfterRate: true,
-  travelWorkBill: true,
-  travelWorkPerDiem: true,
+  ...clientTermsSelect,
   createdAt: true,
   updatedAt: true,
 } as const;

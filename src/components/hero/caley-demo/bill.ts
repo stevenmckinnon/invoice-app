@@ -28,9 +28,6 @@ export type Kind = "work" | "travel";
 /** The one day that carries overtime in the story */
 export const OT_DATE = "2026-10-15";
 
-export const money = (n: number) =>
-  `£${n.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-
 /** Overtime hours from what's typed in the field: whole or half hours */
 export const hoursOf = (typed: string) => {
   const n = Number(typed);

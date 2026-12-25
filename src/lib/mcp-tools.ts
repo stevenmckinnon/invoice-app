@@ -10,6 +10,7 @@ import { McpServer } from "@modelcontextprotocol/server";
 import * as z from "zod";
 
 import { APP_URL } from "@/lib/auth";
+import { clientTermsSelect } from "@/lib/day-invoice";
 import { prisma } from "@/lib/db";
 import {
   createPencil,
@@ -30,6 +31,7 @@ import {
   buildInvoiceTools,
   createInvoiceDraftInput,
   isProfileComplete,
+  profileSelect,
   updateInvoiceDraftInput,
 } from "@/lib/invoice-tools";
 import { signPdfLink, PDF_LINK_TTL_SECONDS } from "@/lib/signed-link";
@@ -46,6 +48,16 @@ const failure = (message: string) => ({
 const day = (value: Date) => value.toISOString().slice(0, 10);
 
 const readOnly = { readOnlyHint: true, openWorldHint: false } as const;
+
+/** Either names one invoice; the tools refuse a call with neither */
+const invoiceLookup = z.object({
+  id: z.string().max(MAX_SHORT_TEXT_LENGTH).optional(),
+  invoiceNumber: z
+    .string()
+    .max(MAX_INVOICE_NUMBER_LENGTH)
+    .optional()
+    .describe("For example INV-2605"),
+});
 
 /** The chat tools' own answer: an error to explain, or what was written */
 type DraftResult = { error?: string } & Record<string, unknown>;
@@ -65,23 +77,7 @@ export const createCaleyMcpServer = (
   const draftTools = async () => {
     const user = await prisma.user.findUnique({
       where: { id: userId },
-      select: {
-        fullName: true,
-        name: true,
-        email: true,
-        currency: true,
-        addressLine1: true,
-        addressLine2: true,
-        city: true,
-        state: true,
-        postalCode: true,
-        country: true,
-        iban: true,
-        swiftBic: true,
-        accountNumber: true,
-        sortCode: true,
-        bankAddress: true,
-      },
+      select: profileSelect,
     });
     const currency = user?.currency ?? "GBP";
     return buildInvoiceTools({
@@ -125,14 +121,7 @@ export const createCaleyMcpServer = (
         select: {
           id: true,
           name: true,
-          dayRate: true,
-          perDiemWork: true,
-          perDiemTravel: true,
-          overtimeTierHours: true,
-          overtimeFirstRate: true,
-          overtimeAfterRate: true,
-          travelWorkBill: true,
-          travelWorkPerDiem: true,
+          ...clientTermsSelect,
         },
       });
       return text(clients);
@@ -198,14 +187,7 @@ export const createCaleyMcpServer = (
     {
       description:
         "One invoice in full: its dated days, the billed lines, overtime, expenses and total, as stored. Look it up by id or invoice number.",
-      inputSchema: z.object({
-        id: z.string().max(MAX_SHORT_TEXT_LENGTH).optional(),
-        invoiceNumber: z
-          .string()
-          .max(MAX_INVOICE_NUMBER_LENGTH)
-          .optional()
-          .describe("For example INV-2605"),
-      }),
+      inputSchema: invoiceLookup,
       annotations: readOnly,
     },
     async ({ id, invoiceNumber }) => {
@@ -266,14 +248,7 @@ export const createCaleyMcpServer = (
     {
       description:
         "A link to the invoice's PDF, to give to the person: opening it shows or downloads the PDF. The link works for 10 minutes, so make a new one if it's needed later. It can't be fetched by you; just share it.",
-      inputSchema: z.object({
-        id: z.string().max(MAX_SHORT_TEXT_LENGTH).optional(),
-        invoiceNumber: z
-          .string()
-          .max(MAX_INVOICE_NUMBER_LENGTH)
-          .optional()
-          .describe("For example INV-2605"),
-      }),
+      inputSchema: invoiceLookup,
       annotations: readOnly,
     },
     async ({ id, invoiceNumber }) => {

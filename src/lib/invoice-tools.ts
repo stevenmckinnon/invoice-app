@@ -71,6 +71,25 @@ export interface InvoiceToolContext {
   currency: string;
 }
 
+/** What the tools need of the user, for the chat route and the connector */
+export const profileSelect = {
+  fullName: true,
+  name: true,
+  email: true,
+  currency: true,
+  addressLine1: true,
+  addressLine2: true,
+  city: true,
+  state: true,
+  postalCode: true,
+  country: true,
+  iban: true,
+  swiftBic: true,
+  accountNumber: true,
+  sortCode: true,
+  bankAddress: true,
+} as const;
+
 /** The profile fields every invoice copies; without them one can't be made */
 export const isProfileComplete = (user: ProfileFields | null) =>
   profileGaps(user).length === 0;

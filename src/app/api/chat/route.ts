@@ -34,12 +34,16 @@ import {
   pencilsNeedingFollowUp,
   ukToday,
 } from "@/lib/hold-tools";
-import { buildInvoiceTools, isProfileComplete } from "@/lib/invoice-tools";
+import {
+  buildInvoiceTools,
+  isProfileComplete,
+  profileSelect,
+} from "@/lib/invoice-tools";
 import { buildInvoiceTotalsTool } from "@/lib/invoice-totals-tool";
 import { clientOvertimeRule } from "@/lib/overtime";
 import { checkRateLimit, type RateLimitWindow } from "@/lib/rate-limit";
 import { formatFy, getFyStart } from "@/lib/tax-year";
-import { formatCurrency } from "@/lib/utils";
+import { formatCurrency, formatCurrencyTotals } from "@/lib/utils";
 
 /**
  * Room for one reply: adaptive thinking, the text and a tool call or two all
@@ -149,23 +153,7 @@ export const POST = async (req: Request) => {
   const [user, clients, invoices, totalsByStatus, wrapUps] = await Promise.all([
     prisma.user.findUnique({
       where: { id: userId },
-      select: {
-        fullName: true,
-        name: true,
-        email: true,
-        currency: true,
-        addressLine1: true,
-        addressLine2: true,
-        city: true,
-        state: true,
-        postalCode: true,
-        country: true,
-        iban: true,
-        swiftBic: true,
-        accountNumber: true,
-        sortCode: true,
-        bankAddress: true,
-      },
+      select: profileSelect,
     }),
     prisma.client.findMany({
       where: { userId },
@@ -226,22 +214,14 @@ export const POST = async (req: Request) => {
           ? "€"
           : currency;
 
-  // One amount per currency, e.g. "£14,022.50 + $1,200.00". Never a single
-  // sum across currencies — that number would be meaningless.
-  const formatTotals = (rows: typeof totalsByStatus) => {
-    const byCurrency = new Map<string, number>();
-    for (const row of rows) {
-      byCurrency.set(
-        row.currency,
-        (byCurrency.get(row.currency) ?? 0) + Number(row._sum.totalAmount ?? 0),
-      );
-    }
-    if (byCurrency.size === 0) return formatCurrency(0, currency);
-    return [...byCurrency.entries()]
-      .sort((a, b) => b[1] - a[1])
-      .map(([code, amount]) => formatCurrency(amount, code))
-      .join(" + ");
-  };
+  const formatTotals = (rows: typeof totalsByStatus) =>
+    formatCurrencyTotals(
+      rows.map((row) => ({
+        currency: row.currency,
+        totalAmount: Number(row._sum.totalAmount ?? 0),
+      })),
+      currency,
+    );
   const countOf = (rows: typeof totalsByStatus) =>
     rows.reduce((n, row) => n + row._count._all, 0);
   const paidRows = totalsByStatus.filter((r) => r.status === "paid");

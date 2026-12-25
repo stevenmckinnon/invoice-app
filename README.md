@@ -75,27 +75,9 @@ pnpm db:local:reset  # wipe the volume, recreate, migrate, reseed
 pnpm db:seed         # reseed without wiping
 ```
 
-### How the connection is chosen
+How the connection is chosen, how to use a hosted database, what the seed makes and how to write a migration are in [`docs/local-database.md`](docs/local-database.md).
 
-`.env.development` is committed and points `DATABASE_URL` at the container, so a fresh clone runs locally without any setup. It carries no secrets — the credentials match `compose.yaml` and grant nothing beyond it.
-
-Next.js resolves env files in this order, first match winning:
-
-```
-process.env  →  .env.development.local  →  .env.local  →  .env.development  →  .env
-```
-
-The Prisma CLI (via `prisma.config.ts`) and `pnpm test` mirror that chain, because neither has one of its own. **All three must stay in agreement** — if only some of them read the local file, `pnpm dev` runs against the local database while `pnpm db:push` rewrites the hosted one.
-
-To work against a hosted database, set `DATABASE_URL` in your own `.env.local`, which is untracked and sits above `.env.development`. Set that database's `BETTER_AUTH_SECRET` there too, because `.env.development` sets a throwaway one for the container. Other secrets (`ANTHROPIC_API_KEY`, `RESEND_API_KEY`) come from `.env`.
-
-### What gets seeded
-
-[`prisma/seed.ts`](prisma/seed.ts) creates one user (through Better Auth, so the password actually works), three clients — one with tiered overtime, one without, one with no rates at all — and five invoices spanning every status. Invoice totals are computed with the same `calculateInvoiceTotals` helper the PDF uses, so seeded rows can't disagree with what the app renders.
-
-Re-running is safe: the seeded user is deleted first and everything else cascades. The script **refuses to run against a non-local host**, since it deletes data (override with `SEED_ALLOW_REMOTE=1` if you genuinely mean it).
-
-> **Sign out and back in after reseeding.** Reseeding replaces the user, but Better Auth's session cookie cache keeps serving the old one for up to 5 minutes — the app stays logged in and shows no data, which looks like the seed failed. Signing out clears it immediately.
+> **Sign out and back in after reseeding.** The old session is served from a cookie for up to 5 minutes, so the app stays signed in and shows no data, which looks like the seed failed.
 
 ### Email Setup
 

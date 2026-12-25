@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
+import { shiftDays } from "@/lib/calendar-date";
 import {
   OT_MAX,
   calendarKeyTarget,
   parseOvertime,
   radioKeyTarget,
-  shiftDays,
   shiftMonths,
 } from "@/lib/day-keyboard";
 

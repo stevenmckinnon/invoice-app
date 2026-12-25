@@ -14,11 +14,11 @@ import {
 import Hero from "@/components/hero/hero";
 import {
   ASSISTANT_TAXI,
+  HERO_DAYS,
   TOUR,
   TOUR_DAYS,
   TOUR_TERMS,
   assistantDraft,
-  gbp,
   tourSummary,
   tourTotal,
 } from "@/components/hero/walkthrough";
@@ -35,7 +35,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Card, CardSection } from "@/components/ui/card";
 import { toStripDays } from "@/lib/day-strip";
-import { cn } from "@/lib/utils";
+import { cn, formatCurrency } from "@/lib/utils";
 
 import { SiteFooter } from "./legal/SiteFooter";
 
@@ -131,13 +131,7 @@ const FAQ = [
 ];
 
 /** The assistant's draft: the hero's job, Monday to Thursday and travel home */
-const DRAFT_STRIP = toStripDays([
-  { date: "2026-10-12", type: "work" },
-  { date: "2026-10-13", type: "work" },
-  { date: "2026-10-14", type: "work" },
-  { date: "2026-10-15", type: "work", overtimeHours: 3 },
-  { date: "2026-10-16", type: "travel" },
-]);
+const DRAFT_STRIP = toStripDays(HERO_DAYS);
 
 const WRAP = "mx-auto max-w-6xl px-4 md:px-8";
 const SECTION = "py-20 md:py-28";
@@ -319,9 +313,9 @@ export default function Home() {
             <figcaption className="text-caption text-muted-foreground mt-3">
               <span className="sr-only">
                 The Caley dashboard for an example year:{" "}
-                {gbp(band.invoiced)} invoiced in tax year {band.fyLabel} from{" "}
-                {band.invoicedCount} invoices, {gbp(band.paid)} paid,{" "}
-                {gbp(band.outstanding)} outstanding with {band.overdueCount}{" "}
+                {formatCurrency(band.invoiced)} invoiced in tax year {band.fyLabel} from{" "}
+                {band.invoicedCount} invoices, {formatCurrency(band.paid)} paid,{" "}
+                {formatCurrency(band.outstanding)} outstanding with {band.overdueCount}{" "}
                 overdue, and each client&apos;s jobs drawn by month above the
                 revenue for each month.{" "}
               </span>
@@ -357,7 +351,7 @@ export default function Home() {
               <div className="bg-inset inset-ring-border mt-6 flex flex-1 items-end justify-center overflow-hidden px-5 pt-6 inset-ring md:mt-8 md:px-10 md:pt-10">
                 <Image
                   src="/invoice-pdf-preview.png"
-                  alt={`Caley's PDF of invoice ${TOUR.invoiceNumber} for ${TOUR.job}, billed to ${TOUR.client}: travel, work and dark days, overtime on 12 November, per diems and a taxi, totalling ${gbp(tourTotal)}.`}
+                  alt={`Caley's PDF of invoice ${TOUR.invoiceNumber} for ${TOUR.job}, billed to ${TOUR.client}: travel, work and dark days, overtime on 12 November, per diems and a taxi, totalling ${formatCurrency(tourTotal)}.`}
                   width={1000}
                   height={1025}
                   sizes="(min-width: 1152px) 520px, (min-width: 1024px) 48vw, 92vw"
@@ -383,7 +377,7 @@ export default function Home() {
                       <dt>
                         <span className="font-medium">{line.description}</span>
                         <span className="text-muted-foreground block text-[0.75rem] tabular-nums">
-                          {line.qty}h × {gbp(line.rate)}, 12 Nov
+                          {line.qty}h × {formatCurrency(line.rate)}, 12 Nov
                         </span>
                       </dt>
                       <dd>
@@ -516,7 +510,7 @@ export default function Home() {
                   </div>
                 </div>
                 <p className="bg-primary text-primary-foreground ml-auto w-fit max-w-[85%] rounded-xl px-4 py-3">
-                  Add {gbp(ASSISTANT_TAXI)} for a taxi.
+                  Add {formatCurrency(ASSISTANT_TAXI)} for a taxi.
                 </p>
                 <p className="max-w-[92%]">
                   Added as an expense. The draft is now{" "}
@@ -532,8 +526,8 @@ export default function Home() {
             <figcaption className="sr-only">
               An example conversation. Asked to invoice Foxglove Pictures for
               four work days, three hours of overtime and a travel day, the
-              assistant drafts it at {gbp(assistantDraft.total)}, then adds a{" "}
-              {gbp(ASSISTANT_TAXI)} taxi to make {gbp(assistantDraft.withTaxi)}.
+              assistant drafts it at {formatCurrency(assistantDraft.total)}, then adds a{" "}
+              {formatCurrency(ASSISTANT_TAXI)} taxi to make {formatCurrency(assistantDraft.withTaxi)}.
             </figcaption>
           </figure>
         </div>

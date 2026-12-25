@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import { request } from "@/hooks/request";
 import type { HoldRank } from "@/lib/holds";
 import { releaseOutcome } from "@/lib/settings-copy";
 
@@ -21,18 +22,6 @@ export type HoldInput = {
   showName: string;
   dates: string[];
   rank: HoldRank;
-};
-
-const request = async <T>(url: string, init?: RequestInit): Promise<T> => {
-  const res = await fetch(url, {
-    ...init,
-    headers: { "Content-Type": "application/json" },
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ error: "Request failed" }));
-    throw new Error(err.error ?? "Request failed");
-  }
-  return res.json();
 };
 
 export const useHolds = () =>

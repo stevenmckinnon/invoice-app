@@ -18,6 +18,7 @@ import {
   holdDatesSchema,
   type HoldFollowUp,
   holdRangeLabel,
+  holdSelect,
   isPencilled,
   MAX_HOLD_DATES,
   promotedByRelease,
@@ -84,25 +85,7 @@ export const releasePencilInput = z.object({
     ),
 });
 
-const rowSelect = {
-  id: true,
-  showName: true,
-  dates: true,
-  rank: true,
-  invoiceId: true,
-  client: { select: { id: true, name: true } },
-  invoice: { select: { id: true, invoiceNumber: true, status: true } },
-} as const;
-
-type Row = {
-  id: string;
-  showName: string;
-  dates: string[];
-  rank: number;
-  invoiceId: string | null;
-  client: { id: string; name: string };
-  invoice: { id: string; invoiceNumber: string; status: string } | null;
-};
+type Row = Prisma.HoldGetPayload<{ select: typeof holdSelect }>;
 
 const rankLabel = (rank: number) => (rank === 2 ? "2nd" : "1st");
 
@@ -152,7 +135,7 @@ const allHolds = async (
 ): Promise<Row[]> => {
   const rows = await db.hold.findMany({
     where: { userId },
-    select: rowSelect,
+    select: holdSelect,
   });
   return rows.sort((a, b) =>
     (a.dates[0] ?? "").localeCompare(b.dates[0] ?? ""),

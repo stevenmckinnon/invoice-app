@@ -1,9 +1,10 @@
 import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
+import { formatCurrency } from "@/lib/utils";
 
 import { CaleyDemo } from "./caley-demo";
-import { assistantDraft, gbp } from "./walkthrough";
+import { assistantDraft } from "./walkthrough";
 
 // The entrance is decorative and lives in CSS (`rise-in`, globals.css), so the
 // headline and CTAs are painted by the server HTML rather than waiting on
@@ -56,7 +57,7 @@ const Hero = () => (
       <figcaption className="sr-only">
         Caley&apos;s invoice editor. Four work days and a travel day are
         painted on an October calendar, three hours of overtime go on the
-        Thursday, and the bill beside it adds up to {gbp(assistantDraft.total)}.
+        Thursday, and the bill beside it adds up to {formatCurrency(assistantDraft.total)}.
       </figcaption>
     </figure>
   </section>

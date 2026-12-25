@@ -1,6 +1,7 @@
 import { DayMarks, describeDays } from "@/components/invoice/DayMarks";
 import { Money } from "@/components/Money";
 import { Card, CardSection } from "@/components/ui/card";
+import { formatDay } from "@/lib/calendar-date";
 import { type StripDay, dayOfMonth, weekdayShort } from "@/lib/day-strip";
 import type { Summary, SummaryLine } from "@/lib/invoice-summary";
 import { cn, formatCurrency } from "@/lib/utils";
@@ -13,11 +14,7 @@ import { cn, formatCurrency } from "@/lib/utils";
  */
 
 const shortDay = (date: string) =>
-  new Date(`${date}T12:00:00Z`).toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    timeZone: "UTC",
-  });
+  formatDay(date, { day: "numeric", month: "short" });
 
 /** "5 days, 8 to 12 Jul"; "3 days, 30 Jun to 2 Jul"; "1 day, 8 Jul" */
 const jobSpan = (days: StripDay[]) => {

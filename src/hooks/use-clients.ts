@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import type { Client } from "@/components/ClientSelector";
+import { request } from "@/hooks/request";
 
 export const fetchClients = async (): Promise<Client[]> => {
   const res = await fetch("/api/clients");
@@ -19,14 +20,10 @@ export const useClients = () => {
 };
 
 const deleteClient = async (id: string): Promise<void> => {
-  const res = await fetch(`/api/clients/${id}`, {
+  await request(`/api/clients/${id}`, {
     method: "DELETE",
+    failure: "Failed to delete client",
   });
-
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({ error: "Request failed" }));
-    throw new Error(err.error ?? "Failed to delete client");
-  }
 };
 
 export const useDeleteClient = () => {
@@ -52,21 +49,13 @@ export const useCreateClient = () => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (clientData: Omit<Client, "id" | "createdAt" | "updatedAt">) => {
-      const res = await fetch("/api/clients", {
+    // The form's own values: the route validates and converts them
+    mutationFn: async (clientData: Record<string, unknown>) => {
+      return request<Client>("/api/clients", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
         body: JSON.stringify(clientData),
+        failure: "Failed to create client",
       });
-
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({ error: "Request failed" }));
-        throw new Error(err.error ?? "Failed to create client");
-      }
-
-      return res.json() as Promise<Client>;
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["clients"] });
@@ -96,16 +85,11 @@ export const useUpdateClient = () => {
       id,
       ...input
     }: { id: string } & Record<string, unknown>) => {
-      const res = await fetch(`/api/clients/${id}`, {
+      return request<Client>(`/api/clients/${id}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(input),
+        failure: "Failed to update client",
       });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({ error: "Request failed" }));
-        throw new Error(err.error ?? "Failed to update client");
-      }
-      return res.json() as Promise<Client>;
     },
     onSuccess: (saved) => {
       queryClient.setQueryData<Client[]>(["clients"], (clients) =>

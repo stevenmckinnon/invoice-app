@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import { request } from "@/hooks/request";
 import type { BillableDay, InvoiceTerms } from "@/lib/billing";
 import type { StoredDay } from "@/lib/day-strip";
 import type { InvoiceStatus } from "@/lib/invoice-lifecycle";
@@ -29,16 +30,20 @@ export type Invoice = {
 // `===`, Math.max, .toFixed() and sorting behave downstream.
 const toNumber = (value: unknown): number => Number(value ?? 0);
 
-const normalizeInvoice = (invoice: Invoice): Invoice => ({
-  ...invoice,
-  totalAmount: toNumber(invoice.totalAmount),
-  // A date column arrives as an ISO timestamp at midnight UTC; keep the day
-  days: (invoice.days ?? []).map((day) => ({
+// A date column arrives as an ISO timestamp at midnight UTC; the day is all
+// that's meant, so keep just yyyy-mm-dd
+const normalizeDays = <T extends StoredDay>(days: T[]): T[] =>
+  days.map((day) => ({
     ...day,
     date: String(day.date).slice(0, 10),
     overtimeHours:
       day.overtimeHours == null ? null : toNumber(day.overtimeHours),
-  })),
+  }));
+
+const normalizeInvoice = (invoice: Invoice): Invoice => ({
+  ...invoice,
+  totalAmount: toNumber(invoice.totalAmount),
+  days: normalizeDays(invoice.days),
 });
 
 const normalizeInvoiceWithRelations = (
@@ -60,14 +65,7 @@ const normalizeInvoiceWithRelations = (
     unitPrice: toNumber(entry.unitPrice),
     cost: toNumber(entry.cost),
   })),
-  // A date column arrives as an ISO timestamp at midnight UTC; the day is
-  // all that's meant, so keep just yyyy-mm-dd
-  days: (invoice.days ?? []).map((day) => ({
-    ...day,
-    date: String(day.date).slice(0, 10),
-    overtimeHours:
-      day.overtimeHours == null ? null : toNumber(day.overtimeHours),
-  })),
+  days: normalizeDays(invoice.days),
   terms: invoice.terms ?? null,
 });
 
@@ -236,18 +234,11 @@ export const useCreateInvoice = () => {
     mutationFn: async (
       data: CreateInvoiceInput,
     ): Promise<CreateInvoiceResponse> => {
-      const res = await fetch("/api/invoices", {
+      return request("/api/invoices", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(data),
+        failure: "Failed to create invoice",
       });
-
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({ error: "Request failed" }));
-        throw new Error(err.error ?? "Failed to create invoice");
-      }
-
-      return res.json();
     },
     onSuccess: (data) => {
       // A confirmed pencil now links to it
@@ -276,18 +267,11 @@ export const useUpdateInvoice = () => {
       id: string;
       data: UpdateInvoiceInput;
     }): Promise<UpdateInvoiceResponse> => {
-      const res = await fetch(`/api/invoices/${id}`, {
+      return request(`/api/invoices/${id}`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(data),
+        failure: "Failed to update invoice",
       });
-
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({ error: "Request failed" }));
-        throw new Error(err.error ?? "Failed to update invoice");
-      }
-
-      return res.json();
     },
     onSuccess: (_, variables) => {
       // Invalidate and refetch invoices after successful update
@@ -308,14 +292,10 @@ export const useDeleteInvoice = () => {
 
   return useMutation({
     mutationFn: async (id: string): Promise<void> => {
-      const res = await fetch(`/api/invoices/${id}`, {
+      await request(`/api/invoices/${id}`, {
         method: "DELETE",
+        failure: "Failed to delete invoice",
       });
-
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({ error: "Request failed" }));
-        throw new Error(err.error ?? "Failed to delete invoice");
-      }
     },
     onSuccess: (_, id) => {
       // Invalidate and refetch invoices after successful deletion
@@ -351,18 +331,11 @@ export const useUpdateInvoiceStatus = () => {
       id,
       status,
     }: StatusChange): Promise<{ id: string; status: string }> => {
-      const res = await fetch(`/api/invoices/${id}`, {
+      return request(`/api/invoices/${id}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ status }),
+        failure: "Failed to update invoice status",
       });
-
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({ error: "Request failed" }));
-        throw new Error(err.error ?? "Failed to update invoice status");
-      }
-
-      return res.json();
     },
     onSuccess: (_, variables) => {
       // Invalidate and refetch invoices after successful status update
@@ -407,18 +380,11 @@ export const useUpdateInvoiceNotes = () => {
       id: string;
       notes: string;
     }): Promise<{ id: string; notes: string | null }> => {
-      const res = await fetch(`/api/invoices/${id}`, {
+      return request(`/api/invoices/${id}`, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ notes }),
+        failure: "Failed to save notes",
       });
-
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({ error: "Request failed" }));
-        throw new Error(err.error ?? "Failed to save notes");
-      }
-
-      return res.json();
     },
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ["invoice", variables.id] });
@@ -441,18 +407,11 @@ export const useBulkUpdateInvoiceStatus = () => {
       ids: string[];
       status: "draft" | "sent" | "paid" | "overdue";
     }): Promise<{ count: number }> => {
-      const res = await fetch("/api/invoices", {
+      return request("/api/invoices", {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ids, status }),
+        failure: "Failed to update invoices",
       });
-
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({ error: "Request failed" }));
-        throw new Error(err.error ?? "Failed to update invoices");
-      }
-
-      return res.json();
     },
     onSuccess: ({ count }, { ids, status }) => {
       queryClient.invalidateQueries({ queryKey: ["invoices"] });
