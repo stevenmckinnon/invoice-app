@@ -1,8 +1,6 @@
-import { headers } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 
-import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import {
   MAX_NAME_LENGTH,
@@ -83,13 +81,7 @@ const isWholeForm = (body: Record<string, unknown>) =>
 
 export const GET = async () => {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session?.user?.email) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const session = await requireSession();
 
     const user = await prisma.user.findUnique({
       where: { id: session.user.id },
