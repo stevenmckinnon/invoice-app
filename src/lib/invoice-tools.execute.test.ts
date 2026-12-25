@@ -73,6 +73,8 @@ describe(
     let tieredClientId: string;
     let flatClientId: string;
     let noRateClientId: string;
+    let otherUserId: string;
+    let otherClientId: string;
     let tools: ReturnType<
       Awaited<ReturnType<typeof load>>["buildInvoiceTools"]
     >;
@@ -123,6 +125,16 @@ describe(
         await mod.prisma.client.create({ data: { userId, name: "No Rates" } })
       ).id;
 
+      const other = await mod.prisma.user.create({
+        data: { email: `other-${email}`, ...profile },
+      });
+      otherUserId = other.id;
+      otherClientId = (
+        await mod.prisma.client.create({
+          data: { userId: otherUserId, name: "Not Yours Ltd", dayRate: 900 },
+        })
+      ).id;
+
       tools = mod.buildInvoiceTools({
         userId,
         email,
@@ -136,7 +148,9 @@ describe(
     after(async () => {
       if (!userId) return;
       // Invoices and their children cascade from the user
-      await mod.prisma.user.delete({ where: { id: userId } });
+      await mod.prisma.user.deleteMany({
+        where: { id: { in: [userId, otherUserId].filter(Boolean) } },
+      });
     });
 
     /** INV-2605 as it actually went out: £3,748.13 */
@@ -265,7 +279,7 @@ describe(
     });
 
     it("refuses a clientId that isn't the user's", async () => {
-      const result = await createDraft(inv2605("not-a-real-client"));
+      const result = await createDraft(inv2605(otherClientId));
       assert.match(result.error ?? "", /No saved client/);
     });
 
@@ -419,11 +433,76 @@ describe(
     });
 
     it("refuses to update someone else's invoice", async () => {
-      const result = await updateDraft({
-        invoiceId: "not-a-real-invoice",
-        showName: "Hijacked",
+      const theirs = mod.buildInvoiceTools({
+        userId: otherUserId,
+        email: "other@example.test",
+        user: profile,
+        profileComplete: true,
+        currency: "GBP",
+        sym: "£",
       });
-      assert.match(result.error ?? "", /not found/i);
+      const { invoiceId } = (await theirs.createInvoiceDraft.execute!(
+        mod.createInvoiceDraftInput.parse(inv2605(otherClientId)) as never,
+        { toolCallId: "test", messages: [] } as never,
+      )) as ToolResult;
+      const before = await stored(invoiceId!);
+
+      for (const change of [
+        { showName: "Hijacked" },
+        { days: [{ date: "2026-09-10", type: "work" }] },
+      ]) {
+        const result = await updateDraft({ invoiceId, ...change });
+        assert.match(result.error ?? "", /not found/i);
+      }
+      assert.deepEqual(await stored(invoiceId!), before);
+    });
+
+    it("keeps both changes when two updates land together", async () => {
+      const { invoiceId } = await createDraft(inv2605());
+      const results = await Promise.all([
+        updateDraft({
+          invoiceId,
+          days: [{ date: "2026-09-10", type: "work" }],
+        }),
+        updateDraft({
+          invoiceId,
+          expenses: [{ description: "Taxi", unitPrice: 20 }],
+        }),
+      ]);
+      assert.ok(results.every((r) => r.success));
+
+      const invoice = await stored(invoiceId!);
+      assert.equal(invoice.items.length, 5);
+      assert.equal(invoice.days.length, 1);
+      assert.equal(invoice.customExpenseEntries.length, 1);
+      // One work day (525) with its per diem (50) and the taxi (20)
+      assert.equal(Number(invoice.totalAmount), 595);
+    });
+
+    it("won't update a draft that was sent while it waited", async () => {
+      const { invoiceId } = await createDraft(inv2605());
+      for (const change of [
+        { showName: "Too late" },
+        { days: [{ date: "2026-09-10", type: "work" }] },
+      ]) {
+        await mod.prisma.invoice.update({
+          where: { id: invoiceId },
+          data: { status: "draft" },
+        });
+        let update: Promise<ToolResult> | undefined;
+        await mod.prisma.$transaction(async (tx) => {
+          await tx.invoice.update({
+            where: { id: invoiceId },
+            data: { status: "sent" },
+          });
+          update = updateDraft({ invoiceId, ...change });
+          await new Promise((resolve) => setTimeout(resolve, 500));
+        });
+        assert.match((await update!).error ?? "", /can't be edited here/);
+      }
+      const invoice = await stored(invoiceId!);
+      assert.equal(invoice.showName, "Triplemania 34");
+      assert.equal(Number(invoice.totalAmount), 3748.13);
     });
 
     it("refuses to create anything until the profile is complete", async () => {

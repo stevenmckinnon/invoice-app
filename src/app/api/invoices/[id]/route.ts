@@ -5,9 +5,11 @@ import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { termsFromClient } from "@/lib/billing";
 import {
+  clearBilling,
   clientTermsSelect,
   dayBillingWrites,
   invoiceDaysSchema,
+  lockDraft,
   parseStoredTerms,
 } from "@/lib/day-invoice";
 import { prisma } from "@/lib/db";
@@ -138,12 +140,12 @@ export const PUT = async (req: NextRequest, context: RouteContext) => {
 
     // Replace the related records and update the invoice atomically, so a
     // failed update can't leave the invoice with its children deleted
-    const [, , , , updated] = await prisma.$transaction([
-      prisma.invoiceLineItem.deleteMany({ where: { invoiceId: id } }),
-      prisma.overtimeEntry.deleteMany({ where: { invoiceId: id } }),
-      prisma.customExpenseEntry.deleteMany({ where: { invoiceId: id } }),
-      prisma.invoiceDay.deleteMany({ where: { invoiceId: id } }),
-      prisma.invoice.update({
+    const updated = await prisma.$transaction(async (tx) => {
+      if (!(await lockDraft(tx, id, session.user.id))) return null;
+      await clearBilling(tx, id);
+      // The body is the whole invoice: an optional field left out is empty,
+      // not unchanged (Prisma skips `undefined`)
+      return tx.invoice.update({
         where: { id, userId: session.user.id },
         data: {
           invoiceNumber: pdfInput.invoiceNumber,
@@ -152,25 +154,25 @@ export const PUT = async (req: NextRequest, context: RouteContext) => {
           fullName: pdfInput.fullName,
           email: pdfInput.email,
           addressLine1: pdfInput.addressLine1,
-          addressLine2: pdfInput.addressLine2,
+          addressLine2: pdfInput.addressLine2 ?? null,
           city: pdfInput.city,
-          state: pdfInput.state,
+          state: pdfInput.state ?? null,
           postalCode: pdfInput.postalCode,
           country: pdfInput.country,
           clientId: parsed.clientId,
-          clientName: pdfInput.clientName,
-          clientAddress1: pdfInput.clientAddress1,
-          clientAddress2: pdfInput.clientAddress2,
-          clientCity: pdfInput.clientCity,
-          clientState: pdfInput.clientState,
-          clientPostalCode: pdfInput.clientPostalCode,
-          clientCountry: pdfInput.clientCountry,
-          attentionTo: pdfInput.attentionTo,
+          clientName: pdfInput.clientName ?? null,
+          clientAddress1: pdfInput.clientAddress1 ?? null,
+          clientAddress2: pdfInput.clientAddress2 ?? null,
+          clientCity: pdfInput.clientCity ?? null,
+          clientState: pdfInput.clientState ?? null,
+          clientPostalCode: pdfInput.clientPostalCode ?? null,
+          clientCountry: pdfInput.clientCountry ?? null,
+          attentionTo: pdfInput.attentionTo ?? null,
           iban: pdfInput.iban ?? "",
           swiftBic: pdfInput.swiftBic ?? "",
-          accountNumber: pdfInput.accountNumber,
-          sortCode: pdfInput.sortCode,
-          bankAddress: pdfInput.bankAddress,
+          accountNumber: pdfInput.accountNumber ?? null,
+          sortCode: pdfInput.sortCode ?? null,
+          bankAddress: pdfInput.bankAddress ?? null,
           dateOfBirth: pdfInput.dateOfBirth
             ? parseDate(pdfInput.dateOfBirth as any)
             : null,
@@ -181,12 +183,18 @@ export const PUT = async (req: NextRequest, context: RouteContext) => {
             parsed.status || "draft",
             new Date(),
           ),
-          notes: pdfInput.notes,
+          notes: pdfInput.notes ?? null,
           ...dayBilling,
         },
         select: { id: true, invoiceNumber: true },
-      }),
-    ]);
+      });
+    });
+    if (!updated) {
+      return NextResponse.json(
+        { error: LOCKED_BILLING_MESSAGE },
+        { status: 409 },
+      );
+    }
 
     return NextResponse.json(
       { id: updated.id, invoiceNumber: updated.invoiceNumber },

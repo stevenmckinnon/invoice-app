@@ -238,6 +238,60 @@ describe(
       assert.equal(await stored(id), null);
     });
 
+    it("clears the optional fields a draft edit leaves out", async () => {
+      const full = {
+        addressLine2: "Flat 2",
+        clientAddress1: "1 Old Road",
+        clientAddress2: "Unit 9",
+        attentionTo: "Sam",
+        bankAddress: "1 Bank Street",
+        notes: "PO 4471",
+      };
+      const id = (await (await post(body(full))).json()).id as string;
+      assert.equal((await stored(id))?.clientAddress2, "Unit 9");
+
+      // The editor leaves an emptied field out of the body altogether
+      assert.equal((await put(id, body())).status, 200);
+      const after = await stored(id);
+      for (const field of Object.keys(full) as Array<keyof typeof full>) {
+        assert.equal(after?.[field], null, field);
+      }
+    });
+
+    it("bills a draft once when two edits land together", async () => {
+      const id = await make("draft");
+      for (let round = 0; round < 3; round++) {
+        const results = await Promise.all([
+          put(id, body({ days: [{ date: "2026-09-10", type: "work" }] })),
+          put(id, body({ days: [{ date: "2026-09-11", type: "work" }] })),
+        ]);
+        assert.deepEqual(results.map((r) => r.status), [200, 200]);
+        assert.equal(
+          await mod.prisma.invoiceLineItem.count({ where: { invoiceId: id } }),
+          5,
+        );
+        assert.equal(
+          await mod.prisma.invoiceDay.count({ where: { invoiceId: id } }),
+          1,
+        );
+      }
+    });
+
+    it("refuses an edit that was waiting while the invoice was sent", async () => {
+      const id = await make("draft");
+      let edit: ReturnType<typeof put> | undefined;
+      await mod.prisma.$transaction(async (tx) => {
+        await tx.invoice.update({ where: { id }, data: { status: "sent" } });
+        // Reads the draft as it was, then has to wait for this transaction
+        edit = put(id, body({ showName: "Too late" }));
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      });
+      assert.equal((await edit!).status, 409);
+      const after = await stored(id);
+      assert.equal(after?.status, "sent");
+      assert.equal(after?.showName, "Triplemania 34");
+    });
+
     it("takes notes on an issued invoice", async () => {
       const id = await make("paid");
       assert.equal((await patch(id, { notes: "PO 4471" })).status, 200);
