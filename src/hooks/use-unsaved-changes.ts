@@ -6,6 +6,9 @@ import { useRouter } from "next/navigation";
 
 import { leavingHref } from "@/lib/leave-guard";
 
+/** Marks the copied history entry, so a reload on it is recognised */
+const COPY = { caleyLeaveCopy: true };
+
 /** The pending leave was the browser's Back button */
 const BACK = Symbol("back");
 
@@ -26,7 +29,11 @@ const BACK = Symbol("back");
  */
 export const useUnsavedChanges = (
   dirty: boolean,
-  { onLeave }: { onLeave?: () => void } = {},
+  { onLeave, home }: {
+    onLeave?: () => void;
+    /** Where Back's Leave goes when this page is the tab's first */
+    home: string;
+  },
 ) => {
   const router = useRouter();
   const [pending, setPending] = useState<string | typeof BACK | null>(null);
@@ -38,6 +45,8 @@ export const useUnsavedChanges = (
   });
   // A copy of this entry is on the history stack, for Back to land on
   const guarded = useRef(false);
+  // This page opened the tab, so there is nothing behind it to go back to
+  const first = useRef(false);
   // Saved, or the person chose to leave: nothing asks any more
   const done = useRef(false);
 
@@ -83,8 +92,13 @@ export const useUnsavedChanges = (
   // state on a native pushState, so Back to it is a no-op for the router
   useEffect(() => {
     if (!dirty || guarded.current || done.current) return;
-    window.history.pushState(null, "", window.location.href);
+    // Reloaded on the copy: a second one would leave Back this page to land on
+    if (!window.history.state?.caleyLeaveCopy) {
+      window.history.pushState({ ...COPY }, "", window.location.href);
+    }
     guarded.current = true;
+    // A push drops whatever was ahead, so two entries are this page and its copy
+    first.current = window.history.length === 2;
   }, [dirty]);
 
   useEffect(() => {
@@ -95,6 +109,7 @@ export const useUnsavedChanges = (
         setPending(BACK);
       } else {
         // The work was undone or saved since: Back goes where it was going
+        // (nowhere, on the tab's first page, as it would have without a copy)
         window.history.back();
       }
     };
@@ -114,7 +129,7 @@ export const useUnsavedChanges = (
 
   const keepEditing = useCallback(() => {
     if (pending === BACK) {
-      window.history.pushState(null, "", window.location.href);
+      window.history.pushState({ ...COPY }, "", window.location.href);
       guarded.current = true;
     }
     setPending(null);
@@ -127,11 +142,12 @@ export const useUnsavedChanges = (
     onLeaveRef.current?.();
     if (target === BACK) {
       done.current = true;
-      window.history.back();
+      if (first.current) router.replace(home);
+      else window.history.back();
     } else {
       finish(target);
     }
-  }, [pending, finish]);
+  }, [pending, finish, router, home]);
 
   return {
     /** Whether a leave is waiting on the person's answer */

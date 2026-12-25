@@ -1,5 +1,5 @@
 "use client";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Calendar01Icon } from "@hugeicons/core-free-icons";
@@ -39,7 +39,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useProfile, useUpdateProfile } from "@/hooks/use-profile";
+import { type Profile, useProfile, useUpdateProfile } from "@/hooks/use-profile";
+import { keepTyped } from "@/lib/profile-form";
 import { hasBankDetails } from "@/lib/profile-readiness";
 
 const CURRENCY_ITEMS = [
@@ -98,6 +99,46 @@ const profileSchema = z
 
 type ProfileFormValues = z.infer<typeof profileSchema>;
 
+const NO_DETAILS: ProfileFormValues = {
+  firstName: "",
+  lastName: "",
+  email: "",
+  addressLine1: "",
+  addressLine2: "",
+  city: "",
+  state: "",
+  postalCode: "",
+  country: "",
+  dateOfBirth: "",
+  iban: "",
+  swiftBic: "",
+  accountNumber: "",
+  sortCode: "",
+  bankAddress: "",
+  currency: "GBP",
+};
+
+const formValues = (profile: Profile): ProfileFormValues => ({
+  firstName: profile.firstName || "",
+  lastName: profile.lastName || "",
+  email: profile.email || "",
+  addressLine1: profile.addressLine1 || "",
+  addressLine2: profile.addressLine2 || "",
+  city: profile.city || "",
+  state: profile.state || "",
+  postalCode: profile.postalCode || "",
+  country: profile.country || "",
+  dateOfBirth: profile.dateOfBirth
+    ? new Date(profile.dateOfBirth).toISOString().slice(0, 10)
+    : "",
+  iban: profile.iban || "",
+  swiftBic: profile.swiftBic || "",
+  accountNumber: profile.accountNumber || "",
+  sortCode: profile.sortCode || "",
+  bankAddress: profile.bankAddress || "",
+  currency: profile.currency || "GBP",
+});
+
 export default function ProfilePage() {
   const {
     data: profile,
@@ -111,59 +152,31 @@ export default function ProfilePage() {
 
   const form = useForm<ProfileFormValues>({
     resolver: zodResolver(profileSchema),
-    defaultValues: {
-      firstName: "",
-      lastName: "",
-      email: "",
-      addressLine1: "",
-      addressLine2: "",
-      city: "",
-      state: "",
-      postalCode: "",
-      country: "",
-      dateOfBirth: "",
-      iban: "",
-      swiftBic: "",
-      accountNumber: "",
-      sortCode: "",
-      bankAddress: "",
-      currency: "GBP",
-    },
+    defaultValues: NO_DETAILS,
   });
+
+  // What the form last matched: the copy it loaded, or what was saved. A
+  // field that differs from it has been typed in since
+  const matched = useRef<ProfileFormValues>(NO_DETAILS);
 
   useEffect(() => {
     if (!profile) return;
-    form.reset({
-      firstName: profile.firstName || "",
-      lastName: profile.lastName || "",
-      email: profile.email || "",
-      addressLine1: profile.addressLine1 || "",
-      addressLine2: profile.addressLine2 || "",
-      city: profile.city || "",
-      state: profile.state || "",
-      postalCode: profile.postalCode || "",
-      country: profile.country || "",
-      dateOfBirth: profile.dateOfBirth
-        ? new Date(profile.dateOfBirth).toISOString().slice(0, 10)
-        : "",
-      iban: profile.iban || "",
-      swiftBic: profile.swiftBic || "",
-      accountNumber: profile.accountNumber || "",
-      sortCode: profile.sortCode || "",
-      bankAddress: profile.bankAddress || "",
-      currency: profile.currency || "GBP",
-    });
+    const fresh = formValues(profile);
+    form.reset(
+      keepTyped({ fresh, base: matched.current, current: form.getValues() }),
+    );
+    matched.current = fresh;
   }, [profile, form]);
 
   const onSubmit = (values: ProfileFormValues) => {
     // Combine firstName and lastName to create fullName
     const fullName = `${values.firstName} ${values.lastName}`.trim();
 
-    updateProfileMutation.mutate({
-      ...values,
-      name: fullName,
-      fullName: fullName,
-    });
+    updateProfileMutation.mutate(
+      { ...values, name: fullName, fullName: fullName },
+      // The saved copy is read back next, and may come with more typed since
+      { onSuccess: () => (matched.current = values) },
+    );
   };
 
   if (loading) {
@@ -216,7 +229,7 @@ export default function ProfilePage() {
       <PageHeader title="Your details" />
 
       <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)}>
+        <form onSubmit={(event) => void form.handleSubmit(onSubmit)(event)}>
           {/* One surface, a hairlined section per group, the save in the
               quiet band at the foot */}
           <Card className="gap-0 py-0">

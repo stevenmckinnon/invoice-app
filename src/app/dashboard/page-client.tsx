@@ -171,7 +171,8 @@ export default function Home() {
     0,
   );
 
-  const currentMonthInvoices = inMonth(fyInvoices, monthKey(today));
+  // By calendar month, which in April runs across two tax years
+  const currentMonthInvoices = inMonth(invoices, monthKey(today));
   const currentMonthRevenue = isCurrentFy
     ? sumOf(issued(currentMonthInvoices))
     : 0;

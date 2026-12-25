@@ -26,7 +26,7 @@ export const deriveOvertimeHourlyRate = (
 ): number => {
   const workDaysItem = items.find((it) => it.description === WORK_DAYS_ITEM);
   return workDaysItem && workDaysItem.unitPrice > 0
-    ? workDaysItem.unitPrice * 0.1
+    ? workDaysItem.unitPrice / 10
     : 0;
 };
 

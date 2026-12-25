@@ -12,12 +12,15 @@
 import { tool } from "ai";
 import { z } from "zod";
 
+import { shiftDays, startOfUkDay } from "@/lib/calendar-date";
 import { prisma } from "@/lib/db";
+import { isCalendarDate } from "@/lib/input-limits";
 import { formatCurrency } from "@/lib/utils";
 
 const isoDate = z
   .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/, "Must be an ISO date (YYYY-MM-DD)");
+  .regex(/^\d{4}-\d{2}-\d{2}$/, "Must be an ISO date (YYYY-MM-DD)")
+  .refine(isCalendarDate, "Must be a real ISO date (YYYY-MM-DD)");
 
 export const invoiceTotalsInput = z.object({
   from: isoDate.describe("First day of the period, inclusive"),
@@ -110,14 +113,21 @@ export const summariseTotals = (rows: StatusTotalRow[]): CurrencyTotals[] => {
 };
 
 /**
- * Invoice dates and paid dates are compared as UTC days, as invoice dates are
- * stored: `to` is inclusive, so the range ends at the start of the next day.
+ * `to` is inclusive, so the range ends at the start of the next day. Invoice
+ * dates are stored as UTC days and compared as them. A paid date is a moment:
+ * it belongs to the UK day it happened on, so a payment marked just after
+ * midnight in summer counts in the month the dashboard puts it in.
  */
-export const dayRange = (from: string, to: string) => {
-  const start = new Date(`${from}T00:00:00Z`);
-  const end = new Date(`${to}T00:00:00Z`);
-  end.setUTCDate(end.getUTCDate() + 1);
-  return { gte: start, lt: end };
+export const dayRange = (
+  from: string,
+  to: string,
+  dateField: "invoiceDate" | "paidAt" = "invoiceDate",
+) => {
+  const startOf =
+    dateField === "paidAt"
+      ? startOfUkDay
+      : (day: string) => new Date(`${day}T00:00:00Z`);
+  return { gte: startOf(from), lt: startOf(shiftDays(to, 1)) };
 };
 
 export const buildInvoiceTotalsTool = ({ userId }: { userId: string }) => ({
@@ -146,7 +156,7 @@ export const buildInvoiceTotalsTool = ({ userId }: { userId: string }) => ({
         where: {
           userId,
           status: { not: "void" },
-          [dateField]: dayRange(from, to),
+          [dateField]: dayRange(from, to, dateField),
           ...(clientId && { clientId }),
         },
         _sum: { totalAmount: true },

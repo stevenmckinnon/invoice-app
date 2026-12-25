@@ -22,7 +22,11 @@ import {
   hasBankDetails,
 } from "@/lib/profile-readiness";
 import { requireSession } from "@/lib/require-session";
-import { readJson, routeError } from "@/lib/route-error";
+import { RequestError, readJson, routeError } from "@/lib/route-error";
+
+const replacedBy = (invoiceNumber: string) =>
+  `This invoice has already been replaced by ${invoiceNumber}.`;
+const PENCIL_CONFIRMED = "This pencil is already confirmed.";
 
 export const POST = async (req: NextRequest) => {
   // Kept outside the try so a duplicate-number failure can name it
@@ -83,9 +87,7 @@ export const POST = async (req: NextRequest) => {
     }
     if (original?.corrections[0]) {
       return NextResponse.json(
-        {
-          error: `This invoice has already been replaced by ${original.corrections[0].invoiceNumber}.`,
-        },
+        { error: replacedBy(original.corrections[0].invoiceNumber) },
         { status: 409 },
       );
     }
@@ -101,7 +103,7 @@ export const POST = async (req: NextRequest) => {
     }
     if (hold?.invoiceId) {
       return NextResponse.json(
-        { error: "This pencil is already confirmed." },
+        { error: PENCIL_CONFIRMED },
         { status: 409 },
       );
     }
@@ -130,8 +132,24 @@ export const POST = async (req: NextRequest) => {
     // A correction always starts as a draft
     const createdStatus = original ? "draft" : parsed.status || "draft";
 
-    // One transaction: the original can't be voided without its replacement
+    // One transaction: the original can't be voided without its replacement.
+    // The checks above were read before it, so two requests at once can both
+    // pass them; each is made again here, where the second has to wait.
     const created = await prisma.$transaction(async (tx) => {
+      if (original) {
+        // Voiding it first holds its row until this transaction ends
+        await tx.invoice.update({
+          where: { id: original.id },
+          data: { status: "void" },
+        });
+        const standing = await tx.invoice.findFirst({
+          where: { correctsId: original.id, status: { not: "void" } },
+          select: { invoiceNumber: true },
+        });
+        if (standing) {
+          throw new RequestError(replacedBy(standing.invoiceNumber), 409);
+        }
+      }
       const invoice = await tx.invoice.create({
       data: {
         userId: session.user.id,
@@ -155,17 +173,12 @@ export const POST = async (req: NextRequest) => {
       },
       select: { id: true, invoiceNumber: true },
       });
-      if (original) {
-        await tx.invoice.update({
-          where: { id: original.id },
-          data: { status: "void" },
-        });
-      }
       if (hold) {
-        await tx.hold.update({
-          where: { id: hold.id },
+        const linked = await tx.hold.updateMany({
+          where: { id: hold.id, userId: session.user.id, invoiceId: null },
           data: { invoiceId: invoice.id },
         });
+        if (linked.count === 0) throw new RequestError(PENCIL_CONFIRMED, 409);
       }
       return invoice;
     });

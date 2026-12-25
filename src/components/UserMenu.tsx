@@ -6,6 +6,7 @@ import {
 } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 import Link from "next/link";
+import { toast } from "sonner";
 
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -50,16 +51,20 @@ export const UserMenu = ({
   const forgetPerson = useForgetPerson();
 
   const handleSignOut = async () => {
-    forgetPerson();
-    try {
-      await signOut();
-      // Use window.location for a hard redirect to ensure session is cleared
-      window.location.href = "/auth/signin";
-    } catch (error) {
-      console.error("Error signing out:", error);
-      // Even if signOut fails, redirect to signin
-      window.location.href = "/auth/signin";
+    // A refusal comes back as `error`; a request that never arrives throws
+    const failed = await signOut().then(
+      ({ error }) => error !== null,
+      () => true,
+    );
+    if (failed) {
+      toast.error("You're still signed in", {
+        description: "Signing out didn't work. Check your connection and try again.",
+      });
+      return;
     }
+    forgetPerson();
+    // A hard redirect, so nothing of the session is left in memory
+    window.location.href = "/auth/signin";
   };
 
   // The tint is keyed on the id so renaming yourself keeps your colour

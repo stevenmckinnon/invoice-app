@@ -14,7 +14,7 @@ export const SITE_OWNER = {
   /** From the footer's "made in Scotland" */
   GOVERNING_LAW: "Scotland",
   /** When these versions of the privacy policy, terms and cookie page apply */
-  EFFECTIVE_DATE: "20 December 2026",
+  EFFECTIVE_DATE: "25 December 2026",
 } as const;
 
 export const { CONTROLLER_NAME, CONTACT_EMAIL, GOVERNING_LAW, EFFECTIVE_DATE } =

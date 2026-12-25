@@ -7,14 +7,15 @@ import type { Metadata } from "next";
 export const metadata: Metadata = {
   title: "Cookies",
   description:
-    "The two cookies Caley sets to keep you signed in, and the preferences it remembers in your browser.",
+    "The two cookies Caley sets to keep you signed in, and what else it keeps in your browser.",
 };
 
 // What's listed here is everything the web app sets, as of the date in
 // effect: the cookies come from better-auth (src/lib/auth.ts: the session
 // token, and the signed cookie cache, `session.cookieCache`), the storage
-// keys from next-themes (`theme`), use-rail-expanded.ts, ChatProvider.tsx and
-// PdfPreviewDialog.tsx. Add a cookie or key, add it here.
+// keys from next-themes (`theme`), use-rail-expanded.ts, ChatProvider.tsx,
+// PdfPreviewDialog.tsx, ConfirmStatusDialog.tsx and editor-draft.ts. Add a
+// cookie or key, add it here; cookies.test.ts looks for the keys.
 const COOKIES = [
   {
     name: "better-auth.session_token",
@@ -36,11 +37,19 @@ const STORAGE = [
   },
   {
     name: "caley-chat-session",
-    what: "The assistant conversation you have open, so a refresh doesn't lose it. Cleared when you start a new chat.",
+    what: "The assistant conversation you have open, so a refresh doesn't lose it. Cleared when you start a new chat, sign out or delete your account.",
   },
   {
     name: "caley-pdf-template",
     what: "The PDF template you last previewed.",
+  },
+  {
+    name: "caley-skip-lock-confirm",
+    what: "That you ticked “Don't ask again” when marking an invoice as sent.",
+  },
+  {
+    name: "caley-invoice-draft",
+    what: "An invoice you've started and not saved, so a refresh doesn't lose it. Kept for that tab only, and cleared when you save it, leave it, sign out, delete your account or close the tab.",
   },
 ];
 
@@ -65,8 +74,8 @@ export default function CookiesPage() {
       title="Cookies"
       summary={
         <>
-          Caley sets two cookies, both to keep you signed in, and remembers a
-          few preferences in your browser. Nothing tracks you or shows you
+          Caley sets two cookies, both to keep you signed in, and keeps a few
+          preferences and unfinished work in your browser. Nothing tracks you or shows you
           adverts, so there&apos;s no cookie banner.
         </>
       }
@@ -89,10 +98,10 @@ export default function CookiesPage() {
       </section>
 
       <section>
-        <h2>Preferences kept in your browser</h2>
+        <h2>Kept in your browser</h2>
         <p>
-          These are saved in your browser&apos;s local storage, not sent to
-          Caley&apos;s server, and stay until you clear them.
+          These are saved in your browser&apos;s own storage. Unless it says
+          otherwise below, each stays until you clear it.
         </p>
         {STORAGE.map((item) => (
           <Entry key={item.name} name={item.name}>
