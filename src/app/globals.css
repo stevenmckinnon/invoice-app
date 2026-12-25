@@ -47,7 +47,6 @@
      foreground         ink: text and money        0.215 0.012 60 / 0.953 0.0055 82
      foreground-2 NEW   secondary text             0.43 0.012 62 / 0.8 0.008 80
      muted-foreground   meta, placeholders         0.53 0.011 64 / 0.69 0.009 78
-       (= foreground-3)
      border             hairline inside surfaces   0.918 0.0065 76 / 0.285 0.007 66
      input              control edge, strong rule  0.862 0.008 76 / 0.355 0.008 66
      primary            the one accent, FIXED      0.51 0.1606 245 / 0.6692 0.1607 245
@@ -68,11 +67,9 @@
      bar          NEW   revenue bars               0.86 0.011 72 / 0.36 0.008 66
      hatch        NEW   months still to come       0.89 0.008 76 / 0.29 0.007 66
      sidebar*           the rail: sits on the canvas, so sidebar = background
-     ink, ink-*         UNCHANGED: the fixed dark brand block of the
-                        marketing pages, not text. Text ink is `foreground`.
 
    Day marks (utilities below): day-work (primary), day-travel (primary
-   hatch on tint with a primary-line edge), day-dark (graphite), and the
+   hatch on tint with a primary-line edge), dark days (bg-day-dark, graphite), and the
    overtime mark is a 3px foreground dot above the day.
 
    Shadows (Tailwind: shadow-*)
@@ -121,8 +118,6 @@
   /* 75%, not the mockup's 55%: at 55% the travel mark's edge measured
      2.3:1 against the surface, under the 3:1 a meaningful graphic needs */
   --primary-line: oklch(0.51 0.1606 245 / 0.75);
-  --secondary: oklch(0.948 0.0068 76);
-  --secondary-foreground: oklch(0.215 0.012 60);
   /* Quiet fill. muted-foreground still clears 4.5:1 on it (4.54) */
   --muted: oklch(0.948 0.0068 76);
   --muted-foreground: oklch(0.53 0.011 64);
@@ -142,20 +137,8 @@
   --day-dark-foreground: oklch(0.97 0.004 80);
   --bar: oklch(0.86 0.011 72);
   --hatch: oklch(0.89 0.008 76);
-  --chart-1: oklch(0.51 0.1606 245);
-  --chart-2: oklch(0.6907 0.1554 160.3454);
-  --chart-3: oklch(0.8214 0.16 82.5337);
-  --chart-4: oklch(0.7064 0.1822 151.7125);
-  --chart-5: oklch(0.5919 0.2186 10.5826);
   /* The rail sits straight on the canvas: no frame, no inset panel */
   --sidebar: oklch(0.962 0.0068 76);
-  --sidebar-foreground: oklch(0.215 0.012 60);
-  --sidebar-primary: oklch(0.51 0.1606 245);
-  --sidebar-primary-foreground: oklch(0.995 0 0);
-  --sidebar-accent: oklch(0.215 0.012 60 / 0.05);
-  --sidebar-accent-foreground: oklch(0.215 0.012 60);
-  --sidebar-border: oklch(0.918 0.0065 76);
-  --sidebar-ring: oklch(0.51 0.1606 245);
   --font-sans:
     var(--font-instrument-sans), ui-sans-serif, system-ui, -apple-system,
     Segoe UI, Roboto, Helvetica Neue, Arial, "Apple Color Emoji",
@@ -182,19 +165,6 @@
     inset 0 1px 0 oklch(1 0 0 / 0.16), inset 0 -1px 0 oklch(0 0 0 / 0.1),
     0 0 0 1px oklch(0.42 0.15 245), 0 1px 2px rgb(60 40 20 / 0.16);
   --shadow-control: 0 0 0 1px var(--input), 0 1px 1px rgb(60 40 20 / 0.035);
-
-  /* Full-bleed dark brand blocks on the marketing pages (the bento hero
-     card, the closing CTA). Not text: the app's text ink is --foreground.
-     Deliberately not redeclared in `.dark`: these blocks are a brand
-     constant, identical in both themes. Being fixed, they land below the
-     dark canvas, so in dark mode they recede; the bento card carries
-     `dark:border-border` in its JSX for that reason. */
-  --ink: oklch(0.145 0.008 83);
-  --ink-foreground: oklch(1 0 0);
-  --ink-muted: oklch(0.708 0.014 83);
-  /* Ink surfaces are dark in both themes, so they take the dark-mode blue:
-     6.65:1 on ink, where the light-mode 0.51 blue is a dull 3.55:1. */
-  --ink-accent: oklch(0.6692 0.1607 245.011);
 }
 
 .dark {
@@ -218,8 +188,6 @@
   --primary-foreground: oklch(0.17 0.03 245);
   --primary-tint: oklch(0.6692 0.1607 245 / 0.16);
   --primary-line: oklch(0.6692 0.1607 245 / 0.7);
-  --secondary: oklch(0.255 0.007 66);
-  --secondary-foreground: oklch(0.953 0.0055 82);
   /* Lighter than the card, unlike --inset: a quiet fill must still show
      where nothing draws an edge round it */
   --muted: oklch(0.255 0.007 66);
@@ -241,19 +209,7 @@
   --day-dark-foreground: oklch(0.97 0.004 80);
   --bar: oklch(0.36 0.008 66);
   --hatch: oklch(0.29 0.007 66);
-  --chart-1: oklch(0.6692 0.1607 245);
-  --chart-2: oklch(0.6907 0.1554 160.3454);
-  --chart-3: oklch(0.8214 0.16 82.5337);
-  --chart-4: oklch(0.7064 0.1822 151.7125);
-  --chart-5: oklch(0.5919 0.2186 10.5826);
   --sidebar: oklch(0.172 0.0058 66);
-  --sidebar-foreground: oklch(0.953 0.0055 82);
-  --sidebar-primary: oklch(0.6692 0.1607 245);
-  --sidebar-primary-foreground: oklch(0.17 0.03 245);
-  --sidebar-accent: oklch(0.953 0.0055 82 / 0.05);
-  --sidebar-accent-foreground: oklch(0.953 0.0055 82);
-  --sidebar-border: oklch(0.285 0.007 66);
-  --sidebar-ring: oklch(0.6692 0.1607 245);
 
   --edge: oklch(1 0 0 / 0.075);
   --edge-hi: oklch(1 0 0 / 0.05);
@@ -276,7 +232,6 @@
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-foreground-2: var(--foreground-2);
-  --color-foreground-3: var(--muted-foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
   --color-popover: var(--popover);
@@ -291,8 +246,6 @@
   --color-primary-foreground: var(--primary-foreground);
   --color-primary-tint: var(--primary-tint);
   --color-primary-line: var(--primary-line);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
@@ -309,25 +262,7 @@
   --color-day-dark: var(--day-dark);
   --color-day-dark-foreground: var(--day-dark-foreground);
   --color-bar: var(--bar);
-  --color-hatch: var(--hatch);
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
   --color-sidebar: var(--sidebar);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-ring: var(--sidebar-ring);
-
-  --color-ink: var(--ink);
-  --color-ink-foreground: var(--ink-foreground);
-  --color-ink-muted: var(--ink-muted);
-  --color-ink-accent: var(--ink-accent);
 
   --font-sans: var(--font-sans);
   --font-mono: var(--font-mono);
@@ -427,9 +362,6 @@
   );
   box-shadow: inset 0 0 0 1px var(--primary-line);
 }
-@utility day-dark {
-  background-color: var(--day-dark);
-}
 
 /* A section inside one surface: sections are divided by hairlines rather
    than stacked as cards. Card's CardSection uses this. */
@@ -522,194 +454,6 @@ button {
   }
 }
 
-/* Page transitions via View Transitions API */
-@keyframes page-enter {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes page-exit {
-  from {
-    opacity: 1;
-    transform: translateY(0);
-  }
-  to {
-    opacity: 0;
-    transform: translateY(-6px);
-  }
-}
-
-@keyframes slide-in-from-right {
-  from {
-    opacity: 0;
-    transform: translateX(24px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-@keyframes slide-out-to-left {
-  from {
-    opacity: 1;
-    transform: translateX(0);
-  }
-  to {
-    opacity: 0;
-    transform: translateX(-24px);
-  }
-}
-
-@keyframes slide-in-from-left {
-  from {
-    opacity: 0;
-    transform: translateX(-24px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-@keyframes slide-out-to-right {
-  from {
-    opacity: 1;
-    transform: translateX(0);
-  }
-  to {
-    opacity: 0;
-    transform: translateX(24px);
-  }
-}
-
-/* Default: fade + subtle slide up */
-::view-transition-new(root) {
-  animation: page-enter 200ms ease-out;
-}
-
-::view-transition-old(root) {
-  animation: page-exit 200ms ease-in;
-}
-
-/* Forward navigation (e.g. list → detail): slide in from right */
-:root:active-view-transition-type(forward) {
-  &::view-transition-new(root) {
-    animation: slide-in-from-right 240ms ease-out;
-  }
-  &::view-transition-old(root) {
-    animation: slide-out-to-left 240ms ease-in;
-  }
-}
-
-/* Back navigation (e.g. detail → list): slide in from left */
-:root:active-view-transition-type(back) {
-  &::view-transition-new(root) {
-    animation: slide-in-from-left 240ms ease-out;
-  }
-  &::view-transition-old(root) {
-    animation: slide-out-to-right 240ms ease-in;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  ::view-transition-new(root),
-  ::view-transition-old(root) {
-    animation: none;
-  }
-}
-
-/* Glassy Frame Effect */
-.glossy-frame {
-  position: relative;
-  border-radius: 16px;
-  overflow: hidden;
-  background: linear-gradient(
-    135deg,
-    rgba(255, 255, 255, 0.1) 0%,
-    rgba(255, 255, 255, 0.05) 50%,
-    rgba(255, 255, 255, 0.1) 100%
-  );
-  padding: 12px;
-  backdrop-filter: blur(20px);
-  -webkit-backdrop-filter: blur(20px);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-bottom: none;
-  box-shadow:
-    0 8px 32px rgba(0, 0, 0, 0.1),
-    0 4px 16px rgba(0, 0, 0, 0.05),
-    inset 0 1px 0 rgba(255, 255, 255, 0.1);
-  /* Crop the bottom of the image */
-  height: 85%;
-}
-
-.glossy-frame::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 1px;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(255, 255, 255, 0.4) 50%,
-    transparent 100%
-  );
-  z-index: 1;
-}
-
-.glossy-frame img {
-  width: 100%;
-  height: auto;
-  display: block;
-  /* Ensure the image fills the container and crops from bottom */
-  object-fit: cover;
-  object-position: top;
-}
-
-/* Dark mode adjustments for glassy frame */
-.dark .glossy-frame {
-  background: linear-gradient(
-    135deg,
-    rgba(255, 255, 255, 0.05) 0%,
-    rgba(255, 255, 255, 0.02) 50%,
-    rgba(255, 255, 255, 0.05) 100%
-  );
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-bottom: none;
-  box-shadow:
-    0 8px 32px rgba(0, 0, 0, 0.3),
-    0 4px 16px rgba(0, 0, 0, 0.2),
-    inset 0 1px 0 rgba(255, 255, 255, 0.05);
-}
-
-/* The hero mockup is app UI shown at a distance, so it renders smaller than
-   life size. `zoom` does that honestly: it scales layout, so the frame sizes
-   itself to the result and nothing needs a magic height.
-
-   This deliberately does NOT scale on mobile. The previous rule used
-   `transform: scale(0.6)` with `width: 166.67%`, which takes the element out
-   of layout flow, so the frame needed a hardcoded `height: 638px` tuned to the
-   current content - already clipping by 4px, and silently cropping more the
-   moment a show name wrapped. It also restyled Tailwind utilities by class
-   name (`.zoom .grid-cols-3`, `.zoom .text-sm`) from an unlayered global,
-   which outranks the utilities the component actually declares.
-
-   Below 768px the mockup uses DemoDashboard's own responsive classes instead,
-   which is also what the real app does at that width. */
-@media (min-width: 768px) {
-  .zoom {
-    zoom: 70%;
-  }
-}
-
 /* Touch-specific row feedback. This block deliberately does NOT set a
    transition on button/a: being unlayered, it outranked every Tailwind
    `transition-*` utility and silently killed colour transitions below 768px. */
@@ -729,9 +473,7 @@ button {
    utilities; the only raw <input>s in the app are file pickers. */
 
 /* Normalize iOS date input appearance */
-input[type="date"],
-input[type="time"],
-input[type="datetime-local"] {
+input[type="date"] {
   -webkit-appearance: none;
   appearance: none;
   min-height: 2.5rem; /* Match h-10 */
@@ -744,16 +486,12 @@ input[type="datetime-local"] {
 
 /* iOS date picker icon styling */
 @media (min-width: 768px) {
-  input[type="date"],
-  input[type="time"],
-  input[type="datetime-local"] {
+  input[type="date"] {
     font-size: 0.875rem;
   }
 }
 
-input[type="date"]::-webkit-calendar-picker-indicator,
-input[type="time"]::-webkit-calendar-picker-indicator,
-input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+input[type="date"]::-webkit-calendar-picker-indicator {
   opacity: 1;
   cursor: pointer;
   padding: 0;

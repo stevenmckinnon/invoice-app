@@ -4,13 +4,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 export type Profile = {
-  id: string;
   name: string | null;
   firstName: string | null;
   lastName: string | null;
   email: string;
   fullName: string | null;
-  image: string | null;
   addressLine1: string | null;
   addressLine2: string | null;
   city: string | null;
@@ -26,7 +24,7 @@ export type Profile = {
   currency: string | null;
 };
 
-export type UpdateProfileInput = Partial<Omit<Profile, "id" | "image">> & {
+export type UpdateProfileInput = Partial<Profile> & {
   name?: string;
   fullName?: string;
 };

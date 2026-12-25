@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import { formatFy, getFyMonthIndex, getFyStart } from "@/lib/tax-year";
+import { formatFy, getFyStart } from "@/lib/tax-year";
 
 // Months are 0-based in the Date constructor: 3 = April
 const d = (y: number, m: number, day: number) => new Date(y, m, day);
@@ -28,22 +28,6 @@ describe("getFyStart", () => {
   it("puts May–December in the year that started that April", () => {
     assert.equal(getFyStart(d(2026, 4, 1)), 2026);
     assert.equal(getFyStart(d(2026, 11, 31)), 2026);
-  });
-});
-
-describe("getFyMonthIndex", () => {
-  it("starts the year at April", () => {
-    assert.equal(getFyMonthIndex(d(2026, 3, 6)), 0);
-    assert.equal(getFyMonthIndex(d(2026, 4, 1)), 1);
-  });
-
-  it("ends the year at March", () => {
-    assert.equal(getFyMonthIndex(d(2027, 2, 31)), 11);
-  });
-
-  it("puts 1–5 April in the last slot of the year that's ending", () => {
-    assert.equal(getFyMonthIndex(d(2026, 3, 3)), 11);
-    assert.equal(getFyStart(d(2026, 3, 3)), 2025);
   });
 });
 

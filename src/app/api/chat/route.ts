@@ -393,7 +393,6 @@ ${
         user,
         profileComplete,
         currency,
-        sym,
       }),
       ...buildInvoiceTotalsTool({ userId }),
       ...buildHoldTools({ userId }),

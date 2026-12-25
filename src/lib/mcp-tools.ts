@@ -90,7 +90,6 @@ export const createCaleyMcpServer = (
       user,
       profileComplete: isProfileComplete(user),
       currency,
-      sym: currency,
     });
   };
 

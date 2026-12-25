@@ -1,7 +1,7 @@
 "use client";
 import { BubbleChatIcon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
-import { LayoutGroup, motion } from "motion/react";
+import { motion } from "motion/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTheme } from "next-themes";
@@ -11,7 +11,6 @@ import CaleyLogo from "@/components/CaleyLogo";
 import { Button } from "@/components/ui/button";
 import { UserMenu } from "@/components/UserMenu";
 import { useHideOnScroll } from "@/hooks/use-hide-on-scroll";
-import { usePrefetchAppData } from "@/hooks/use-prefetch";
 import { useSession } from "@/lib/auth-client";
 import { cn } from "@/lib/utils";
 
@@ -20,37 +19,17 @@ import {
   useThemeTransition,
 } from "./ui/shadcn-io/theme-toggle-button";
 
-/** Order and labels mirror navItems (MobileBottomNav, AppRail). The
- *  Assistant isn't a link here: it's the chat button on the right */
-const navLinks = [
-  { href: "/dashboard", label: "Dashboard" },
-  { href: "/invoices", label: "Invoices" },
-  { href: "/clients", label: "Clients" },
-];
-
 export const AppHeader = ({ className }: { className?: string }) => {
   const { data: session, isPending } = useSession();
   // Resolved, not the setting: "system" says nothing about what's on screen
   const { resolvedTheme, setTheme } = useTheme();
   const pathname = usePathname();
   const { startTransition } = useThemeTransition();
-  const { prefetchInvoices, prefetchClients } = usePrefetchAppData();
   const isVisible = useHideOnScroll();
   const chatSession = useChatSessionOptional();
 
-  const prefetchByHref: Record<string, () => void> = {
-    "/dashboard": prefetchInvoices,
-    "/invoices": prefetchInvoices,
-    "/clients": prefetchClients,
-  };
-
   // Only the landing page earns the header's entrance animation
   const isLandingPage = pathname === "/";
-
-  const isNavLinkActive = (href: string) =>
-    href === "/dashboard"
-      ? pathname === "/dashboard"
-      : pathname.startsWith(href) && pathname !== "/invoices/new";
 
   const handleThemeToggle = () => {
     startTransition(() => {
@@ -99,47 +78,6 @@ export const AppHeader = ({ className }: { className?: string }) => {
           </span>
         </Link>
 
-        {/* Navigation — shares the pill treatment with MobileBottomNav so
-            "selected" looks the same on both breakpoints */}
-        {session?.user && (
-          <nav className="hidden items-center gap-1 text-sm font-medium md:flex">
-            <LayoutGroup>
-              {navLinks.map(({ href, label }) => {
-                const isActive = isNavLinkActive(href);
-
-                return (
-                  <Link
-                    key={href}
-                    href={href}
-                    onMouseEnter={prefetchByHref[href]}
-                    onFocus={prefetchByHref[href]}
-                    aria-current={isActive ? "page" : undefined}
-                    className={cn(
-                      "focus-visible:ring-ring relative rounded-control px-3 py-1.5 transition-colors duration-120 outline-none focus-visible:ring-2",
-                      isActive
-                        ? "text-foreground"
-                        : "text-foreground-2 hover:bg-foreground/5 hover:text-foreground",
-                    )}
-                  >
-                    {isActive && (
-                      <motion.span
-                        layoutId="header-nav-pill"
-                        className="bg-card dark:bg-tile shadow-raised absolute inset-0 rounded-control"
-                        transition={{
-                          type: "spring",
-                          stiffness: 500,
-                          damping: 30,
-                        }}
-                      />
-                    )}
-                    <span className="relative z-10">{label}</span>
-                  </Link>
-                );
-              })}
-            </LayoutGroup>
-          </nav>
-        )}
-
         {/* Right Section */}
         <div className="flex items-center gap-2">
           {/* AI assistant trigger — a tool, not a page, so it lives with the
@@ -166,7 +104,6 @@ export const AppHeader = ({ className }: { className?: string }) => {
               size="icon"
               theme={resolvedTheme === "dark" ? "dark" : "light"}
               onClick={handleThemeToggle}
-              variant="circle-blur"
               start="top-right"
             />
           )}

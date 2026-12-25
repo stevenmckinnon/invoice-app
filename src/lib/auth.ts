@@ -78,9 +78,6 @@ export const MCP_SCOPES = [
   "invoices:write",
 ];
 
-/** Re-exported for server code; pages import it from password-policy.ts */
-export { MIN_PASSWORD_LENGTH };
-
 /**
  * A new account must confirm its email before it can sign in. Production
  * only (or `REQUIRE_EMAIL_VERIFICATION=1` to try it locally): the seed and
@@ -338,5 +335,3 @@ export const auth = betterAuth({
     cookiePrefix: "better-auth",
   },
 });
-
-export type Session = typeof auth.$Infer.Session;

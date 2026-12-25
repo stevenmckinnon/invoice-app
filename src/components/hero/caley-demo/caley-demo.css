@@ -2,12 +2,6 @@
    follow the site and it reads as the app. Scoped under .cd. Colours and
    type come from Tailwind classes in CaleyDemo.tsx; this file is layout and
    the few states Tailwind can't say tidily. */
-.cd {
-  --ss-canvas: var(--background);
-  --ss-font: var(--font-sans), system-ui, sans-serif;
-  font-family: var(--ss-font);
-}
-
 /* The stage reserves its own height before it has measured, so a late
    switch to the phone design never shifts the page (see Hero) */
 .cd-host {

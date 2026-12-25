@@ -12,7 +12,7 @@
 import { prisma } from "@/lib/db";
 
 /** Bumped if the shape changes in a way a reader would notice */
-export const EXPORT_FORMAT = 1;
+const EXPORT_FORMAT = 1;
 
 /** `caley-export-2026-12-20.json`, by the UTC date */
 export const accountExportFilename = (now: Date) =>

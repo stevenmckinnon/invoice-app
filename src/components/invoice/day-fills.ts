@@ -6,7 +6,7 @@
  *   work      the accent, solid                      bg-primary / day-work
  *   travel    the accent as a wash with an edge;      TRAVEL_FILL
  *             hatched where no label sits on it      TRAVEL_HATCH / day-travel
- *   dark      warm graphite, solid                   DARK_FILL / day-dark
+ *   dark      warm graphite, solid                   DARK_FILL / bg-day-dark
  *   overtime  ink: a dot above the day in compact    OT_* (the cap on the strip)
  *             marks, a cap on the strip
  *

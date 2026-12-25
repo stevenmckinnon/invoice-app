@@ -334,10 +334,3 @@ export const buildHoldTools = ({ userId }: { userId: string }) => ({
     execute: (input) => releasePencil(userId, input),
   }),
 });
-
-export const HOLD_TOOL_NAMES = [
-  "listPencils",
-  "createPencil",
-  "updatePencil",
-  "releasePencil",
-] as const;

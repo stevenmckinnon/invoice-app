@@ -59,7 +59,7 @@ export const AppRail = () => {
   const { resolvedTheme, setTheme } = useTheme();
   const pathname = usePathname();
   const { startTransition } = useThemeTransition();
-  const { prefetchInvoices, prefetchClients } = usePrefetchAppData();
+  const prefetchByHref = usePrefetchAppData();
   const chatSession = useChatSessionOptional();
   const { expanded, toggle } = useRailExpanded();
   const reduceMotion = useReducedMotion();
@@ -70,12 +70,6 @@ export const AppRail = () => {
     // Void invoices stay on record but aren't counted, as in the list
     "/invoices": invoices?.filter((inv) => inv.status !== "void").length,
     "/clients": clients?.length,
-  };
-
-  const prefetchByHref: Record<string, () => void> = {
-    "/dashboard": prefetchInvoices,
-    "/invoices": prefetchInvoices,
-    "/clients": prefetchClients,
   };
 
   const isCreatingInvoice = pathname === NEW_INVOICE_HREF;
@@ -231,7 +225,6 @@ export const AppRail = () => {
             size="icon"
             theme={resolvedTheme === "dark" ? "dark" : "light"}
             onClick={handleThemeToggle}
-            variant="circle-blur"
             start="bottom-left"
             showLabel
             // The component only renders its label unconditionally, so the

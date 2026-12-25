@@ -141,7 +141,6 @@ describe(
         user: profile,
         profileComplete: true,
         currency: "GBP",
-        sym: "£",
       });
     });
 
@@ -439,7 +438,6 @@ describe(
         user: profile,
         profileComplete: true,
         currency: "GBP",
-        sym: "£",
       });
       const { invoiceId } = (await theirs.createInvoiceDraft.execute!(
         mod.createInvoiceDraftInput.parse(inv2605(otherClientId)) as never,
@@ -512,7 +510,6 @@ describe(
         user: profile,
         profileComplete: false,
         currency: "GBP",
-        sym: "£",
       });
       const result = (await incomplete.createInvoiceDraft.execute!(
         mod.createInvoiceDraftInput.parse(inv2605()) as never,

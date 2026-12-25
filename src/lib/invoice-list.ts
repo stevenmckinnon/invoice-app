@@ -7,7 +7,7 @@ import {
   canChangeStatus,
   statusesThatCanBecome,
 } from "@/lib/invoice-lifecycle";
-import { formatCurrencyTotals, sumByCurrency } from "@/lib/utils";
+import { sumByCurrency } from "@/lib/utils";
 
 type ListInvoice = {
   status: string;
@@ -20,7 +20,7 @@ type ListInvoice = {
  * never money, so it is left out of both, except under the Void filter, where
  * the count is what was asked for and there is no total to give. Currencies
  * are never added together: `totals` is one amount per currency, largest
- * first, and `total` the same as one line ("£2,947.50 + US$3,475.00").
+ * first.
  */
 export const listSummary = (
   invoices: ListInvoice[],
@@ -28,17 +28,15 @@ export const listSummary = (
 ): {
   count: number;
   voidCount: number;
-  total: string | null;
   totals: { currency: string; amount: number }[];
 } => {
   if (statusFilter === "void") {
-    return { count: invoices.length, voidCount: 0, total: null, totals: [] };
+    return { count: invoices.length, voidCount: 0, totals: [] };
   }
   const counted = invoices.filter((inv) => inv.status !== "void");
   return {
     count: counted.length,
     voidCount: invoices.length - counted.length,
-    total: formatCurrencyTotals(counted),
     totals: sumByCurrency(counted),
   };
 };

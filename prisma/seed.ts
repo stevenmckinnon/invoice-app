@@ -39,9 +39,7 @@ const assertLocalDatabase = () => {
     }
   })();
 
-  const isLocal = ["localhost", "127.0.0.1", "::1", "postgres", "db"].includes(
-    host,
-  );
+  const isLocal = ["localhost", "127.0.0.1", "postgres", "db"].includes(host);
   if (!isLocal) {
     throw new Error(
       `Refusing to seed a non-local database (host: ${host || "unparseable"}).\n` +

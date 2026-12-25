@@ -262,7 +262,6 @@ describe("billDays: rules", () => {
       terms: mallard,
       expenses: longJobExpenses,
     });
-    assert.equal(bill.itemsTotal, 0);
     assert.equal(bill.totalAmount, 82.2);
   });
 

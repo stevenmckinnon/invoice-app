@@ -112,9 +112,6 @@ export const calculateInvoiceTotals = (
     0,
   );
 
-  const subtotalLabor = 0;
-  const subtotalPerDiem = 0;
-  const subtotalTravel = 0;
   const itemsTotal = normalized.reduce((sum, it) => sum + (it.cost ?? 0), 0);
   const totalAmount =
     input.totalAmount ?? itemsTotal + overtimeTotal + customExpensesTotal;
@@ -128,9 +125,6 @@ export const calculateInvoiceTotals = (
     itemsTotal,
     overtimeTotal,
     customExpensesTotal,
-    subtotalLabor,
-    subtotalPerDiem,
-    subtotalTravel,
     totalAmount,
   };
 };

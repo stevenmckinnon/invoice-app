@@ -7,7 +7,6 @@ import { termsFromClient } from "@/lib/billing";
 import {
   clientTermsSelect,
   dayBillingWrites,
-  invoiceDaysSchema,
   parseStoredTerms,
 } from "@/lib/day-invoice";
 import { prisma } from "@/lib/db";

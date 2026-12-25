@@ -18,7 +18,7 @@ import { parseDate } from "@/lib/utils";
 
 const direction = z.enum(["out", "home"]);
 
-export const invoiceDaySchema = z.object({
+const invoiceDaySchema = z.object({
   // A real calendar day: 2026-02-31 would otherwise be stored as 3 March
   date: isoDate("Date"),
   type: z.enum(["work", "travel", "dark"]),

@@ -31,8 +31,6 @@ export const invoiceTotalsInput = z.object({
   clientId: z.string().optional().describe("Only this saved client's invoices"),
 });
 
-export type InvoiceTotalsInput = z.infer<typeof invoiceTotalsInput>;
-
 /** One row of `groupBy(["currency", "status"])` */
 export interface StatusTotalRow {
   currency: string;

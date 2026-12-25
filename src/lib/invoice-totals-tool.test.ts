@@ -144,7 +144,6 @@ describe(
         user: profile,
         profileComplete: true,
         currency: "GBP",
-        sym: "£",
       });
       const make = async (
         clientId: string,

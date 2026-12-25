@@ -8,7 +8,6 @@ import {
   clearBilling,
   clientTermsSelect,
   dayBillingWrites,
-  invoiceDaysSchema,
   lockDraft,
   parseStoredTerms,
 } from "@/lib/day-invoice";

@@ -90,7 +90,7 @@ export const parseBudgets = (
 });
 
 /** Read once, when the module loads */
-export const ASSISTANT_BUDGETS = parseBudgets(process.env);
+const ASSISTANT_BUDGETS = parseBudgets(process.env);
 
 /** Midnight UTC at the start of `now`'s day */
 export const utcDayStart = (now: Date) =>

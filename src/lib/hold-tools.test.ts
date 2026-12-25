@@ -104,7 +104,6 @@ describe(
         user: profile,
         profileComplete: true,
         currency: "GBP",
-        sym: "£",
       });
       return (await tools.createInvoiceDraft.execute!(
         mod.createInvoiceDraftInput.parse({

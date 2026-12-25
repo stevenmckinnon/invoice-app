@@ -45,13 +45,6 @@ const normalizeInvoiceWithRelations = (
   invoice: InvoiceWithRelations,
 ): InvoiceWithRelations => ({
   ...invoice,
-  regularRate: toNumber(invoice.regularRate),
-  overtimeRate: toNumber(invoice.overtimeRate),
-  perDiemRate: toNumber(invoice.perDiemRate),
-  travelDayRate: toNumber(invoice.travelDayRate),
-  subtotalLabor: toNumber(invoice.subtotalLabor),
-  subtotalPerDiem: toNumber(invoice.subtotalPerDiem),
-  subtotalTravel: toNumber(invoice.subtotalTravel),
   totalAmount: toNumber(invoice.totalAmount),
   items: invoice.items.map((item) => ({
     ...item,
@@ -124,58 +117,31 @@ export type InvoiceWithRelations = {
   bankAddress: string | null;
   dateOfBirth: Date | string | null;
   currency: string;
-  regularHours: number;
-  overtimeHours: number;
-  regularRate: number;
-  overtimeRate: number;
-  perDiemDays: number;
-  perDiemRate: number;
-  travelDays: number;
-  travelDayRate: number;
-  subtotalLabor: number;
-  subtotalPerDiem: number;
-  subtotalTravel: number;
   totalAmount: number;
   status: string;
   /** When it was marked paid; null if it isn't, or was paid before this was recorded */
   paidAt: Date | string | null;
   notes: string | null;
-  createdAt: Date | string;
-  updatedAt: Date | string;
-  userId: string;
   /** The invoice this one replaces */
   corrects?: { id: string; invoiceNumber: string } | null;
   /** The invoices that replaced this one, newest first */
   corrections?: Array<{ id: string; invoiceNumber: string; status: string }>;
   items: Array<{
-    id: string;
     description: string;
     quantity: number;
     unitPrice: number;
     cost: number;
-    invoiceId: string;
-    createdAt: Date | string;
-    updatedAt: Date | string;
   }>;
   overtimeEntries: Array<{
-    id: string;
     date: Date | string;
     hours: number;
     rateType: string;
-    description: string | null;
-    invoiceId: string;
-    createdAt: Date | string;
-    updatedAt: Date | string;
   }>;
   customExpenseEntries: Array<{
-    id: string;
     description: string;
     quantity: number;
     unitPrice: number;
     cost: number;
-    invoiceId: string;
-    createdAt: Date | string;
-    updatedAt: Date | string;
   }>;
   /** The job's dated days, in date order. Empty on count-based invoices. */
   days: Array<StoredDay & { id: string }>;

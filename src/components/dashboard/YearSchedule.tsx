@@ -2,8 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 
-import { ArrowDown01Icon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import Link from "next/link";
 
 import { TRAVEL_HATCH } from "@/components/invoice/day-fills";
@@ -225,12 +223,10 @@ const TAG_ROW_H = 13;
 
 const DesktopLane = ({
   lane,
-  fy,
   width,
   futureFrom,
 }: {
   lane: ScheduleLane;
-  fy: number;
   width: number;
   futureFrom: number | null;
 }) => {
@@ -525,7 +521,6 @@ const DesktopSchedule = ({
           <DesktopLane
             key={lane.client}
             lane={lane}
-            fy={fy}
             width={width}
             futureFrom={futureFrom}
           />

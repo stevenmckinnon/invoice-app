@@ -69,8 +69,6 @@ export interface InvoiceToolContext {
   } | null;
   profileComplete: boolean;
   currency: string;
-  /** Currency symbol */
-  sym: string;
 }
 
 /** The profile fields every invoice copies; without them one can't be made */

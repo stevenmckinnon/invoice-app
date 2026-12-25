@@ -84,7 +84,6 @@ export const POST = async (req: NextRequest) => {
 
     return NextResponse.json({
       success: true,
-      message: "Account deleted successfully",
     });
   } catch (err) {
     return await routeError(err, { fallback: "Failed to delete account" });
