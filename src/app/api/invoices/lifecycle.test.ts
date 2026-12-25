@@ -16,6 +16,9 @@ import {
   isBillingLocked,
   statusesThatCanBecome,
 } from "@/lib/invoice-lifecycle";
+import { needsDatabase } from "@/test-support/database";
+import { testInvoiceBody } from "@/test-support/invoice-body";
+import { signUp } from "@/test-support/sign-up";
 
 describe("invoice lifecycle rules", () => {
   it("locks billing and deletion on everything but a draft", () => {
@@ -65,9 +68,6 @@ describe("invoice lifecycle rules", () => {
   });
 });
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
-if (testDatabaseUrl) process.env.DATABASE_URL = testDatabaseUrl;
-
 let requestHeaders = new Headers();
 
 const load = async () => {
@@ -91,7 +91,7 @@ const url = (path: string) => `http://localhost/api/invoices${path}`;
 
 describe(
   "issued invoices through the routes",
-  { skip: testDatabaseUrl ? false : "TEST_DATABASE_URL is not set" },
+  needsDatabase,
   () => {
     let mod: Awaited<ReturnType<typeof load>>;
     let userId: string;
@@ -100,23 +100,15 @@ describe(
     let otherUserId: string;
     let clientId: string;
 
-    const body = (overrides: object = {}) => ({
-      invoiceNumber: `LIFE-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      invoiceDate: "2026-09-12",
-      showName: "Triplemania 34",
-      fullName: "Test Person",
-      email: "life@example.test",
-      addressLine1: "1 Test Street",
-      city: "Glasgow",
-      postalCode: "G1 1AA",
-      country: "United Kingdom",
-      iban: "GB00TEST0000000000000",
-      swiftBic: "TESTGB2L",
-      clientId,
-      days: [{ date: "2026-09-10", type: "work" }],
-      customExpenseEntries: [],
-      ...overrides,
-    });
+    const body = (overrides: object = {}) =>
+      testInvoiceBody({
+        invoiceNumber: `LIFE-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        invoiceDate: "2026-09-12",
+        showName: "Triplemania 34",
+        clientId,
+        days: [{ date: "2026-09-10", type: "work" }],
+        ...overrides,
+      });
 
     const post = (payload: object, as = cookie) => {
       requestHeaders = new Headers({ cookie: as });
@@ -166,32 +158,14 @@ describe(
       return id as string;
     };
 
-    const signUp = async (name: string) => {
-      const { headers, response } = await mod.auth.api.signUpEmail({
-        body: {
-          email: `${name}-${Date.now()}@example.test`,
-          password: "test-password-123",
-          name,
-        },
-        returnHeaders: true,
-      });
-      return {
-        id: response.user.id,
-        cookie: headers
-          .getSetCookie()
-          .map((c) => c.split(";")[0])
-          .join("; "),
-      };
-    };
-
     before(async () => {
       mod = await load();
-      const me = await signUp("life");
-      const other = await signUp("life-other");
-      userId = me.id;
+      const me = await signUp(mod.auth, "life");
+      const other = await signUp(mod.auth, "life-other");
+      userId = me.userId;
       cookie = me.cookie;
       otherCookie = other.cookie;
-      otherUserId = other.id;
+      otherUserId = other.userId;
       const client = await mod.prisma.client.create({
         data: {
           userId,

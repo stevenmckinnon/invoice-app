@@ -10,8 +10,9 @@ import { NextRequest } from "next/server";
 import assert from "node:assert/strict";
 import { after, before, describe, it, mock } from "node:test";
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
-if (testDatabaseUrl) process.env.DATABASE_URL = testDatabaseUrl;
+import { needsDatabase } from "@/test-support/database";
+import { testInvoiceBody } from "@/test-support/invoice-body";
+import { signUp } from "@/test-support/sign-up";
 
 let requestHeaders = new Headers();
 
@@ -49,7 +50,7 @@ const expenses = [
 
 describe(
   "invoices built from days",
-  { skip: testDatabaseUrl ? false : "TEST_DATABASE_URL is not set" },
+  needsDatabase,
   () => {
     let mod: Awaited<ReturnType<typeof load>>;
     let userId: string;
@@ -59,23 +60,16 @@ describe(
     let noRateClientId: string;
     let dayInvoiceId: string;
 
-    const body = (overrides: object = {}) => ({
-      invoiceNumber: `DAYS-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      invoiceDate: "2026-09-12",
-      showName: "Triplemania 34",
-      fullName: "Test Person",
-      email: "days@example.test",
-      addressLine1: "1 Test Street",
-      city: "Glasgow",
-      postalCode: "G1 1AA",
-      country: "United Kingdom",
-      iban: "GB00TEST0000000000000",
-      swiftBic: "TESTGB2L",
-      clientId: wweClientId,
-      days: inv2605Days,
-      customExpenseEntries: expenses,
-      ...overrides,
-    });
+    const body = (overrides: object = {}) =>
+      testInvoiceBody({
+        invoiceNumber: `DAYS-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        invoiceDate: "2026-09-12",
+        showName: "Triplemania 34",
+        clientId: wweClientId,
+        days: inv2605Days,
+        customExpenseEntries: expenses,
+        ...overrides,
+      });
 
     const post = (payload: object) => {
       requestHeaders = new Headers({ cookie });
@@ -111,19 +105,7 @@ describe(
 
     before(async () => {
       mod = await load();
-      const { headers, response } = await mod.auth.api.signUpEmail({
-        body: {
-          email: `days-${Date.now()}@example.test`,
-          password: "test-password-123",
-          name: "Days",
-        },
-        returnHeaders: true,
-      });
-      userId = response.user.id;
-      cookie = headers
-        .getSetCookie()
-        .map((c) => c.split(";")[0])
-        .join("; ");
+      ({ userId, cookie } = await signUp(mod.auth, "days"));
 
       const tier = {
         overtimeTierHours: 2,

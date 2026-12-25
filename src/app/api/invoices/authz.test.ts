@@ -16,10 +16,8 @@ import { NextRequest } from "next/server";
 import assert from "node:assert/strict";
 import { after, before, describe, it, mock } from "node:test";
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
-
-// Must be set before anything pulls in db.ts, which reads it at module load
-if (testDatabaseUrl) process.env.DATABASE_URL = testDatabaseUrl;
+import { needsDatabase } from "@/test-support/database";
+import { signUp } from "@/test-support/sign-up";
 
 /** What the mocked `headers()` hands the route — set per request */
 let requestHeaders = new Headers();
@@ -79,7 +77,7 @@ const invoiceBody = {
 
 describe(
   "invoice route authorization",
-  { skip: testDatabaseUrl ? false : "TEST_DATABASE_URL is not set" },
+  needsDatabase,
   () => {
     let mod: Awaited<ReturnType<typeof load>>;
     const userIds: string[] = [];
@@ -90,19 +88,11 @@ describe(
     let victimInvoiceId: string;
     let victimClientId: string;
 
-    /** Signs a user up through better-auth and returns their cookie header */
-    const signUp = async (label: string) => {
-      const email = `authz-${label}-${Date.now()}@example.test`;
-      const { headers, response } = await mod.auth.api.signUpEmail({
-        body: { email, password: "test-password-123", name: label },
-        returnHeaders: true,
-      });
-      userIds.push(response.user.id);
-      const cookie = headers
-        .getSetCookie()
-        .map((c) => c.split(";")[0])
-        .join("; ");
-      return { userId: response.user.id, cookie };
+    /** Signs a user up, to be deleted at the end */
+    const signUpUser = async (label: string) => {
+      const user = await signUp(mod.auth, `authz-${label}`);
+      userIds.push(user.userId);
+      return user;
     };
 
     const childCounts = async (invoiceId: string) => {
@@ -155,8 +145,8 @@ describe(
 
     before(async () => {
       mod = await load();
-      const victim = await signUp("victim");
-      const attacker = await signUp("attacker");
+      const victim = await signUpUser("victim");
+      const attacker = await signUpUser("attacker");
       victimCookie = victim.cookie;
       victimUserId = victim.userId;
       attackerUserId = attacker.userId;
@@ -317,7 +307,7 @@ describe(
     });
 
     it("refuses to move an invoice onto another user's client", async () => {
-      const attacker = await signUp("client-mover");
+      const attacker = await signUpUser("client-mover");
       const ownClient = await mod.prisma.client.create({
         data: { userId: attacker.userId, name: "Own Client", dayRate: 100 },
       });
@@ -357,7 +347,7 @@ describe(
     it("deletes an account only with the right password", async () => {
       // The route verified with bcrypt against better-auth's scrypt hashes,
       // so the right password was always rejected
-      const user = await signUp("deleter");
+      const user = await signUpUser("deleter");
 
       const wrong = await deleteAccount(user.cookie, "not-the-password");
       assert.equal(wrong.status, 401);

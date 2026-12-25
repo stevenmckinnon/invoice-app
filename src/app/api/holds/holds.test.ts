@@ -8,8 +8,8 @@ import { NextRequest } from "next/server";
 import assert from "node:assert/strict";
 import { after, before, describe, it, mock } from "node:test";
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
-if (testDatabaseUrl) process.env.DATABASE_URL = testDatabaseUrl;
+import { needsDatabase } from "@/test-support/database";
+import { signUp } from "@/test-support/sign-up";
 
 let requestHeaders = new Headers();
 
@@ -33,7 +33,7 @@ const params = (id: string) => ({ params: Promise.resolve({ id }) });
 
 describe(
   "pencils through the routes",
-  { skip: testDatabaseUrl ? false : "TEST_DATABASE_URL is not set" },
+  needsDatabase,
   () => {
     let mod: Awaited<ReturnType<typeof load>>;
     let cookie: string;
@@ -61,39 +61,26 @@ describe(
 
     /** Everyone this file signed up, so the cleanup removes only them */
     const userIds: string[] = [];
-    const signUp = async (name: string) => {
-      const { headers, response } = await mod.auth.api.signUpEmail({
-        body: {
-          email: `${name}-${Date.now()}@example.test`,
-          password: "test-password-123",
-          name,
-        },
-        returnHeaders: true,
-      });
-      userIds.push(response.user.id);
-      return {
-        id: response.user.id,
-        cookie: headers
-          .getSetCookie()
-          .map((c) => c.split(";")[0])
-          .join("; "),
-      };
+    const signUpUser = async (label: string) => {
+      const user = await signUp(mod.auth, label);
+      userIds.push(user.userId);
+      return user;
     };
 
     before(async () => {
       mod = await load();
-      const me = await signUp("pencil");
-      const other = await signUp("pencil-other");
+      const me = await signUpUser("pencil");
+      const other = await signUpUser("pencil-other");
       cookie = me.cookie;
       otherCookie = other.cookie;
       clientId = (
         await mod.prisma.client.create({
-          data: { userId: me.id, name: "WWE", dayRate: 500 },
+          data: { userId: me.userId, name: "WWE", dayRate: 500 },
         })
       ).id;
       otherClientId = (
         await mod.prisma.client.create({
-          data: { userId: other.id, name: "Theirs", dayRate: 500 },
+          data: { userId: other.userId, name: "Theirs", dayRate: 500 },
         })
       ).id;
     });

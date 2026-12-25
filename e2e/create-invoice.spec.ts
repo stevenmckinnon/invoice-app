@@ -1,5 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 
+import { searchInvoices } from "./invoice-list";
+
 /**
  * Making an invoice from days in the calendar editor, as the seeded user.
  * The amounts are never worked out here: the unit tests own the billing
@@ -23,17 +25,6 @@ const paintWorkDays = async (page: Page, count: number) => {
   await expect(calendar.getByRole("button", { name: /work day/ })).toHaveCount(
     count,
   );
-};
-
-/**
- * The list at `/invoices`, narrowed to one job. It shows ten to a page, so a
- * job is searched for and never assumed to be on the first.
- */
-const searchListFor = async (page: Page, job: string) => {
-  await page.goto("/invoices");
-  // Invoices are there before the search, so "none match" means the search
-  await expect(page.getByRole("link", { name: /^INV-/ }).first()).toBeVisible();
-  await page.getByRole("searchbox", { name: /^Search by/ }).fill(job);
 };
 
 /** A currency mark, then figures to the penny: "£370.00", "US$3,475.00" */
@@ -74,7 +65,7 @@ test("an invoice made from days is saved with the total the editor showed", asyn
   ).toBeVisible();
   expect(await totalDue(page)).toBe(shown);
 
-  await searchListFor(page, job);
+  await searchInvoices(page, job);
   const row = page.getByRole("row", { name: new RegExp(job) });
   await expect(row).toContainText("Mallard Productions");
   await expect(row.getByRole("cell", { name: "Draft" })).toBeVisible();
@@ -99,7 +90,7 @@ test("an invoice with no client is not created, and the client field says so", a
   );
   await expect(page).toHaveURL(/\/invoices\/new$/);
 
-  await searchListFor(page, job);
+  await searchInvoices(page, job);
   await expect(page.getByText("No invoices match your filters")).toBeVisible();
   await expect(page.getByRole("row", { name: new RegExp(job) })).toHaveCount(0);
 });

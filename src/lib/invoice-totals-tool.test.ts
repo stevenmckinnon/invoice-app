@@ -7,13 +7,13 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 
-import { dayRange, summariseTotals } from "@/lib/invoice-totals-tool";
-
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
-if (testDatabaseUrl) process.env.DATABASE_URL = testDatabaseUrl;
+import type { summariseTotals } from "@/lib/invoice-totals-tool";
+import { needsDatabase } from "@/test-support/database";
+import { testProfile as profile } from "@/test-support/profile";
 
 describe("summariseTotals", () => {
-  it("keeps currencies apart, leaves drafts out of invoiced and skips void", () => {
+  it("keeps currencies apart, leaves drafts out of invoiced and skips void", async () => {
+    const { summariseTotals } = await import("@/lib/invoice-totals-tool");
     const totals = summariseTotals([
       { currency: "GBP", status: "paid", amount: 1000, count: 2 },
       { currency: "GBP", status: "sent", amount: 300, count: 1 },
@@ -39,13 +39,15 @@ describe("summariseTotals", () => {
     assert.equal(gbp.draftCount, 1);
   });
 
-  it("is empty when there is nothing", () => {
+  it("is empty when there is nothing", async () => {
+    const { summariseTotals } = await import("@/lib/invoice-totals-tool");
     assert.deepEqual(summariseTotals([]), []);
   });
 });
 
 describe("dayRange", () => {
-  it("includes the whole of the last day", () => {
+  it("includes the whole of the last day", async () => {
+    const { dayRange } = await import("@/lib/invoice-totals-tool");
     const range = dayRange("2026-04-06", "2027-04-05");
     assert.equal(range.gte.toISOString(), "2026-04-06T00:00:00.000Z");
     assert.equal(range.lt.toISOString(), "2027-04-06T00:00:00.000Z");
@@ -70,22 +72,6 @@ const load = async () => {
   };
 };
 
-const profile = {
-  fullName: "Totals Tester",
-  addressLine1: "1 Test Street",
-  city: "Glasgow",
-  postalCode: "G1 1AA",
-  country: "United Kingdom",
-  iban: "GB00TEST00000000000000",
-  swiftBic: "TESTGB2L",
-  accountNumber: null,
-  sortCode: null,
-  bankAddress: null,
-  addressLine2: null,
-  state: null,
-  name: null,
-};
-
 interface TotalsResult {
   error?: string;
   note?: string;
@@ -94,7 +80,7 @@ interface TotalsResult {
 
 describe(
   "invoiceTotals execute",
-  { skip: testDatabaseUrl ? false : "TEST_DATABASE_URL is not set" },
+  needsDatabase,
   () => {
     let mod: Awaited<ReturnType<typeof load>>;
     let userId: string;

@@ -11,20 +11,19 @@ import { NextRequest } from "next/server";
 import assert from "node:assert/strict";
 import { after, before, describe, it, mock } from "node:test";
 
-import { connectionName, mergeGrants } from "@/lib/connections";
-
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
-// Must be set before anything pulls in db.ts, which reads it at module load
-if (testDatabaseUrl) process.env.DATABASE_URL = testDatabaseUrl;
+import { needsDatabase } from "@/test-support/database";
+import { session, stubSession } from "@/test-support/session";
 
 describe("connection list rules", () => {
-  it("names a client by its name, else its host, else its id", () => {
+  it("names a client by its name, else its host, else its id", async () => {
+    const { connectionName } = await import("@/lib/connections");
     assert.equal(connectionName({ name: "Claude", clientId: "https://claude.ai/x" }), "Claude");
     assert.equal(connectionName({ name: " ", clientId: "https://claude.ai/oauth/meta" }), "claude.ai");
     assert.equal(connectionName({ name: null, clientId: "local-client" }), "local-client");
   });
 
-  it("merges consents and tokens into one entry per client", () => {
+  it("merges consents and tokens into one entry per client", async () => {
+    const { mergeGrants } = await import("@/lib/connections");
     const merged = mergeGrants(
       [
         { clientId: "c1", createdAt: new Date("2026-03-02T00:00:00Z"), scopes: ["invoices:read"] },
@@ -49,23 +48,8 @@ describe("connection list rules", () => {
   });
 });
 
-/** Who the stubbed session says is signed in; null is signed out */
-let sessionUser: string | null = null;
-
 const load = async () => {
-  mock.module("next/headers", {
-    exports: { headers: async () => new Headers() },
-  });
-  mock.module("@/lib/auth", {
-    exports: {
-      auth: {
-        api: {
-          getSession: async () =>
-            sessionUser ? { user: { id: sessionUser } } : null,
-        },
-      },
-    },
-  });
+  stubSession();
   const [{ prisma }, list, one, connections] = await Promise.all([
     import("@/lib/db"),
     import("@/app/api/connections/route"),
@@ -77,7 +61,7 @@ const load = async () => {
 
 describe(
   "connection routes",
-  { skip: testDatabaseUrl ? false : "TEST_DATABASE_URL is not set" },
+  needsDatabase,
   () => {
     let mod: Awaited<ReturnType<typeof load>>;
     const tag = Date.now().toString(36);
@@ -200,13 +184,13 @@ describe(
     });
 
     it("refuses when signed out", async () => {
-      sessionUser = null;
+      session.userId = null;
       assert.equal((await mod.list.GET()).status, 401);
       assert.equal((await del(clientRowId)).status, 401);
     });
 
     it("lists only the caller's connections, by client", async () => {
-      sessionUser = mine;
+      session.userId = mine;
       const connections = await list();
       assert.equal(connections.length, 1);
       const [c] = connections;
@@ -215,7 +199,7 @@ describe(
       assert.ok(!Number.isNaN(Date.parse(c.connectedAt)));
       assert.deepEqual(c.scopes, ["invoices:read", "invoices:write", "offline_access", "openid"]);
 
-      sessionUser = theirs;
+      session.userId = theirs;
       const theirList = await list();
       assert.deepEqual(theirList.map((x) => x.id).sort(), [clientRowId, otherClientRowId].sort());
       // Named by its client id when it gives no name and the id is no URL
@@ -231,7 +215,7 @@ describe(
     });
 
     it("answers 404 for an id that isn't one of the caller's", async () => {
-      sessionUser = mine;
+      session.userId = mine;
       // Exists, but only for someone else
       assert.equal((await del(otherClientRowId)).status, 404);
       assert.equal(await rowsFor(theirs, otherClientId), 3);
@@ -240,7 +224,7 @@ describe(
     });
 
     it("disconnecting removes the caller's consent and tokens and leaves the other user's", async () => {
-      sessionUser = mine;
+      session.userId = mine;
       const res = await del(clientRowId);
       assert.equal(res.status, 204);
       assert.equal(await rowsFor(mine, clientId), 0);

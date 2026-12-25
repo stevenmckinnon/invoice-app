@@ -8,28 +8,11 @@ import { NextRequest } from "next/server";
 import assert from "node:assert/strict";
 import { after, before, describe, it, mock } from "node:test";
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
-
-// Must be set before anything pulls in db.ts, which reads it at module load
-if (testDatabaseUrl) process.env.DATABASE_URL = testDatabaseUrl;
-
-/** Who the stubbed session says is signed in; null is signed out */
-let sessionUser: string | null = null;
+import { needsDatabase } from "@/test-support/database";
+import { session, stubSession } from "@/test-support/session";
 
 const load = async () => {
-  mock.module("next/headers", {
-    exports: { headers: async () => new Headers() },
-  });
-  mock.module("@/lib/auth", {
-    exports: {
-      auth: {
-        api: {
-          getSession: async () =>
-            sessionUser ? { user: { id: sessionUser } } : null,
-        },
-      },
-    },
-  });
+  stubSession();
   const [{ prisma }, route] = await Promise.all([
     import("@/lib/db"),
     import("@/app/api/invoices/export/route"),
@@ -39,7 +22,7 @@ const load = async () => {
 
 describe(
   "invoice export route",
-  { skip: testDatabaseUrl ? false : "TEST_DATABASE_URL is not set" },
+  needsDatabase,
   () => {
     let mod: Awaited<ReturnType<typeof load>>;
     const userIds: string[] = [];
@@ -120,13 +103,13 @@ describe(
     });
 
     it("refuses a request with no session", async () => {
-      sessionUser = null;
+      session.userId = null;
       const { res } = await get("?year=2026");
       assert.equal(res.status, 401);
     });
 
     it("exports the tax year, not a day either side, and no drafts", async () => {
-      sessionUser = mine;
+      session.userId = mine;
       const { res, body } = await get("?year=2026");
       assert.equal(res.status, 200);
       assert.equal(res.headers.get("content-type"), "text/csv; charset=utf-8");
@@ -142,7 +125,7 @@ describe(
     });
 
     it("adds the expenses and agrees with the stored total", async () => {
-      sessionUser = mine;
+      session.userId = mine;
       const { body } = await get("?year=2026");
       const row = body.replace("﻿", "").trim().split("\r\n")[1]!.split(",");
       // Labour, per diems, expenses, total: from the line items, not the
@@ -151,17 +134,17 @@ describe(
     });
 
     it("never includes another user's invoices", async () => {
-      sessionUser = mine;
+      session.userId = mine;
       const { body } = await get("?year=2026");
       assert.doesNotMatch(body, /E-6|Someone else/);
-      sessionUser = theirs;
+      session.userId = theirs;
       const other = await get("?year=2026");
       assert.match(other.body, /E-6/);
       assert.doesNotMatch(other.body, /E-2|E-3/);
     });
 
     it("rejects a year that isn't one", async () => {
-      sessionUser = mine;
+      session.userId = mine;
       for (const year of ["abc", "20x6", "1850", "2026.5", ""]) {
         const { res } = await get(`?year=${year}`);
         assert.equal(res.status, 400, `year=${year}`);

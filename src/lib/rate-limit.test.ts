@@ -7,12 +7,9 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
+import { needsDatabase } from "@/test-support/database";
 
-// Must be set before anything pulls in db.ts, which reads it at module load
-if (testDatabaseUrl) process.env.DATABASE_URL = testDatabaseUrl;
-
-describe("checkRateLimit", { skip: !testDatabaseUrl }, () => {
+describe("checkRateLimit", needsDatabase, () => {
   let checkRateLimit: typeof import("@/lib/rate-limit").checkRateLimit;
   let prisma: typeof import("@/lib/db").prisma;
   // Unique per run so parallel runs and leftovers never collide

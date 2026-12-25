@@ -1,4 +1,6 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, test } from "@playwright/test";
+
+import { openInvoice } from "./invoice-list";
 
 /**
  * The PDF route serving a real document from the running app, and the
@@ -7,31 +9,12 @@ import { expect, type Page, test } from "@playwright/test";
  * what the PDF says is left to the unit tests.
  */
 const INVOICE = "INV-2607";
-
-/** Opens the invoice from the list and returns its id, read from the address */
-const openInvoice = async (page: Page) => {
-  await page.goto("/invoices");
-  // The list has loaded, so the page is listening when the search is typed
-  await expect(page.getByRole("link", { name: /^INV-/ }).first()).toBeVisible();
-  await page.getByRole("searchbox", { name: /^Search by/ }).fill(INVOICE);
-  await page.getByRole("link", { name: INVOICE }).first().click();
-  await expect(page).toHaveURL(/\/invoices\/[^/]+$/);
-  await expect(
-    page.getByRole("heading", {
-      level: 1,
-      name: "Triplemania 34",
-      exact: true,
-    }),
-  ).toBeVisible();
-  const id = /\/invoices\/([^/?#]+)$/.exec(new URL(page.url()).pathname)?.[1];
-  expect(id, "the invoice's id, from its address").toBeTruthy();
-  return id!;
-};
+const JOB = "Triplemania 34";
 
 const pdfRoute = (id: string) => `/api/invoices/${id}/pdf`;
 
 test("the PDF route serves a PDF to the signed-in user", async ({ page }) => {
-  const id = await openInvoice(page);
+  const id = await openInvoice(page, INVOICE, JOB);
 
   const response = await page.request.get(pdfRoute(id));
 
@@ -46,7 +29,7 @@ test("the PDF route refuses a request with no session", async ({
   page,
   browser,
 }) => {
-  const id = await openInvoice(page);
+  const id = await openInvoice(page, INVOICE, JOB);
 
   // A fresh context with nothing saved: no cookie goes with the request
   const signedOut = await browser.newContext({
@@ -71,7 +54,7 @@ test("the PDF route refuses a request with no session", async ({
 });
 
 test("the preview opens on the invoice's PDF", async ({ page }) => {
-  const id = await openInvoice(page);
+  const id = await openInvoice(page, INVOICE, JOB);
   const status = page.getByRole("combobox", { name: "Status" });
   await expect(status).toHaveText("Sent");
 

@@ -9,10 +9,8 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
-
-// Must be set before anything pulls in db.ts, which reads it at module load
-if (testDatabaseUrl) process.env.DATABASE_URL = testDatabaseUrl;
+import { needsDatabase } from "@/test-support/database";
+import { testProfile as profile } from "@/test-support/profile";
 
 const load = async () => {
   const [
@@ -28,22 +26,6 @@ const load = async () => {
 };
 
 const TODAY = "2026-12-05";
-
-const profile = {
-  fullName: "Test Freelancer",
-  addressLine1: "1 Test Street",
-  city: "Glasgow",
-  postalCode: "G1 1AA",
-  country: "United Kingdom",
-  iban: "GB00TEST00000000000000",
-  swiftBic: "TESTGB2L",
-  accountNumber: null,
-  sortCode: null,
-  bankAddress: null,
-  addressLine2: null,
-  state: null,
-  name: null,
-};
 
 interface Pencil {
   id: string;
@@ -67,7 +49,7 @@ type Answer = {
 
 describe(
   "pencil tools",
-  { skip: testDatabaseUrl ? false : "TEST_DATABASE_URL is not set" },
+  needsDatabase,
   () => {
     let mod: Awaited<ReturnType<typeof load>>;
     let mine: string;
