@@ -7,29 +7,18 @@ const config = [
   // only that object, so generated code and worktrees were still linted.
   {
     ignores: [
-      "node_modules/**",
-      ".next/**",
-      "out/**",
-      "build/**",
-      "next-env.d.ts",
       "src/generated/**",
       // Playwright's traces and HTML report
       "e2e/.results/**",
       "e2e/.report/**",
       // The Stageshow kit is vendored as shipped; the demo that uses it is linted
       "src/components/stageshow/kit/**",
-      "prisma/migrations/**/migration.sql",
       // Claude Code keeps parallel sessions' git worktrees here: whole copies
       // of the repo, which would otherwise be linted as if they were source
       ".claude/**",
     ],
   },
   {
-    settings: {
-      "import/resolver": {
-        typescript: true,
-      },
-    },
     rules: {
       "import/order": [
         "error",

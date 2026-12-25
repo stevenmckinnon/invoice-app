@@ -3,7 +3,7 @@ import { Document, Page, View, Text, Table, Row, Cell, Fixed } from "@formepdf/r
 
 import type { InvoiceTerms } from "@/lib/billing";
 import type { StoredDay } from "@/lib/day-strip";
-import { deriveOvertimeHourlyRate, overtimeEntryCost } from "@/lib/overtime";
+import { deriveOvertimeHourlyRate, overtimeEntryCost, overtimeMultiplier } from "@/lib/overtime";
 import { generateCaleyInvoicePdf } from "@/lib/pdf-caley";
 
 // Helper to format date without timezone conversion
@@ -82,12 +82,18 @@ export type InvoicePdfInput = {
 
   notes?: string;
 
+  /** The stored total: the PDF prints it, so it can't differ from the page */
+  totalAmount: number;
+
   /** Day-based invoices: the dated days and the terms they were priced at */
   days?: StoredDay[];
   terms?: InvoiceTerms | null;
 };
 
-export const calculateInvoiceTotals = (input: InvoicePdfInput) => {
+/** Adds the lines up; the total is the stored one when the invoice has one */
+export const calculateInvoiceTotals = (
+  input: Omit<InvoicePdfInput, "totalAmount"> & { totalAmount?: number },
+) => {
   const currency = input.currency || "GBP";
   const regularRate = deriveOvertimeHourlyRate(input.items);
 
@@ -106,11 +112,9 @@ export const calculateInvoiceTotals = (input: InvoicePdfInput) => {
     0,
   );
 
-  const subtotalLabor = 0;
-  const subtotalPerDiem = 0;
-  const subtotalTravel = 0;
   const itemsTotal = normalized.reduce((sum, it) => sum + (it.cost ?? 0), 0);
-  const totalAmount = itemsTotal + overtimeTotal + customExpensesTotal;
+  const totalAmount =
+    input.totalAmount ?? itemsTotal + overtimeTotal + customExpensesTotal;
 
   return {
     currency,
@@ -121,9 +125,6 @@ export const calculateInvoiceTotals = (input: InvoicePdfInput) => {
     itemsTotal,
     overtimeTotal,
     customExpensesTotal,
-    subtotalLabor,
-    subtotalPerDiem,
-    subtotalTravel,
     totalAmount,
   };
 };
@@ -131,11 +132,222 @@ export const calculateInvoiceTotals = (input: InvoicePdfInput) => {
 export const PDF_TEMPLATES = ["caley", "classic", "modern", "minimal"] as const;
 export type PdfTemplate = (typeof PDF_TEMPLATES)[number];
 
+type Totals = ReturnType<typeof calculateInvoiceTotals>;
+
+// The parts the classic, modern and minimal templates share. An optional field
+// is tested with `value && ...`, so an empty string still draws a blank line.
+const Footer = ({
+  name,
+  color,
+  paddingHorizontal,
+  paddingBottom,
+}: {
+  name: string;
+  color: string;
+  paddingHorizontal: number;
+  paddingBottom: number;
+}) => (
+  <Fixed position="footer">
+    <View
+      style={{
+        flexDirection: "row",
+        justifyContent: "space-between",
+        paddingHorizontal,
+        paddingTop: 8,
+        paddingBottom,
+      }}
+    >
+      <Text style={{ fontSize: 8, color }}>{name}</Text>
+      <Text style={{ fontSize: 8, color }}>
+        Page {"{{pageNumber}}"} of {"{{totalPages}}"}
+      </Text>
+    </View>
+  </Fixed>
+);
+
+/** The From and To columns, for a row the template lays out */
+const Parties = ({
+  input,
+  fromLabel,
+  toLabel,
+  labelSize = 9,
+  labelColor,
+  nameSize = 11,
+  textColor,
+  mutedTextColor,
+  dobMargin = 6,
+}: {
+  input: InvoicePdfInput;
+  fromLabel: string;
+  toLabel: string;
+  labelSize?: number;
+  labelColor: string;
+  nameSize?: number;
+  textColor: string;
+  mutedTextColor: string;
+  dobMargin?: number;
+}) => {
+  const label = { fontSize: labelSize, fontWeight: "bold", color: labelColor } as const;
+  const name = { fontSize: nameSize, fontWeight: "bold", color: textColor, marginTop: 6 } as const;
+  const line = { fontSize: 9, color: textColor };
+  const spacedLine = { ...line, marginTop: 2 };
+
+  return (
+    <>
+      <View style={{ width: "45%" }}>
+        <Text style={label}>{fromLabel}</Text>
+        <Text style={name}>{input.fullName}</Text>
+        <Text style={spacedLine}>{input.email}</Text>
+        <Text style={spacedLine}>{input.addressLine1}</Text>
+        {input.addressLine2 && <Text style={line}>{input.addressLine2}</Text>}
+        <Text style={line}>
+          {input.city}
+          {input.state ? `, ${input.state}` : ""} {input.postalCode}
+        </Text>
+        <Text style={line}>{input.country}</Text>
+        {input.dateOfBirth && (
+          <Text style={{ fontSize: 8, color: mutedTextColor, marginTop: dobMargin }}>
+            {`DOB: ${formatDateGBShort(input.dateOfBirth)}`}
+          </Text>
+        )}
+      </View>
+      <View style={{ width: "45%" }}>
+        <Text style={label}>{toLabel}</Text>
+        {input.clientName && <Text style={name}>{input.clientName}</Text>}
+        {input.attentionTo && (
+          <Text style={spacedLine}>{`Attn: ${input.attentionTo}`}</Text>
+        )}
+        {input.clientAddress1 && <Text style={spacedLine}>{input.clientAddress1}</Text>}
+        {input.clientAddress2 && <Text style={line}>{input.clientAddress2}</Text>}
+        {(input.clientCity || input.clientState || input.clientPostalCode) && (
+          <Text style={line}>
+            {[input.clientCity, input.clientState, input.clientPostalCode]
+              .filter(Boolean)
+              .join(", ")}
+          </Text>
+        )}
+        {input.clientCountry && <Text style={line}>{input.clientCountry}</Text>}
+      </View>
+    </>
+  );
+};
+
+/** The items, overtime and expenses, one table row each */
+const tableRows = (
+  totals: Totals,
+  fmt: Intl.NumberFormat,
+  rowStyle: { borderBottomWidth: number; borderColor: string },
+  cellStyle: { padding?: number; paddingVertical?: number; fontSize: number; color: string },
+) => {
+  const row = (
+    key: string,
+    description: string,
+    quantity: number | string,
+    rate: number,
+    amount: number,
+  ) => (
+    <Row key={key} style={rowStyle}>
+      <Cell style={cellStyle}>{description}</Cell>
+      <Cell style={cellStyle}>{quantity}</Cell>
+      <Cell style={cellStyle}>{fmt.format(rate)}</Cell>
+      <Cell style={{ ...cellStyle, textAlign: "right" }}>{fmt.format(amount)}</Cell>
+    </Row>
+  );
+
+  return [
+    ...totals.items
+      .filter((item) => item.quantity > 0)
+      .map((item, i) =>
+        row(`item-${i}`, item.description, item.quantity, item.unitPrice, item.cost),
+      ),
+    ...totals.overtimeEntries.map((entry, i) => {
+      const hourlyRate = totals.regularRate * overtimeMultiplier(entry.rateType);
+      return row(
+        `ot-${i}`,
+        `Overtime ${entry.rateType} - ${formatDateGBShort(entry.date)}`,
+        `${entry.hours}h`,
+        hourlyRate,
+        entry.hours * hourlyRate,
+      );
+    }),
+    ...totals.customExpenseEntries.map((entry, i) =>
+      row(`exp-${i}`, entry.description, entry.quantity, entry.unitPrice, entry.cost),
+    ),
+  ];
+};
+
+const SubtotalRows = ({
+  totals,
+  fmt,
+  textColor,
+  mutedTextColor,
+  suffix = "",
+}: {
+  totals: Totals;
+  fmt: Intl.NumberFormat;
+  textColor: string;
+  mutedTextColor: string;
+  suffix?: string;
+}) => {
+  const rows = [
+    { label: "Items Subtotal", amount: totals.itemsTotal },
+    { label: "Overtime Subtotal", amount: totals.overtimeTotal },
+    { label: "Expenses Subtotal", amount: totals.customExpensesTotal },
+  ].filter((row) => row.amount > 0);
+
+  return (
+    <>
+      {rows.map(({ label, amount }) => (
+        <View
+          key={label}
+          style={{
+            flexDirection: "row",
+            justifyContent: "space-between",
+            paddingVertical: 3,
+          }}
+        >
+          <Text style={{ fontSize: 9, color: mutedTextColor }}>{`${label}${suffix}`}</Text>
+          <Text style={{ fontSize: 9, color: textColor }}>{fmt.format(amount)}</Text>
+        </View>
+      ))}
+    </>
+  );
+};
+
+const PaymentLines = ({
+  input,
+  fontSize,
+  color,
+  firstMargin,
+}: {
+  input: InvoicePdfInput;
+  fontSize: number;
+  color: string;
+  firstMargin: number;
+}) => {
+  const line = { fontSize, color, marginTop: 2 };
+
+  return (
+    <>
+      {input.iban && (
+        <Text style={{ ...line, marginTop: firstMargin }}>{`IBAN: ${input.iban}`}</Text>
+      )}
+      {input.swiftBic && <Text style={line}>{`SWIFT/BIC: ${input.swiftBic}`}</Text>}
+      {input.accountNumber && (
+        <Text style={line}>{`Account Number: ${input.accountNumber}`}</Text>
+      )}
+      {input.sortCode && <Text style={line}>{`Sort Code: ${input.sortCode}`}</Text>}
+      {input.bankAddress && (
+        <Text style={line}>{`Bank Address: ${input.bankAddress}`}</Text>
+      )}
+    </>
+  );
+};
 
 // Modern template — sidebar layout with an accent-colored header block.
 const generateModernInvoicePdf = async (
   input: InvoicePdfInput,
-  totals: ReturnType<typeof calculateInvoiceTotals>,
+  totals: Totals,
 ): Promise<Uint8Array> => {
   const accentColor = "#B36633"; // rgb(0.7, 0.4, 0.2)
   const secondaryColor = "#F2F2F7"; // rgb(0.95, 0.95, 0.97)
@@ -148,29 +360,15 @@ const generateModernInvoicePdf = async (
     currency: totals.currency,
   });
 
-  const lineItems = totals.items.filter((item) => item.quantity > 0);
-
   const doc = (
     <Document title={`Invoice ${input.invoiceNumber}`} author={input.fullName}>
       <Page size="A4" margin={0}>
-        <Fixed position="footer">
-          <View
-            style={{
-              flexDirection: "row",
-              justifyContent: "space-between",
-              paddingHorizontal: 25,
-              paddingTop: 8,
-              paddingBottom: 16,
-            }}
-          >
-            <Text style={{ fontSize: 8, color: mutedTextColor }}>
-              {input.fullName}
-            </Text>
-            <Text style={{ fontSize: 8, color: mutedTextColor }}>
-              Page {"{{pageNumber}}"} of {"{{totalPages}}"}
-            </Text>
-          </View>
-        </Fixed>
+        <Footer
+          name={input.fullName}
+          color={mutedTextColor}
+          paddingHorizontal={25}
+          paddingBottom={16}
+        />
 
         {/* The sidebar is pinned to the page, so it can run the full height
             while the details and table flow beside it at their own length */}
@@ -290,70 +488,14 @@ const generateModernInvoicePdf = async (
                 marginBottom: 24,
               }}
             >
-              <View style={{ width: "45%" }}>
-                <Text style={{ fontSize: 9, fontWeight: "bold", color: mutedTextColor }}>
-                  FROM
-                </Text>
-                <Text
-                  style={{ fontSize: 11, fontWeight: "bold", color: textColor, marginTop: 6 }}
-                >
-                  {input.fullName}
-                </Text>
-                <Text style={{ fontSize: 9, color: textColor, marginTop: 2 }}>
-                  {input.email}
-                </Text>
-                <Text style={{ fontSize: 9, color: textColor, marginTop: 2 }}>
-                  {input.addressLine1}
-                </Text>
-                {input.addressLine2 && (
-                  <Text style={{ fontSize: 9, color: textColor }}>{input.addressLine2}</Text>
-                )}
-                <Text style={{ fontSize: 9, color: textColor }}>
-                  {input.city}
-                  {input.state ? `, ${input.state}` : ""} {input.postalCode}
-                </Text>
-                <Text style={{ fontSize: 9, color: textColor }}>{input.country}</Text>
-                {input.dateOfBirth && (
-                  <Text style={{ fontSize: 8, color: mutedTextColor, marginTop: 6 }}>
-                    {`DOB: ${formatDateGBShort(input.dateOfBirth)}`}
-                  </Text>
-                )}
-              </View>
-              <View style={{ width: "45%" }}>
-                <Text style={{ fontSize: 9, fontWeight: "bold", color: mutedTextColor }}>
-                  TO
-                </Text>
-                {input.clientName && (
-                  <Text
-                    style={{ fontSize: 11, fontWeight: "bold", color: textColor, marginTop: 6 }}
-                  >
-                    {input.clientName}
-                  </Text>
-                )}
-                {input.attentionTo && (
-                  <Text style={{ fontSize: 9, color: textColor, marginTop: 2 }}>
-                    {`Attn: ${input.attentionTo}`}
-                  </Text>
-                )}
-                {input.clientAddress1 && (
-                  <Text style={{ fontSize: 9, color: textColor, marginTop: 2 }}>
-                    {input.clientAddress1}
-                  </Text>
-                )}
-                {input.clientAddress2 && (
-                  <Text style={{ fontSize: 9, color: textColor }}>{input.clientAddress2}</Text>
-                )}
-                {(input.clientCity || input.clientState || input.clientPostalCode) && (
-                  <Text style={{ fontSize: 9, color: textColor }}>
-                    {[input.clientCity, input.clientState, input.clientPostalCode]
-                      .filter(Boolean)
-                      .join(", ")}
-                  </Text>
-                )}
-                {input.clientCountry && (
-                  <Text style={{ fontSize: 9, color: textColor }}>{input.clientCountry}</Text>
-                )}
-              </View>
+              <Parties
+                input={input}
+                fromLabel="FROM"
+                toLabel="TO"
+                labelColor={mutedTextColor}
+                textColor={textColor}
+                mutedTextColor={mutedTextColor}
+              />
             </View>
           </View>
         </View>
@@ -399,117 +541,22 @@ const generateModernInvoicePdf = async (
                   Amount
                 </Cell>
               </Row>
-              {lineItems.map((item, i) => (
-                <Row key={`item-${i}`} style={{ borderBottomWidth: 0.5, borderColor }}>
-                  <Cell style={{ padding: 6, fontSize: 9, color: textColor }}>
-                    {item.description}
-                  </Cell>
-                  <Cell style={{ padding: 6, fontSize: 9, color: textColor }}>
-                    {item.quantity}
-                  </Cell>
-                  <Cell style={{ padding: 6, fontSize: 9, color: textColor }}>
-                    {fmt.format(item.unitPrice)}
-                  </Cell>
-                  <Cell
-                    style={{ padding: 6, fontSize: 9, color: textColor, textAlign: "right" }}
-                  >
-                    {fmt.format(item.cost ?? item.quantity * item.unitPrice)}
-                  </Cell>
-                </Row>
-              ))}
-              {totals.overtimeEntries.map((entry, i) => {
-                const multiplier = entry.rateType === "1.5x" ? 1.5 : 2;
-                const hourlyRate = totals.regularRate * multiplier;
-                const cost = entry.hours * hourlyRate;
-                return (
-                  <Row key={`ot-${i}`} style={{ borderBottomWidth: 0.5, borderColor }}>
-                    <Cell style={{ padding: 6, fontSize: 9, color: textColor }}>
-                      {`Overtime ${entry.rateType} - ${formatDateGBShort(entry.date)}`}
-                    </Cell>
-                    <Cell style={{ padding: 6, fontSize: 9, color: textColor }}>
-                      {`${entry.hours}h`}
-                    </Cell>
-                    <Cell style={{ padding: 6, fontSize: 9, color: textColor }}>
-                      {fmt.format(hourlyRate)}
-                    </Cell>
-                    <Cell
-                      style={{ padding: 6, fontSize: 9, color: textColor, textAlign: "right" }}
-                    >
-                      {fmt.format(cost)}
-                    </Cell>
-                  </Row>
-                );
-              })}
-              {totals.customExpenseEntries.map((entry, i) => (
-                <Row key={`exp-${i}`} style={{ borderBottomWidth: 0.5, borderColor }}>
-                  <Cell style={{ padding: 6, fontSize: 9, color: textColor }}>
-                    {entry.description}
-                  </Cell>
-                  <Cell style={{ padding: 6, fontSize: 9, color: textColor }}>
-                    {entry.quantity}
-                  </Cell>
-                  <Cell style={{ padding: 6, fontSize: 9, color: textColor }}>
-                    {fmt.format(entry.unitPrice)}
-                  </Cell>
-                  <Cell
-                    style={{ padding: 6, fontSize: 9, color: textColor, textAlign: "right" }}
-                  >
-                    {fmt.format(entry.cost)}
-                  </Cell>
-                </Row>
-              ))}
+              {tableRows(
+                totals,
+                fmt,
+                { borderBottomWidth: 0.5, borderColor },
+                { padding: 6, fontSize: 9, color: textColor },
+              )}
             </Table>
 
             <View style={{ alignItems: "flex-end", marginBottom: 24 }}>
               <View style={{ width: 220 }}>
-                {totals.itemsTotal > 0 && (
-                  <View
-                    style={{
-                      flexDirection: "row",
-                      justifyContent: "space-between",
-                      paddingVertical: 3,
-                    }}
-                  >
-                    <Text style={{ fontSize: 9, color: mutedTextColor }}>
-                      Items Subtotal
-                    </Text>
-                    <Text style={{ fontSize: 9, color: textColor }}>
-                      {fmt.format(totals.itemsTotal)}
-                    </Text>
-                  </View>
-                )}
-                {totals.overtimeTotal > 0 && (
-                  <View
-                    style={{
-                      flexDirection: "row",
-                      justifyContent: "space-between",
-                      paddingVertical: 3,
-                    }}
-                  >
-                    <Text style={{ fontSize: 9, color: mutedTextColor }}>
-                      Overtime Subtotal
-                    </Text>
-                    <Text style={{ fontSize: 9, color: textColor }}>
-                      {fmt.format(totals.overtimeTotal)}
-                    </Text>
-                  </View>
-                )}
-                {totals.customExpensesTotal > 0 && (
-                  <View
-                    style={{
-                      flexDirection: "row",
-                      justifyContent: "space-between",
-                      paddingVertical: 3,
-                    }}
-                  >
-                    <Text style={{ fontSize: 9, color: mutedTextColor }}>
-                      Expenses Subtotal
-                    </Text>
-                    <Text style={{ fontSize: 9, color: textColor }}>
-                      {fmt.format(totals.customExpensesTotal)}
-                    </Text>
-                  </View>
-                )}
+                <SubtotalRows
+                  totals={totals}
+                  fmt={fmt}
+                  textColor={textColor}
+                  mutedTextColor={mutedTextColor}
+                />
                 <View
                   style={{
                     backgroundColor: accentColor,
@@ -551,7 +598,7 @@ const generateModernInvoicePdf = async (
 // Minimal template — clean lines and separators, no color blocks.
 const generateMinimalInvoicePdf = async (
   input: InvoicePdfInput,
-  totals: ReturnType<typeof calculateInvoiceTotals>,
+  totals: Totals,
 ): Promise<Uint8Array> => {
   const textColor = "#1A1A1A"; // rgb(0.1, 0.1, 0.1)
   const mutedTextColor = "#666666"; // rgb(0.4, 0.4, 0.4)
@@ -563,29 +610,15 @@ const generateMinimalInvoicePdf = async (
     currency: totals.currency,
   });
 
-  const lineItems = totals.items.filter((item) => item.quantity > 0);
-
   const doc = (
     <Document title={`Invoice ${input.invoiceNumber}`} author={input.fullName}>
       <Page size="A4" margin={0}>
-        <Fixed position="footer">
-          <View
-            style={{
-              flexDirection: "row",
-              justifyContent: "space-between",
-              paddingHorizontal: 60,
-              paddingTop: 8,
-              paddingBottom: 20,
-            }}
-          >
-            <Text style={{ fontSize: 8, color: mutedTextColor }}>
-              {input.fullName}
-            </Text>
-            <Text style={{ fontSize: 8, color: mutedTextColor }}>
-              Page {"{{pageNumber}}"} of {"{{totalPages}}"}
-            </Text>
-          </View>
-        </Fixed>
+        <Footer
+          name={input.fullName}
+          color={mutedTextColor}
+          paddingHorizontal={60}
+          paddingBottom={20}
+        />
 
         <View style={{ paddingHorizontal: 60, paddingTop: 44 }}>
           <View
@@ -616,70 +649,17 @@ const generateMinimalInvoicePdf = async (
             )}
 
             <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
-              <View style={{ width: "45%" }}>
-                <Text style={{ fontSize: 8, fontWeight: "bold", color: mutedTextColor }}>
-                  From
-                </Text>
-                <Text
-                  style={{ fontSize: 10, fontWeight: "bold", color: textColor, marginTop: 6 }}
-                >
-                  {input.fullName}
-                </Text>
-                <Text style={{ fontSize: 9, color: textColor, marginTop: 2 }}>
-                  {input.email}
-                </Text>
-                <Text style={{ fontSize: 9, color: textColor, marginTop: 2 }}>
-                  {input.addressLine1}
-                </Text>
-                {input.addressLine2 && (
-                  <Text style={{ fontSize: 9, color: textColor }}>{input.addressLine2}</Text>
-                )}
-                <Text style={{ fontSize: 9, color: textColor }}>
-                  {input.city}
-                  {input.state ? `, ${input.state}` : ""} {input.postalCode}
-                </Text>
-                <Text style={{ fontSize: 9, color: textColor }}>{input.country}</Text>
-                {input.dateOfBirth && (
-                  <Text style={{ fontSize: 8, color: mutedTextColor, marginTop: 4 }}>
-                    {`DOB: ${formatDateGBShort(input.dateOfBirth)}`}
-                  </Text>
-                )}
-              </View>
-              <View style={{ width: "45%" }}>
-                <Text style={{ fontSize: 8, fontWeight: "bold", color: mutedTextColor }}>
-                  To
-                </Text>
-                {input.clientName && (
-                  <Text
-                    style={{ fontSize: 10, fontWeight: "bold", color: textColor, marginTop: 6 }}
-                  >
-                    {input.clientName}
-                  </Text>
-                )}
-                {input.attentionTo && (
-                  <Text style={{ fontSize: 9, color: textColor, marginTop: 2 }}>
-                    {`Attn: ${input.attentionTo}`}
-                  </Text>
-                )}
-                {input.clientAddress1 && (
-                  <Text style={{ fontSize: 9, color: textColor, marginTop: 2 }}>
-                    {input.clientAddress1}
-                  </Text>
-                )}
-                {input.clientAddress2 && (
-                  <Text style={{ fontSize: 9, color: textColor }}>{input.clientAddress2}</Text>
-                )}
-                {(input.clientCity || input.clientState || input.clientPostalCode) && (
-                  <Text style={{ fontSize: 9, color: textColor }}>
-                    {[input.clientCity, input.clientState, input.clientPostalCode]
-                      .filter(Boolean)
-                      .join(", ")}
-                  </Text>
-                )}
-                {input.clientCountry && (
-                  <Text style={{ fontSize: 9, color: textColor }}>{input.clientCountry}</Text>
-                )}
-              </View>
+              <Parties
+                input={input}
+                fromLabel="From"
+                toLabel="To"
+                labelSize={8}
+                labelColor={mutedTextColor}
+                nameSize={10}
+                textColor={textColor}
+                mutedTextColor={mutedTextColor}
+                dobMargin={4}
+              />
             </View>
 
             <View
@@ -725,117 +705,22 @@ const generateMinimalInvoicePdf = async (
                   Amount
                 </Cell>
               </Row>
-              {lineItems.map((item, i) => (
-                <Row key={`item-${i}`} style={{ borderBottomWidth: 0.3, borderColor: subtleLineColor }}>
-                  <Cell style={{ paddingVertical: 6, fontSize: 9, color: textColor }}>
-                    {item.description}
-                  </Cell>
-                  <Cell style={{ paddingVertical: 6, fontSize: 9, color: textColor }}>
-                    {item.quantity}
-                  </Cell>
-                  <Cell style={{ paddingVertical: 6, fontSize: 9, color: textColor }}>
-                    {fmt.format(item.unitPrice)}
-                  </Cell>
-                  <Cell
-                    style={{ paddingVertical: 6, fontSize: 9, color: textColor, textAlign: "right" }}
-                  >
-                    {fmt.format(item.cost ?? item.quantity * item.unitPrice)}
-                  </Cell>
-                </Row>
-              ))}
-              {totals.overtimeEntries.map((entry, i) => {
-                const multiplier = entry.rateType === "1.5x" ? 1.5 : 2;
-                const hourlyRate = totals.regularRate * multiplier;
-                const cost = entry.hours * hourlyRate;
-                return (
-                  <Row key={`ot-${i}`} style={{ borderBottomWidth: 0.3, borderColor: subtleLineColor }}>
-                    <Cell style={{ paddingVertical: 6, fontSize: 9, color: textColor }}>
-                      {`Overtime ${entry.rateType} - ${formatDateGBShort(entry.date)}`}
-                    </Cell>
-                    <Cell style={{ paddingVertical: 6, fontSize: 9, color: textColor }}>
-                      {`${entry.hours}h`}
-                    </Cell>
-                    <Cell style={{ paddingVertical: 6, fontSize: 9, color: textColor }}>
-                      {fmt.format(hourlyRate)}
-                    </Cell>
-                    <Cell
-                      style={{ paddingVertical: 6, fontSize: 9, color: textColor, textAlign: "right" }}
-                    >
-                      {fmt.format(cost)}
-                    </Cell>
-                  </Row>
-                );
-              })}
-              {totals.customExpenseEntries.map((entry, i) => (
-                <Row key={`exp-${i}`} style={{ borderBottomWidth: 0.3, borderColor: subtleLineColor }}>
-                  <Cell style={{ paddingVertical: 6, fontSize: 9, color: textColor }}>
-                    {entry.description}
-                  </Cell>
-                  <Cell style={{ paddingVertical: 6, fontSize: 9, color: textColor }}>
-                    {entry.quantity}
-                  </Cell>
-                  <Cell style={{ paddingVertical: 6, fontSize: 9, color: textColor }}>
-                    {fmt.format(entry.unitPrice)}
-                  </Cell>
-                  <Cell
-                    style={{ paddingVertical: 6, fontSize: 9, color: textColor, textAlign: "right" }}
-                  >
-                    {fmt.format(entry.cost)}
-                  </Cell>
-                </Row>
-              ))}
+              {tableRows(
+                totals,
+                fmt,
+                { borderBottomWidth: 0.3, borderColor: subtleLineColor },
+                { paddingVertical: 6, fontSize: 9, color: textColor },
+              )}
             </Table>
 
             <View style={{ alignItems: "flex-end", marginTop: 16 }}>
               <View style={{ width: 220 }}>
-                {totals.itemsTotal > 0 && (
-                  <View
-                    style={{
-                      flexDirection: "row",
-                      justifyContent: "space-between",
-                      paddingVertical: 3,
-                    }}
-                  >
-                    <Text style={{ fontSize: 9, color: mutedTextColor }}>
-                      Items Subtotal
-                    </Text>
-                    <Text style={{ fontSize: 9, color: textColor }}>
-                      {fmt.format(totals.itemsTotal)}
-                    </Text>
-                  </View>
-                )}
-                {totals.overtimeTotal > 0 && (
-                  <View
-                    style={{
-                      flexDirection: "row",
-                      justifyContent: "space-between",
-                      paddingVertical: 3,
-                    }}
-                  >
-                    <Text style={{ fontSize: 9, color: mutedTextColor }}>
-                      Overtime Subtotal
-                    </Text>
-                    <Text style={{ fontSize: 9, color: textColor }}>
-                      {fmt.format(totals.overtimeTotal)}
-                    </Text>
-                  </View>
-                )}
-                {totals.customExpensesTotal > 0 && (
-                  <View
-                    style={{
-                      flexDirection: "row",
-                      justifyContent: "space-between",
-                      paddingVertical: 3,
-                    }}
-                  >
-                    <Text style={{ fontSize: 9, color: mutedTextColor }}>
-                      Expenses Subtotal
-                    </Text>
-                    <Text style={{ fontSize: 9, color: textColor }}>
-                      {fmt.format(totals.customExpensesTotal)}
-                    </Text>
-                  </View>
-                )}
+                <SubtotalRows
+                  totals={totals}
+                  fmt={fmt}
+                  textColor={textColor}
+                  mutedTextColor={mutedTextColor}
+                />
                 <View
                   style={{
                     flexDirection: "row",
@@ -867,31 +752,7 @@ const generateMinimalInvoicePdf = async (
               <Text style={{ fontSize: 9, fontWeight: "bold", color: textColor }}>
                 Payment Details
               </Text>
-              {input.iban && (
-                <Text style={{ fontSize: 8, color: textColor, marginTop: 8 }}>
-                  {`IBAN: ${input.iban}`}
-                </Text>
-              )}
-              {input.swiftBic && (
-                <Text style={{ fontSize: 8, color: textColor, marginTop: 2 }}>
-                  {`SWIFT/BIC: ${input.swiftBic}`}
-                </Text>
-              )}
-              {input.accountNumber && (
-                <Text style={{ fontSize: 8, color: textColor, marginTop: 2 }}>
-                  {`Account Number: ${input.accountNumber}`}
-                </Text>
-              )}
-              {input.sortCode && (
-                <Text style={{ fontSize: 8, color: textColor, marginTop: 2 }}>
-                  {`Sort Code: ${input.sortCode}`}
-                </Text>
-              )}
-              {input.bankAddress && (
-                <Text style={{ fontSize: 8, color: textColor, marginTop: 2 }}>
-                  {`Bank Address: ${input.bankAddress}`}
-                </Text>
-              )}
+              <PaymentLines input={input} fontSize={8} color={textColor} firstMargin={8} />
             </View>
 
             {input.notes && (
@@ -946,7 +807,7 @@ export const generateInvoicePdf = async (
 // Classic template.
 const generateClassicInvoicePdf = async (
   input: InvoicePdfInput,
-  totals: ReturnType<typeof calculateInvoiceTotals>,
+  totals: Totals,
 ): Promise<Uint8Array> => {
   const primaryColor = "#334D80"; // rgb(0.2, 0.3, 0.5)
   const accentColor = "#6680B3"; // rgb(0.4, 0.5, 0.7)
@@ -960,29 +821,15 @@ const generateClassicInvoicePdf = async (
     currency: totals.currency,
   });
 
-  const lineItems = totals.items.filter((item) => item.quantity > 0);
-
   const doc = (
     <Document title={`Invoice ${input.invoiceNumber}`} author={input.fullName}>
       <Page size="A4" margin={0}>
-        <Fixed position="footer">
-          <View
-            style={{
-              flexDirection: "row",
-              justifyContent: "space-between",
-              paddingHorizontal: 50,
-              paddingTop: 8,
-              paddingBottom: 20,
-            }}
-          >
-            <Text style={{ fontSize: 8, color: mutedTextColor }}>
-              {input.fullName}
-            </Text>
-            <Text style={{ fontSize: 8, color: mutedTextColor }}>
-              Page {"{{pageNumber}}"} of {"{{totalPages}}"}
-            </Text>
-          </View>
-        </Fixed>
+        <Footer
+          name={input.fullName}
+          color={mutedTextColor}
+          paddingHorizontal={50}
+          paddingBottom={20}
+        />
 
         <View
           style={{
@@ -1026,76 +873,14 @@ const generateClassicInvoicePdf = async (
               marginBottom: 30,
             }}
           >
-            <View style={{ width: "45%" }}>
-              <Text style={{ fontSize: 9, fontWeight: "bold", color: accentColor }}>
-                BILL FROM
-              </Text>
-              <Text
-                style={{ fontSize: 11, fontWeight: "bold", color: textColor, marginTop: 6 }}
-              >
-                {input.fullName}
-              </Text>
-              <Text style={{ fontSize: 9, color: textColor, marginTop: 2 }}>
-                {input.email}
-              </Text>
-              <Text style={{ fontSize: 9, color: textColor, marginTop: 2 }}>
-                {input.addressLine1}
-              </Text>
-              {input.addressLine2 && (
-                <Text style={{ fontSize: 9, color: textColor }}>
-                  {input.addressLine2}
-                </Text>
-              )}
-              <Text style={{ fontSize: 9, color: textColor }}>
-                {input.city}
-                {input.state ? `, ${input.state}` : ""} {input.postalCode}
-              </Text>
-              <Text style={{ fontSize: 9, color: textColor }}>{input.country}</Text>
-              {input.dateOfBirth && (
-                <Text style={{ fontSize: 8, color: mutedTextColor, marginTop: 6 }}>
-                  DOB: {formatDateGBShort(input.dateOfBirth)}
-                </Text>
-              )}
-            </View>
-            <View style={{ width: "45%" }}>
-              <Text style={{ fontSize: 9, fontWeight: "bold", color: accentColor }}>
-                BILL TO
-              </Text>
-              {input.clientName && (
-                <Text
-                  style={{ fontSize: 11, fontWeight: "bold", color: textColor, marginTop: 6 }}
-                >
-                  {input.clientName}
-                </Text>
-              )}
-              {input.attentionTo && (
-                <Text style={{ fontSize: 9, color: textColor, marginTop: 2 }}>
-                  Attn: {input.attentionTo}
-                </Text>
-              )}
-              {input.clientAddress1 && (
-                <Text style={{ fontSize: 9, color: textColor, marginTop: 2 }}>
-                  {input.clientAddress1}
-                </Text>
-              )}
-              {input.clientAddress2 && (
-                <Text style={{ fontSize: 9, color: textColor }}>
-                  {input.clientAddress2}
-                </Text>
-              )}
-              {(input.clientCity || input.clientState || input.clientPostalCode) && (
-                <Text style={{ fontSize: 9, color: textColor }}>
-                  {[input.clientCity, input.clientState, input.clientPostalCode]
-                    .filter(Boolean)
-                    .join(", ")}
-                </Text>
-              )}
-              {input.clientCountry && (
-                <Text style={{ fontSize: 9, color: textColor }}>
-                  {input.clientCountry}
-                </Text>
-              )}
-            </View>
+            <Parties
+              input={input}
+              fromLabel="BILL FROM"
+              toLabel="BILL TO"
+              labelColor={accentColor}
+              textColor={textColor}
+              mutedTextColor={mutedTextColor}
+            />
           </View>
 
           {/* Items, overtime, and custom expenses share one table — table
@@ -1136,117 +921,23 @@ const generateClassicInvoicePdf = async (
                 AMOUNT
               </Cell>
             </Row>
-            {lineItems.map((item, i) => (
-              <Row key={`item-${i}`} style={{ borderBottomWidth: 0.5, borderColor }}>
-                <Cell style={{ padding: 6, fontSize: 9, color: textColor }}>
-                  {item.description}
-                </Cell>
-                <Cell style={{ padding: 6, fontSize: 9, color: textColor }}>
-                  {item.quantity}
-                </Cell>
-                <Cell style={{ padding: 6, fontSize: 9, color: textColor }}>
-                  {fmt.format(item.unitPrice)}
-                </Cell>
-                <Cell
-                  style={{ padding: 6, fontSize: 9, color: textColor, textAlign: "right" }}
-                >
-                  {fmt.format(item.cost ?? item.quantity * item.unitPrice)}
-                </Cell>
-              </Row>
-            ))}
-            {totals.overtimeEntries.map((entry, i) => {
-              const multiplier = entry.rateType === "1.5x" ? 1.5 : 2;
-              const hourlyRate = totals.regularRate * multiplier;
-              const cost = entry.hours * hourlyRate;
-              return (
-                <Row key={`ot-${i}`} style={{ borderBottomWidth: 0.5, borderColor }}>
-                  <Cell style={{ padding: 6, fontSize: 9, color: textColor }}>
-                    {`Overtime ${entry.rateType} - ${formatDateGBShort(entry.date)}`}
-                  </Cell>
-                  <Cell style={{ padding: 6, fontSize: 9, color: textColor }}>
-                    {`${entry.hours}h`}
-                  </Cell>
-                  <Cell style={{ padding: 6, fontSize: 9, color: textColor }}>
-                    {fmt.format(hourlyRate)}
-                  </Cell>
-                  <Cell
-                    style={{ padding: 6, fontSize: 9, color: textColor, textAlign: "right" }}
-                  >
-                    {fmt.format(cost)}
-                  </Cell>
-                </Row>
-              );
-            })}
-            {totals.customExpenseEntries.map((entry, i) => (
-              <Row key={`exp-${i}`} style={{ borderBottomWidth: 0.5, borderColor }}>
-                <Cell style={{ padding: 6, fontSize: 9, color: textColor }}>
-                  {entry.description}
-                </Cell>
-                <Cell style={{ padding: 6, fontSize: 9, color: textColor }}>
-                  {entry.quantity}
-                </Cell>
-                <Cell style={{ padding: 6, fontSize: 9, color: textColor }}>
-                  {fmt.format(entry.unitPrice)}
-                </Cell>
-                <Cell
-                  style={{ padding: 6, fontSize: 9, color: textColor, textAlign: "right" }}
-                >
-                  {fmt.format(entry.cost)}
-                </Cell>
-              </Row>
-            ))}
+            {tableRows(
+              totals,
+              fmt,
+              { borderBottomWidth: 0.5, borderColor },
+              { padding: 6, fontSize: 9, color: textColor },
+            )}
           </Table>
 
           <View style={{ alignItems: "flex-end", marginBottom: 24 }}>
             <View style={{ width: 220 }}>
-              {totals.itemsTotal > 0 && (
-                <View
-                  style={{
-                    flexDirection: "row",
-                    justifyContent: "space-between",
-                    paddingVertical: 3,
-                  }}
-                >
-                  <Text style={{ fontSize: 9, color: mutedTextColor }}>
-                    Items Subtotal:
-                  </Text>
-                  <Text style={{ fontSize: 9, color: textColor }}>
-                    {fmt.format(totals.itemsTotal)}
-                  </Text>
-                </View>
-              )}
-              {totals.overtimeTotal > 0 && (
-                <View
-                  style={{
-                    flexDirection: "row",
-                    justifyContent: "space-between",
-                    paddingVertical: 3,
-                  }}
-                >
-                  <Text style={{ fontSize: 9, color: mutedTextColor }}>
-                    Overtime Subtotal:
-                  </Text>
-                  <Text style={{ fontSize: 9, color: textColor }}>
-                    {fmt.format(totals.overtimeTotal)}
-                  </Text>
-                </View>
-              )}
-              {totals.customExpensesTotal > 0 && (
-                <View
-                  style={{
-                    flexDirection: "row",
-                    justifyContent: "space-between",
-                    paddingVertical: 3,
-                  }}
-                >
-                  <Text style={{ fontSize: 9, color: mutedTextColor }}>
-                    Expenses Subtotal:
-                  </Text>
-                  <Text style={{ fontSize: 9, color: textColor }}>
-                    {fmt.format(totals.customExpensesTotal)}
-                  </Text>
-                </View>
-              )}
+              <SubtotalRows
+                totals={totals}
+                fmt={fmt}
+                textColor={textColor}
+                mutedTextColor={mutedTextColor}
+                suffix=":"
+              />
               <View
                 style={{
                   backgroundColor: primaryColor,
@@ -1271,31 +962,7 @@ const generateClassicInvoicePdf = async (
             <Text style={{ fontSize: 10, fontWeight: "bold", color: accentColor }}>
               PAYMENT DETAILS
             </Text>
-            {input.iban && (
-              <Text style={{ fontSize: 9, color: textColor, marginTop: 6 }}>
-                IBAN: {input.iban}
-              </Text>
-            )}
-            {input.swiftBic && (
-              <Text style={{ fontSize: 9, color: textColor, marginTop: 2 }}>
-                SWIFT/BIC: {input.swiftBic}
-              </Text>
-            )}
-            {input.accountNumber && (
-              <Text style={{ fontSize: 9, color: textColor, marginTop: 2 }}>
-                Account Number: {input.accountNumber}
-              </Text>
-            )}
-            {input.sortCode && (
-              <Text style={{ fontSize: 9, color: textColor, marginTop: 2 }}>
-                Sort Code: {input.sortCode}
-              </Text>
-            )}
-            {input.bankAddress && (
-              <Text style={{ fontSize: 9, color: textColor, marginTop: 2 }}>
-                Bank Address: {input.bankAddress}
-              </Text>
-            )}
+            <PaymentLines input={input} fontSize={9} color={textColor} firstMargin={6} />
           </View>
 
           {input.notes && (

@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import LocalAuthentication
 
 /// Optional Face ID (or Touch ID, or the device passcode) lock. Invoices carry bank details, so
@@ -62,6 +63,12 @@ final class AppLock {
         }
     }
 
+    /// Whether the app is hidden: locked, or just not in front (the app switcher snapshots whatever
+    /// is showing)
+    func covers(signedIn: Bool, phase: ScenePhase) -> Bool {
+        enabled && signedIn && (locked || phase != .active)
+    }
+
     /// Signing out ends the session, so the next sign-in (with a password) starts unlocked
     func signedOut() { locked = false }
 
@@ -111,10 +118,11 @@ final class AppLock {
 /// takes shows no invoices.
 struct LockView: View {
     @Environment(AppLock.self) private var lock
-    @Environment(\.scenePhase) private var scenePhase
+    /// Passed in, because `LockCover`'s window isn't part of the SwiftUI scene and so has no scene phase
+    let phase: ScenePhase
 
     /// Face ID can only be asked for while the app is in front
-    private var shouldPrompt: Bool { lock.locked && scenePhase == .active }
+    private var shouldPrompt: Bool { lock.locked && phase == .active }
 
     var body: some View {
         VStack(spacing: 24) {
@@ -137,5 +145,54 @@ struct LockView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color("LaunchBackground").ignoresSafeArea())
         .task(id: shouldPrompt) { if shouldPrompt { await lock.promptIfNeeded() } }
+    }
+}
+
+/// Shows `LockView` in a window of its own, above everything. Sheets are presented over the root view,
+/// so its overlay alone left an open editor or bank details in view, and usable, while locked.
+@MainActor
+final class LockCover {
+    private struct Cover: View {
+        let lock: AppLock
+        let phase: ScenePhase
+
+        var body: some View {
+            LockView(phase: phase)
+                .environment(lock)
+                .tint(.brand)
+                .font(.caley(.body))
+        }
+    }
+
+    private var window: UIWindow?
+    private var host: UIHostingController<Cover>?
+
+    func update(lock: AppLock, signedIn: Bool, phase: ScenePhase) {
+        guard lock.covers(signedIn: signedIn, phase: phase) else {
+            window?.isHidden = true
+            window = nil
+            host = nil
+            return
+        }
+
+        let cover = Cover(lock: lock, phase: phase)
+        if let host {
+            host.rootView = cover
+        } else {
+            guard let scene = UIApplication.shared.connectedScenes
+                .compactMap({ $0 as? UIWindowScene }).first else { return }
+            let host = UIHostingController(rootView: cover)
+            let window = UIWindow(windowScene: scene)
+            window.windowLevel = UIWindow.Level(rawValue: UIWindow.Level.alert.rawValue + 1)
+            window.accessibilityViewIsModal = true
+            window.rootViewController = host
+            window.isHidden = false
+            self.host = host
+            self.window = window
+        }
+        // The keyboard sits above every window, and would still type into the sheet below
+        if lock.locked {
+            window?.windowScene?.windows.forEach { $0.endEditing(true) }
+        }
     }
 }

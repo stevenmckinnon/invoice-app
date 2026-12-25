@@ -1,12 +1,9 @@
 "use client";
 import { Suspense, useState } from "react";
 
-import { Loading02Icon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { signIn } from "@/lib/auth-client";
@@ -15,9 +12,11 @@ import { safeCallbackUrl } from "@/lib/utils";
 import {
   AuthFooter,
   AuthHeading,
+  AuthLoading,
   AuthNotice,
   FieldError,
   PasswordInput,
+  SubmitButton,
 } from "../auth-ui";
 
 const SignInForm = () => {
@@ -152,24 +151,9 @@ const SignInForm = () => {
 
         <FieldError id="form-error">{error}</FieldError>
 
-        <Button
-          type="submit"
-          className="h-11 w-full font-medium"
-          size="lg"
-          disabled={isLoading}
-        >
-          {isLoading ? (
-            <>
-              <HugeiconsIcon
-                icon={Loading02Icon}
-                className="animate-spin motion-reduce:animate-none"
-              />
-              Signing in
-            </>
-          ) : (
-            "Sign in"
-          )}
-        </Button>
+        <SubmitButton loading={isLoading} loadingLabel="Signing in">
+          Sign in
+        </SubmitButton>
       </form>
 
       <AuthFooter>
@@ -187,17 +171,7 @@ const SignInForm = () => {
 
 export default function SignInPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="flex justify-center py-12">
-          <HugeiconsIcon
-            icon={Loading02Icon}
-            className="text-muted-foreground size-6 animate-spin motion-reduce:animate-none"
-            aria-label="Loading"
-          />
-        </div>
-      }
-    >
+    <Suspense fallback={<AuthLoading />}>
       <SignInForm />
     </Suspense>
   );

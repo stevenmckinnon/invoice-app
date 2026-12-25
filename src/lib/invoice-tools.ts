@@ -9,7 +9,9 @@ import {
   termsFromClient,
 } from "@/lib/billing";
 import {
+  clearBilling,
   dayBillingWrites,
+  lockDraft,
   parseStoredTerms,
   storedToBillable,
 } from "@/lib/day-invoice";
@@ -25,7 +27,6 @@ import {
   MAX_UNIT_PRICE,
   isCalendarDate,
 } from "@/lib/input-limits";
-import { isBillingLocked } from "@/lib/invoice-lifecycle";
 import {
   generateNextInvoiceNumber,
   isDuplicateInvoiceNumberError,
@@ -68,9 +69,26 @@ export interface InvoiceToolContext {
   } | null;
   profileComplete: boolean;
   currency: string;
-  /** Currency symbol */
-  sym: string;
 }
+
+/** What the tools need of the user, for the chat route and the connector */
+export const profileSelect = {
+  fullName: true,
+  name: true,
+  email: true,
+  currency: true,
+  addressLine1: true,
+  addressLine2: true,
+  city: true,
+  state: true,
+  postalCode: true,
+  country: true,
+  iban: true,
+  swiftBic: true,
+  accountNumber: true,
+  sortCode: true,
+  bankAddress: true,
+} as const;
 
 /** The profile fields every invoice copies; without them one can't be made */
 export const isProfileComplete = (user: ProfileFields | null) =>
@@ -424,36 +442,6 @@ export const buildInvoiceTools = ({
       expenses,
       notes,
     }) => {
-      const existing = await prisma.invoice.findFirst({
-        where: { id: invoiceId, userId },
-        select: {
-          id: true,
-          status: true,
-          terms: true,
-          totalAmount: true,
-          days: true,
-          customExpenseEntries: true,
-        },
-      });
-      if (!existing) {
-        return { error: "Invoice not found or does not belong to you." };
-      }
-
-      if (isBillingLocked(existing.status)) {
-        return {
-          error: `This invoice is ${existing.status}, so it can't be edited here. Only drafts can. A mistake on it is fixed by issuing a corrected invoice from its page in the app.`,
-        };
-      }
-
-      // Invoices made before days were recorded are never converted
-      const terms = parseStoredTerms(existing.terms);
-      if (!terms) {
-        return {
-          error:
-            "This invoice was made before days were recorded, so it can't be edited here. Offer to create a new draft with createInvoiceDraft instead.",
-        };
-      }
-
       const scalars = {
         ...(showName && { showName }),
         ...(invoiceDate && { invoiceDate: new Date(invoiceDate) }),
@@ -461,58 +449,85 @@ export const buildInvoiceTools = ({
         ...(notes !== undefined && { notes }),
       };
 
-      if (!days && !expenses) {
-        await prisma.invoice.update({
-          where: { id: invoiceId },
-          data: scalars,
+      // Locked before it's read, and read inside the transaction: whichever
+      // of days and expenses wasn't sent is taken from the stored rows, so
+      // two updates at once must each see the other's
+      return prisma.$transaction(async (tx) => {
+        const isDraft = await lockDraft(tx, invoiceId, userId);
+        const existing = await tx.invoice.findFirst({
+          where: { id: invoiceId, userId },
+          select: {
+            status: true,
+            terms: true,
+            totalAmount: true,
+            days: true,
+            customExpenseEntries: true,
+          },
         });
+        if (!existing) {
+          return { error: "Invoice not found or does not belong to you." };
+        }
+        if (!isDraft) {
+          return {
+            error: `This invoice is ${existing.status}, so it can't be edited here. Only drafts can. A mistake on it is fixed by issuing a corrected invoice from its page in the app.`,
+          };
+        }
+
+        // Invoices made before days were recorded are never converted
+        const terms = parseStoredTerms(existing.terms);
+        if (!terms) {
+          return {
+            error:
+              "This invoice was made before days were recorded, so it can't be edited here. Offer to create a new draft with createInvoiceDraft instead.",
+          };
+        }
+
+        if (!days && !expenses) {
+          await tx.invoice.update({
+            where: { id: invoiceId },
+            data: scalars,
+          });
+          return {
+            success: true,
+            invoiceId,
+            total: formatCurrency(Number(existing.totalAmount), currency),
+          };
+        }
+
+        // The bill is always worked out from the full set, at the invoice's
+        // own terms
+        const nextDays = days
+          ? normaliseDays(days)
+          : storedToBillable(existing.days);
+        const nextExpenses =
+          expenses ??
+          existing.customExpenseEntries.map((e) => ({
+            description: e.description,
+            quantity: e.quantity,
+            unitPrice: Number(e.unitPrice),
+          }));
+
+        let billing: ReturnType<typeof dayBillingWrites>;
+        try {
+          billing = dayBillingWrites(nextDays, terms, nextExpenses);
+        } catch (err) {
+          if (err instanceof BillingError) return { error: err.message };
+          throw err;
+        }
+
+        await clearBilling(tx, invoiceId);
+        await tx.invoice.update({
+          where: { id: invoiceId },
+          data: { ...scalars, ...billing },
+        });
+
         return {
           success: true,
           invoiceId,
-          total: formatCurrency(Number(existing.totalAmount), currency),
+          days: describeDays(nextDays),
+          total: formatCurrency(billing.totalAmount, currency),
         };
-      }
-
-      // Whichever of days and expenses wasn't sent stays as it was; the bill
-      // is always worked out from the full set, at the invoice's own terms
-      const nextDays = days
-        ? normaliseDays(days)
-        : storedToBillable(existing.days);
-      const nextExpenses =
-        expenses ??
-        existing.customExpenseEntries.map((e) => ({
-          description: e.description,
-          quantity: e.quantity,
-          unitPrice: Number(e.unitPrice),
-        }));
-
-      let billing: ReturnType<typeof dayBillingWrites>;
-      try {
-        billing = dayBillingWrites(nextDays, terms, nextExpenses);
-      } catch (err) {
-        if (err instanceof BillingError) return { error: err.message };
-        throw err;
-      }
-
-      // Replace the billing atomically, so a failure can't leave the draft
-      // with its rows deleted
-      await prisma.$transaction([
-        prisma.invoiceLineItem.deleteMany({ where: { invoiceId } }),
-        prisma.overtimeEntry.deleteMany({ where: { invoiceId } }),
-        prisma.customExpenseEntry.deleteMany({ where: { invoiceId } }),
-        prisma.invoiceDay.deleteMany({ where: { invoiceId } }),
-        prisma.invoice.update({
-          where: { id: invoiceId },
-          data: { ...scalars, ...billing },
-        }),
-      ]);
-
-      return {
-        success: true,
-        invoiceId,
-        days: describeDays(nextDays),
-        total: formatCurrency(billing.totalAmount, currency),
-      };
+      });
     },
   }),
 });

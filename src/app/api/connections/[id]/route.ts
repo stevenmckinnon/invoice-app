@@ -1,8 +1,7 @@
-import { headers } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 
-import { auth } from "@/lib/auth";
 import { revokeConnection } from "@/lib/connections";
+import { requireSession } from "@/lib/require-session";
 import { routeError } from "@/lib/route-error";
 
 type RouteContext = { params: Promise<{ id: string }> };
@@ -17,10 +16,7 @@ type RouteContext = { params: Promise<{ id: string }> };
  */
 export const DELETE = async (_req: NextRequest, { params }: RouteContext) => {
   try {
-    const session = await auth.api.getSession({ headers: await headers() });
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const session = await requireSession();
     const { id } = await params;
     if (!id || id.length > 200) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });

@@ -208,17 +208,17 @@ export const splitRuns = (days: StripDay[]): StripDay[][] => {
   return runs;
 };
 
+/** Where a stretch of days in the year sits on the drawing */
+const span = (first: CalendarDay, last: CalendarDay, fy: number) => ({
+  start: dayFraction(first, fy)!.start,
+  end: dayFraction(last, fy)!.end,
+  column: columnOfDay(first, fy)!,
+});
+
 const toRun = (days: StripDay[], fy: number): ScheduleRun => {
   const first = days[0].date;
   const last = days[days.length - 1].date;
-  return {
-    days,
-    first,
-    last,
-    start: dayFraction(first, fy)!.start,
-    end: dayFraction(last, fy)!.end,
-    column: columnOfDay(first, fy)!,
-  };
+  return { days, first, last, ...span(first, last, fy) };
 };
 
 /**
@@ -247,9 +247,7 @@ export const buildSchedule = (
             days: [],
             first: date,
             last: date,
-            start: dayFraction(date, fy)!.start,
-            end: dayFraction(date, fy)!.end,
-            column: columnOfDay(date, fy)!,
+            ...span(date, date, fy),
           },
         ];
 

@@ -102,9 +102,20 @@ AlertDialogDescription.displayName =
 // keeping): render a plain styled button and let the caller manage closing.
 const AlertDialogAction = React.forwardRef<
   HTMLButtonElement,
-  React.ComponentPropsWithoutRef<"button">
->(({ className, ...props }, ref) => (
-  <button ref={ref} className={cn(buttonVariants(), className)} {...props} />
+  React.ComponentPropsWithoutRef<"button"> & {
+    variant?: "default" | "destructive";
+  }
+>(({ className, variant = "default", ...props }, ref) => (
+  <button
+    ref={ref}
+    className={cn(
+      buttonVariants({ variant }),
+      // The press colour stays red rather than the default's blue
+      variant === "destructive" && "active:bg-destructive-hover",
+      className,
+    )}
+    {...props}
+  />
 ));
 AlertDialogAction.displayName = "AlertDialogAction";
 
@@ -125,8 +136,6 @@ AlertDialogCancel.displayName = AlertDialogPrimitive.Close.displayName;
 
 export {
   AlertDialog,
-  AlertDialogPortal,
-  AlertDialogOverlay,
   AlertDialogTrigger,
   AlertDialogContent,
   AlertDialogHeader,

@@ -16,6 +16,9 @@ import {
   isBillingLocked,
   statusesThatCanBecome,
 } from "@/lib/invoice-lifecycle";
+import { needsDatabase } from "@/test-support/database";
+import { testInvoiceBody } from "@/test-support/invoice-body";
+import { signUp } from "@/test-support/sign-up";
 
 describe("invoice lifecycle rules", () => {
   it("locks billing and deletion on everything but a draft", () => {
@@ -65,9 +68,6 @@ describe("invoice lifecycle rules", () => {
   });
 });
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
-if (testDatabaseUrl) process.env.DATABASE_URL = testDatabaseUrl;
-
 let requestHeaders = new Headers();
 
 const load = async () => {
@@ -91,7 +91,7 @@ const url = (path: string) => `http://localhost/api/invoices${path}`;
 
 describe(
   "issued invoices through the routes",
-  { skip: testDatabaseUrl ? false : "TEST_DATABASE_URL is not set" },
+  needsDatabase,
   () => {
     let mod: Awaited<ReturnType<typeof load>>;
     let userId: string;
@@ -100,23 +100,15 @@ describe(
     let otherUserId: string;
     let clientId: string;
 
-    const body = (overrides: object = {}) => ({
-      invoiceNumber: `LIFE-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      invoiceDate: "2026-09-12",
-      showName: "Triplemania 34",
-      fullName: "Test Person",
-      email: "life@example.test",
-      addressLine1: "1 Test Street",
-      city: "Glasgow",
-      postalCode: "G1 1AA",
-      country: "United Kingdom",
-      iban: "GB00TEST0000000000000",
-      swiftBic: "TESTGB2L",
-      clientId,
-      days: [{ date: "2026-09-10", type: "work" }],
-      customExpenseEntries: [],
-      ...overrides,
-    });
+    const body = (overrides: object = {}) =>
+      testInvoiceBody({
+        invoiceNumber: `LIFE-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        invoiceDate: "2026-09-12",
+        showName: "Triplemania 34",
+        clientId,
+        days: [{ date: "2026-09-10", type: "work" }],
+        ...overrides,
+      });
 
     const post = (payload: object, as = cookie) => {
       requestHeaders = new Headers({ cookie: as });
@@ -166,32 +158,14 @@ describe(
       return id as string;
     };
 
-    const signUp = async (name: string) => {
-      const { headers, response } = await mod.auth.api.signUpEmail({
-        body: {
-          email: `${name}-${Date.now()}@example.test`,
-          password: "test-password-123",
-          name,
-        },
-        returnHeaders: true,
-      });
-      return {
-        id: response.user.id,
-        cookie: headers
-          .getSetCookie()
-          .map((c) => c.split(";")[0])
-          .join("; "),
-      };
-    };
-
     before(async () => {
       mod = await load();
-      const me = await signUp("life");
-      const other = await signUp("life-other");
-      userId = me.id;
+      const me = await signUp(mod.auth, "life");
+      const other = await signUp(mod.auth, "life-other");
+      userId = me.userId;
       cookie = me.cookie;
       otherCookie = other.cookie;
-      otherUserId = other.id;
+      otherUserId = other.userId;
       const client = await mod.prisma.client.create({
         data: {
           userId,
@@ -236,6 +210,60 @@ describe(
       assert.equal((await stored(id))?.showName, "Renamed");
       assert.equal((await remove(id)).status, 200);
       assert.equal(await stored(id), null);
+    });
+
+    it("clears the optional fields a draft edit leaves out", async () => {
+      const full = {
+        addressLine2: "Flat 2",
+        clientAddress1: "1 Old Road",
+        clientAddress2: "Unit 9",
+        attentionTo: "Sam",
+        bankAddress: "1 Bank Street",
+        notes: "PO 4471",
+      };
+      const id = (await (await post(body(full))).json()).id as string;
+      assert.equal((await stored(id))?.clientAddress2, "Unit 9");
+
+      // The editor leaves an emptied field out of the body altogether
+      assert.equal((await put(id, body())).status, 200);
+      const after = await stored(id);
+      for (const field of Object.keys(full) as Array<keyof typeof full>) {
+        assert.equal(after?.[field], null, field);
+      }
+    });
+
+    it("bills a draft once when two edits land together", async () => {
+      const id = await make("draft");
+      for (let round = 0; round < 3; round++) {
+        const results = await Promise.all([
+          put(id, body({ days: [{ date: "2026-09-10", type: "work" }] })),
+          put(id, body({ days: [{ date: "2026-09-11", type: "work" }] })),
+        ]);
+        assert.deepEqual(results.map((r) => r.status), [200, 200]);
+        assert.equal(
+          await mod.prisma.invoiceLineItem.count({ where: { invoiceId: id } }),
+          5,
+        );
+        assert.equal(
+          await mod.prisma.invoiceDay.count({ where: { invoiceId: id } }),
+          1,
+        );
+      }
+    });
+
+    it("refuses an edit that was waiting while the invoice was sent", async () => {
+      const id = await make("draft");
+      let edit: ReturnType<typeof put> | undefined;
+      await mod.prisma.$transaction(async (tx) => {
+        await tx.invoice.update({ where: { id }, data: { status: "sent" } });
+        // Reads the draft as it was, then has to wait for this transaction
+        edit = put(id, body({ showName: "Too late" }));
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      });
+      assert.equal((await edit!).status, 409);
+      const after = await stored(id);
+      assert.equal(after?.status, "sent");
+      assert.equal(after?.showName, "Triplemania 34");
     });
 
     it("takes notes on an issued invoice", async () => {

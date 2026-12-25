@@ -49,25 +49,10 @@ import {
   sameDayLastYear,
   sumOf,
 } from "@/lib/dashboard-figures";
+import { mainCurrency } from "@/lib/invoice-list";
 import { formatFy, getFyStart, taxYearsOf } from "@/lib/tax-year";
 import { getGreeting } from "@/lib/utils";
 import { buildSchedule } from "@/lib/year-schedule";
-
-// Aggregated stats need a single display currency — use the most common one
-const dominantCurrency = (invoices: { currency: string }[]): string => {
-  const counts = new Map<string, number>();
-  let best = "GBP";
-  let max = 0;
-  for (const inv of invoices) {
-    const n = (counts.get(inv.currency) ?? 0) + 1;
-    counts.set(inv.currency, n);
-    if (n > max) {
-      max = n;
-      best = inv.currency;
-    }
-  }
-  return best;
-};
 
 /** The page's frame: phones start closer to the shell's header */
 const PAGE =
@@ -129,7 +114,7 @@ export default function Home() {
   const displayCurrency =
     selectedCurrency && currencies.includes(selectedCurrency)
       ? selectedCurrency
-      : dominantCurrency(allInvoices);
+      : mainCurrency(allInvoices);
   const invoices = allInvoices.filter(
     (inv) => inv.currency === displayCurrency,
   );

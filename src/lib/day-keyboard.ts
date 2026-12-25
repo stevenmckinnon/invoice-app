@@ -4,14 +4,10 @@
  * and reading typed overtime. Dates are `yyyy-mm-dd`, as everywhere in the
  * editor, and are worked in UTC so a clock change can't move a day.
  */
-
-const DAY_MS = 86_400_000;
+import { shiftDays } from "@/lib/calendar-date";
 
 const toMs = (date: string) => Date.parse(`${date}T00:00:00Z`);
 const toDate = (ms: number) => new Date(ms).toISOString().slice(0, 10);
-
-export const shiftDays = (date: string, days: number) =>
-  toDate(toMs(date) + days * DAY_MS);
 
 /** The same day of another month, or that month's last day if it has no such day */
 export const shiftMonths = (date: string, months: number) => {

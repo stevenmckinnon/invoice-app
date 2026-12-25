@@ -13,10 +13,9 @@ import { NextRequest } from "next/server";
 import assert from "node:assert/strict";
 import { after, before, describe, it, mock } from "node:test";
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
-
-// Must be set before anything pulls in db.ts, which reads it at module load
-if (testDatabaseUrl) process.env.DATABASE_URL = testDatabaseUrl;
+import { needsDatabase } from "@/test-support/database";
+import { testInvoiceBody } from "@/test-support/invoice-body";
+import { signUp } from "@/test-support/sign-up";
 
 /** What the mocked `headers()` hands the route — set per request */
 let requestHeaders = new Headers();
@@ -42,26 +41,9 @@ const params = (id: string) => ({ params: Promise.resolve({ id }) });
 const run = Date.now().toString().slice(-6);
 const shared = `SHARE-${run}-01`;
 
-const invoiceBody = (invoiceNumber: string, clientId: string) => ({
-  invoiceNumber,
-  invoiceDate: "2026-08-14",
-  showName: "Show",
-  fullName: "Freelancer",
-  email: "freelancer@example.test",
-  addressLine1: "1 Street",
-  city: "Glasgow",
-  postalCode: "G1 1AA",
-  country: "United Kingdom",
-  iban: "GB00TEST0000000000000",
-  swiftBic: "TESTGB2L",
-  clientId,
-  days: [{ date: "2026-08-14", type: "work" }],
-  customExpenseEntries: [],
-});
-
 describe(
   "invoice numbers are unique per user",
-  { skip: testDatabaseUrl ? false : "TEST_DATABASE_URL is not set" },
+  needsDatabase,
   () => {
     let mod: Awaited<ReturnType<typeof load>>;
     const userIds: string[] = [];
@@ -70,32 +52,26 @@ describe(
     /** Each user's client, by their cookie: days are priced at its rate */
     const clientIds = new Map<string, string>();
 
-    const signUp = async (label: string) => {
-      const email = `numbering-${label}-${Date.now()}@example.test`;
-      const { headers, response } = await mod.auth.api.signUpEmail({
-        body: { email, password: "test-password-123", name: label },
-        returnHeaders: true,
-      });
-      userIds.push(response.user.id);
-      const cookie = headers
-        .getSetCookie()
-        .map((c) => c.split(";")[0])
-        .join("; ");
+    /** Signs a user up with a client of their own */
+    const signUpUser = async (label: string) => {
+      const user = await signUp(mod.auth, `numbering-${label}`);
+      userIds.push(user.userId);
       const client = await mod.prisma.client.create({
-        data: { userId: response.user.id, name: label, dayRate: 500 },
+        data: { userId: user.userId, name: label, dayRate: 500 },
       });
-      clientIds.set(cookie, client.id);
-      return { userId: response.user.id, cookie };
+      clientIds.set(user.cookie, client.id);
+      return user;
     };
+
+    const invoiceBody = (cookie: string, invoiceNumber: string) =>
+      testInvoiceBody({ invoiceNumber, clientId: clientIds.get(cookie)! });
 
     const post = (cookie: string, invoiceNumber: string) => {
       requestHeaders = new Headers({ cookie });
       return mod.invoicesRoute.POST(
         new NextRequest("http://localhost/api/invoices", {
           method: "POST",
-          body: JSON.stringify(
-            invoiceBody(invoiceNumber, clientIds.get(cookie)!),
-          ),
+          body: JSON.stringify(invoiceBody(cookie, invoiceNumber)),
         }),
       );
     };
@@ -105,9 +81,7 @@ describe(
       return mod.invoiceRoute.PUT(
         new NextRequest(`http://localhost/api/invoices/${id}`, {
           method: "PUT",
-          body: JSON.stringify(
-            invoiceBody(invoiceNumber, clientIds.get(cookie)!),
-          ),
+          body: JSON.stringify(invoiceBody(cookie, invoiceNumber)),
         }),
         params(id),
       );
@@ -115,8 +89,8 @@ describe(
 
     before(async () => {
       mod = await load();
-      alice = await signUp("alice");
-      bob = await signUp("bob");
+      alice = await signUpUser("alice");
+      bob = await signUpUser("bob");
     });
 
     after(async () => {
@@ -186,8 +160,8 @@ describe(
     });
 
     it("numbers from the user's own invoices, ignoring other accounts", async () => {
-      const carol = await signUp("carol");
-      const dave = await signUp("dave");
+      const carol = await signUpUser("carol");
+      const dave = await signUpUser("dave");
       assert.equal((await post(carol.cookie, `NUM-${run}-01`)).status, 201);
       // Dave already holds the number Carol would get next
       assert.equal((await post(dave.cookie, `NUM-${run}-02`)).status, 201);

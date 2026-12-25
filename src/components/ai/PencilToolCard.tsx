@@ -1,11 +1,9 @@
 "use client";
 
-import { Tick02Icon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import Link from "next/link";
 
+import { StepIcon } from "@/components/ai/StepIcon";
 import { Shimmer } from "@/components/ai-elements/shimmer";
-import { Spinner } from "@/components/ui/spinner";
 import { cn } from "@/lib/utils";
 
 import type { ToolUIPart } from "ai";
@@ -76,22 +74,7 @@ export const PencilToolCard = ({
       aria-live="polite"
     >
       <div className="flex items-center gap-2">
-        <span className="flex size-5 shrink-0 items-center justify-center">
-          {working ? (
-            <Spinner
-              aria-hidden
-              role={undefined}
-              aria-label={undefined}
-              className="text-primary size-4"
-            />
-          ) : (
-            <HugeiconsIcon
-              icon={Tick02Icon}
-              strokeWidth={2}
-              className="text-success size-4"
-            />
-          )}
-        </span>
+        <StepIcon status={working ? "active" : "done"} />
         <span className="min-w-0 flex-1 font-medium">
           {working ? <Shimmer as="span">{heading}</Shimmer> : heading}
         </span>

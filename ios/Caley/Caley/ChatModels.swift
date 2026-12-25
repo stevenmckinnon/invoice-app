@@ -62,10 +62,6 @@ struct ToolCall: Codable, Hashable {
         guard isDraftTool, state == .done, output?["success"]?.bool == true else { return nil }
         return output?["invoiceId"]?.string
     }
-
-    /// The tool ran but refused, e.g. an incomplete profile. The model reads this and explains it,
-    /// so the screen shows nothing of its own.
-    var refused: Bool { state == .done && output?["error"] != nil }
 }
 
 enum ChatPart: Codable, Hashable, Identifiable {

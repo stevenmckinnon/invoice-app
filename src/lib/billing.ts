@@ -198,9 +198,7 @@ export const billDays = ({
     items,
     overtimeEntries,
     customExpenseEntries,
-    itemsTotal: toPence(itemsTotal),
     overtimeTotal: toPence(overtimeTotal),
-    expensesTotal: toPence(expensesTotal),
     totalAmount: toPence(itemsTotal + overtimeTotal + expensesTotal),
   };
 };

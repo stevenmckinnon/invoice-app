@@ -29,6 +29,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardSection } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { type Hold, useHolds, useReleaseHold } from "@/hooks/use-holds";
+import { dayParts, monthTitle, shiftMonth } from "@/lib/calendar-date";
 import { monthGrid } from "@/lib/day-editor";
 import { dayOfMonth } from "@/lib/day-strip";
 import {
@@ -41,13 +42,6 @@ import {
 } from "@/lib/holds";
 import { releaseOutcome } from "@/lib/settings-copy";
 import { cn, localDateString } from "@/lib/utils";
-
-const monthName = (year: number, month: number) =>
-  new Date(Date.UTC(year, month, 1)).toLocaleDateString("en-GB", {
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  });
 
 const rankLabel = (hold: Hold) => (hold.rank === 1 ? "1st" : "2nd");
 
@@ -132,10 +126,7 @@ export default function DiaryPage() {
       .flatMap((h) => h.dates)
       .filter((d) => d >= todayStr)
       .sort()[0] ?? todayStr;
-  const cursor = picked ?? {
-    year: Number(nextDate.slice(0, 4)),
-    month: Number(nextDate.slice(5, 7)) - 1,
-  };
+  const cursor = picked ?? dayParts(nextDate);
 
   const thisMonth = `${cursor.year}-${String(cursor.month + 1).padStart(2, "0")}`;
   const grid = monthGrid(cursor.year, cursor.month);
@@ -145,13 +136,7 @@ export default function DiaryPage() {
       (h.dates.at(-1) ?? "") < todayStr &&
       h.dates.some((d) => grid.includes(d)),
   );
-  const step = (delta: number) => {
-    const m = cursor.month + delta;
-    setPicked({
-      year: cursor.year + Math.floor(m / 12),
-      month: ((m % 12) + 12) % 12,
-    });
-  };
+  const step = (months: number) => setPicked(shiftMonth(cursor, months));
 
   // Who moves up and who still holds the dates, so the dialog never calls
   // dates free that someone else has
@@ -361,9 +346,9 @@ export default function DiaryPage() {
               )}
               {earlierShown.length > 0 &&
                 listSection(
-                  `Earlier in ${monthName(cursor.year, cursor.month).split(" ")[0]}`,
+                  `Earlier in ${monthTitle(cursor.year, cursor.month).split(" ")[0]}`,
                   earlierShown,
-                  `Earlier jobs in ${monthName(cursor.year, cursor.month)}`,
+                  `Earlier jobs in ${monthTitle(cursor.year, cursor.month)}`,
                 )}
             </>
           )}
@@ -379,7 +364,7 @@ export default function DiaryPage() {
                     className="text-heading min-w-[8.5rem]"
                     aria-live="polite"
                   >
-                    {monthName(cursor.year, cursor.month)}
+                    {monthTitle(cursor.year, cursor.month)}
                   </h2>
                   <Button
                     variant="ghost"

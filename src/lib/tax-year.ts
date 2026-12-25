@@ -28,10 +28,6 @@ export const fyMonthIndexOfDay = (day: CalendarDay): number => {
 export const getFyStart = (moment: Date): number =>
   fyStartOfDay(localDay(moment));
 
-/** `getFyStart`'s month slot, for a moment on the viewer's calendar */
-export const getFyMonthIndex = (moment: Date): number =>
-  fyMonthIndexOfDay(localDay(moment));
-
 /** The tax year an invoice date belongs to, the same in every zone */
 export const fyStartOfInvoice = (date: Date | string): number =>
   fyStartOfDay(invoiceDay(date));

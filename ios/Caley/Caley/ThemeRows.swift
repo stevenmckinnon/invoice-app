@@ -40,11 +40,10 @@ struct FormSurfaceSection<Content: View>: View {
     }
 }
 
-/// A row of a surface that opens something: a title, an optional value and a chevron, 44pt and up.
+/// A row of a surface that opens something: a title and a chevron, 44pt and up.
 /// Put it in a `NavigationLink` or a `Button` with `.buttonStyle(SurfaceRowButtonStyle())`.
 struct SurfaceRowLabel: View {
     let title: String
-    var value: String?
     var systemImage: String?
     var tint: Color = .ink
     /// "chevron.right" for a push, "arrow.up.forward" for something that leaves, nil for none
@@ -62,9 +61,6 @@ struct SurfaceRowLabel: View {
             }
             Text(title).caleyFont(.body).foregroundStyle(tint).multilineTextAlignment(.leading)
             Spacer(minLength: 8)
-            if let value {
-                Text(value).caleyFont(.label).foregroundStyle(.ink2).lineLimit(1)
-            }
             if let accessory {
                 Image(systemName: accessory)
                     .font(.caption.weight(.semibold))

@@ -1,22 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 
 import { ArrowLeft01Icon, ArrowRight01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 
 import { Button } from "@/components/ui/button";
-import { monthGrid } from "@/lib/day-editor";
-import { calendarKeyTarget } from "@/lib/day-keyboard";
+import { useCalendarCursor } from "@/hooks/use-calendar-cursor";
+import { monthTitle } from "@/lib/calendar-date";
 import { dayOfMonth, longDate } from "@/lib/day-strip";
 import { cn } from "@/lib/utils";
-
-const monthName = (year: number, month: number) =>
-  new Date(Date.UTC(year, month, 1)).toLocaleDateString("en-GB", {
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  });
 
 /**
  * Pick the dates a pencil holds: tap to add or remove one, or drag across a
@@ -41,13 +34,16 @@ export const DatePickerGrid = ({
   invalid?: boolean;
   describedBy?: string;
 }) => {
-  const [cursor, setCursor] = useState(() => ({
-    year: Number(initialMonth.slice(0, 4)),
-    month: Number(initialMonth.slice(5, 7)) - 1,
-  }));
-  const [focusDate, setFocusDate] = useState<string | null>(null);
-  const gridRef = useRef<HTMLDivElement>(null);
-  const pendingFocus = useRef<string | null>(null);
+  const {
+    cursor,
+    step,
+    grid,
+    thisMonth,
+    focused,
+    setFocusDate,
+    gridRef,
+    onDayKeyDown,
+  } = useCalendarCursor(initialMonth);
   // One drag either adds or removes, decided by the date it starts on
   const dragAdds = useRef<boolean | null>(null);
   const selected = new Set(value);
@@ -71,33 +67,16 @@ export const DatePickerGrid = ({
     };
   }, []);
 
-  useEffect(() => {
-    const date = pendingFocus.current;
-    if (!date) return;
-    pendingFocus.current = null;
-    gridRef.current
-      ?.querySelector<HTMLElement>(`[data-date="${date}"]`)
-      ?.focus();
-  }, [cursor.year, cursor.month, focusDate]);
-
-  const grid = monthGrid(cursor.year, cursor.month);
-  const thisMonth = `${cursor.year}-${String(cursor.month + 1).padStart(2, "0")}`;
   const tabDate =
-    (focusDate && grid.includes(focusDate) && focusDate) ||
+    focused ||
     grid.find((d) => d.startsWith(thisMonth) && selected.has(d)) ||
     `${thisMonth}-01`;
-
-  const step = (delta: number) =>
-    setCursor(({ year, month }) => {
-      const m = month + delta;
-      return { year: year + Math.floor(m / 12), month: ((m % 12) + 12) % 12 };
-    });
 
   return (
     <div>
       <div className="mb-2 flex items-center justify-between">
         <p className="text-heading" aria-live="polite">
-          {monthName(cursor.year, cursor.month)}
+          {monthTitle(cursor.year, cursor.month)}
         </p>
         <div className="flex items-center gap-0.5">
           <Button
@@ -174,24 +153,7 @@ export const DatePickerGrid = ({
                   // Pointer presses were handled on pointerdown
                   if (e.detail === 0) set(date, !on);
                 }}
-                onKeyDown={(e) => {
-                  if (e.altKey || e.ctrlKey || e.metaKey) return;
-                  const target = calendarKeyTarget(date, e.key);
-                  if (!target) return;
-                  e.preventDefault();
-                  pendingFocus.current = target;
-                  setFocusDate(target);
-                  if (
-                    e.key === "PageUp" ||
-                    e.key === "PageDown" ||
-                    !grid.includes(target)
-                  ) {
-                    setCursor({
-                      year: Number(target.slice(0, 4)),
-                      month: Number(target.slice(5, 7)) - 1,
-                    });
-                  }
-                }}
+                onKeyDown={(e) => onDayKeyDown(e, date)}
                 className={cn(
                   "rounded-tile text-label relative flex h-11 items-center justify-center font-medium tabular-nums transition-[color,background-color,box-shadow] duration-120 motion-reduce:transition-none sm:h-10",
                   "focus-visible:ring-ring focus-visible:ring-offset-inset focus-visible:ring-2 focus-visible:ring-offset-1 focus-visible:outline-none",

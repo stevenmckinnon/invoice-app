@@ -45,6 +45,23 @@ export const dayParts = (day: CalendarDay) => ({
   day: Number(day.slice(8, 10)),
 });
 
+/** The same day moved on (or back) by whole days, whatever the clocks do */
+export const shiftDays = (day: CalendarDay, days: number): CalendarDay =>
+  new Date(Date.parse(`${day}T00:00:00Z`) + days * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+
+/** A month on screen: `month` is 0-based, as in Date */
+export type CalendarMonth = { year: number; month: number };
+
+export const shiftMonth = (
+  { year, month }: CalendarMonth,
+  by: number,
+): CalendarMonth => ({
+  year: year + Math.floor((month + by) / 12),
+  month: (((month + by) % 12) + 12) % 12,
+});
+
 /** "yyyy-mm", for bucketing by calendar month */
 export const monthKey = (day: CalendarDay) => day.slice(0, 7);
 
@@ -87,3 +104,7 @@ export const formatMonth = (
   month: number,
   style: "long" | "short" = "long",
 ) => formatDay(`${year}-${pad(month + 1)}-01`, { month: style });
+
+/** A calendar's heading: "April 2026" */
+export const monthTitle = (year: number, month: number) =>
+  `${formatMonth(year, month)} ${year}`;

@@ -4,6 +4,7 @@ import sharp from "sharp";
 
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { requireSession } from "@/lib/require-session";
 import { RequestError, routeError } from "@/lib/route-error";
 
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
@@ -61,13 +62,7 @@ export const GET = async () => {
 
 export const POST = async (req: NextRequest) => {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const session = await requireSession();
 
     const formData = await req.formData().catch(() => {
       throw new RequestError("Send the photo as a file upload.");
@@ -157,13 +152,7 @@ export const POST = async (req: NextRequest) => {
 
 export const DELETE = async () => {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const session = await requireSession();
 
     const [, updatedUser] = await prisma.$transaction([
       prisma.userPhoto.deleteMany({ where: { userId: session.user.id } }),

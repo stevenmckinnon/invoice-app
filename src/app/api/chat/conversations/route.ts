@@ -1,18 +1,14 @@
-import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 
-import { auth } from "@/lib/auth";
 import { MAX_CONVERSATIONS } from "@/lib/chat-conversations";
 import { prisma } from "@/lib/db";
+import { requireSession } from "@/lib/require-session";
 import { routeError } from "@/lib/route-error";
 
 /** Your saved assistant chats, newest first: enough to draw a history list */
 export const GET = async () => {
   try {
-    const session = await auth.api.getSession({ headers: await headers() });
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const session = await requireSession();
 
     const conversations = await prisma.chatConversation.findMany({
       where: { userId: session.user.id },

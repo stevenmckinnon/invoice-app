@@ -70,9 +70,6 @@ const nextConfig: NextConfig = {
 // source lines. Without SENTRY_AUTH_TOKEN (local builds, CI) the upload is
 // skipped and the build is otherwise unchanged.
 export default withSentryConfig(nextConfig, {
-  org: process.env.SENTRY_ORG,
-  project: process.env.SENTRY_PROJECT,
-  authToken: process.env.SENTRY_AUTH_TOKEN,
   sourcemaps: { disable: !process.env.SENTRY_AUTH_TOKEN },
   silent: !process.env.CI,
   telemetry: false,

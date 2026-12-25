@@ -1,7 +1,5 @@
-import { headers } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 
-import { auth } from "@/lib/auth";
 import {
   MAX_CONVERSATIONS,
   MAX_CONVERSATION_BYTES,
@@ -10,23 +8,16 @@ import {
   saveConversationInput,
 } from "@/lib/chat-conversations";
 import { prisma } from "@/lib/db";
+import { requireSession } from "@/lib/require-session";
 import { INVALID_JSON_MESSAGE, RequestError, routeError } from "@/lib/route-error";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
 const noStore = { "Cache-Control": "private, no-store" };
 
-const signedInUser = async () => {
-  const session = await auth.api.getSession({ headers: await headers() });
-  return session?.user?.id ?? null;
-};
-
 /** One saved chat, with its messages */
 const getConversation = async (_req: NextRequest, { params }: RouteContext) => {
-  const userId = await signedInUser();
-  if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const userId = (await requireSession()).user.id;
   const { id } = await params;
   if (!isValidConversationId(id)) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });
@@ -48,10 +39,7 @@ const getConversation = async (_req: NextRequest, { params }: RouteContext) => {
  * else answers as if it didn't exist, so it can't be probed.
  */
 const putConversation = async (req: NextRequest, { params }: RouteContext) => {
-  const userId = await signedInUser();
-  if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const userId = (await requireSession()).user.id;
   const { id } = await params;
   if (!isValidConversationId(id)) {
     return NextResponse.json({ error: "Invalid conversation id" }, { status: 400 });
@@ -113,10 +101,7 @@ const putConversation = async (req: NextRequest, { params }: RouteContext) => {
 };
 
 const deleteConversation = async (_req: NextRequest, { params }: RouteContext) => {
-  const userId = await signedInUser();
-  if (!userId) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const userId = (await requireSession()).user.id;
   const { id } = await params;
   if (!isValidConversationId(id)) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });

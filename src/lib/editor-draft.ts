@@ -30,7 +30,7 @@ export interface DraftFields {
 }
 
 /** The expense rows that count: a blank row added and left is nothing */
-const countedExpenses = (expenses: DraftExpense[]) =>
+export const countedExpenses = (expenses: DraftExpense[]) =>
   expenses
     .filter((e) => e.description.trim() || Number(e.unitPrice))
     .map((e) => ({

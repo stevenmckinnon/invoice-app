@@ -35,16 +35,11 @@ describe("listSummary", () => {
     const s = listSummary(corrected, "all");
     assert.equal(s.count, 3);
     assert.equal(s.voidCount, 1);
-    assert.equal(s.total, "US$3,475.00 + £2,947.50");
-  });
-
-  it("never adds currencies together", () => {
-    assert.match(listSummary(corrected, "all").total!, / \+ /);
   });
 
   it("counts void under the Void filter, with no total", () => {
     const s = listSummary([inv("void", 1947.5)], "void");
-    assert.deepEqual(s, { count: 1, voidCount: 0, total: null, totals: [] });
+    assert.deepEqual(s, { count: 1, voidCount: 0, totals: [] });
   });
 
   it("lists each currency's total apart, largest first", () => {
@@ -54,10 +49,10 @@ describe("listSummary", () => {
     ]);
   });
 
-  it("gives zero, not a void amount, when only void invoices match", () => {
+  it("gives no total, not a void amount, when only void invoices match", () => {
     const s = listSummary([inv("void", 500)], "all");
     assert.equal(s.count, 0);
-    assert.equal(s.total, "£0.00");
+    assert.deepEqual(s.totals, []);
   });
 });
 

@@ -94,7 +94,6 @@ enum CaleyWeight: CGFloat {
     case regular = 420
     case medium = 520
     case semibold = 610
-    case bold = 700
 
     /// The nearest named instance, for `Font.custom` (which can't set an axis)
     var instanceName: String {
@@ -102,7 +101,6 @@ enum CaleyWeight: CGFloat {
         case .regular: "InstrumentSans-Regular"
         case .medium: "InstrumentSans-Regular_Medium"
         case .semibold: "InstrumentSans-Regular_SemiBold"
-        case .bold: "InstrumentSans-Regular_Bold"
         }
     }
 }
@@ -163,7 +161,6 @@ private extension CaleyWeight {
         case .regular: .regular
         case .medium: .medium
         case .semibold: .semibold
-        case .bold: .bold
         }
     }
 }

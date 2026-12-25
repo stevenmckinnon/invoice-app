@@ -4,6 +4,7 @@
  * that decide what a tap does are tested rather than eyeballed.
  */
 import type { BillableDay, DayType, TravelDirection } from "@/lib/billing";
+import { shiftDays } from "@/lib/calendar-date";
 
 /** "worktravel" paints a work day that also had travel */
 export type Brush = DayType | "off" | "worktravel";
@@ -86,14 +87,6 @@ const working = (day?: PaintedDay) =>
  */
 export const toBillableDays = (painted: Painted): BillableDay[] => {
   const dates = [...painted.keys()].sort();
-  const dayBefore = (date: string) =>
-    new Date(Date.parse(`${date}T00:00:00Z`) - 86_400_000)
-      .toISOString()
-      .slice(0, 10);
-  const dayAfter = (date: string) =>
-    new Date(Date.parse(`${date}T00:00:00Z`) + 86_400_000)
-      .toISOString()
-      .slice(0, 10);
 
   return dates
     .map((date) => ({ date, day: painted.get(date)! }))
@@ -101,8 +94,8 @@ export const toBillableDays = (painted: Painted): BillableDay[] => {
     .map(({ date, day }) => {
       let alsoTravel: TravelDirection | undefined;
       if (day.type === "work" && day.alsoTravel === "auto") {
-        const startsRun = !working(painted.get(dayBefore(date)));
-        const endsRun = !working(painted.get(dayAfter(date)));
+        const startsRun = !working(painted.get(shiftDays(date, -1)));
+        const endsRun = !working(painted.get(shiftDays(date, 1)));
         alsoTravel = startsRun || !endsRun ? "out" : "home";
       } else if (day.type === "work" && day.alsoTravel) {
         // Not "auto" (handled above), so it's a direction set by hand

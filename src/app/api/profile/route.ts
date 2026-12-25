@@ -1,8 +1,6 @@
-import { headers } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 
-import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import {
   MAX_NAME_LENGTH,
@@ -12,6 +10,7 @@ import {
   isCalendarDate,
   text,
 } from "@/lib/input-limits";
+import { requireSession } from "@/lib/require-session";
 import { readJson, routeError } from "@/lib/route-error";
 import { parseDate } from "@/lib/utils";
 
@@ -82,13 +81,7 @@ const isWholeForm = (body: Record<string, unknown>) =>
 
 export const GET = async () => {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session?.user?.email) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const session = await requireSession();
 
     const user = await prisma.user.findUnique({
       where: { id: session.user.id },
@@ -107,13 +100,7 @@ export const GET = async () => {
 
 export const PUT = async (req: NextRequest) => {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const session = await requireSession();
 
     const body = await readJson(req);
     const parsed = profileUpdateSchema.parse(body);

@@ -1,18 +1,17 @@
-import { headers } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 
-import { auth } from "@/lib/auth";
 import { termsFromClient } from "@/lib/billing";
 import {
+  clearBilling,
   clientTermsSelect,
   dayBillingWrites,
-  invoiceDaysSchema,
+  lockDraft,
   parseStoredTerms,
 } from "@/lib/day-invoice";
 import { prisma } from "@/lib/db";
 import { MAX_NOTES_LENGTH, text } from "@/lib/input-limits";
-import { invoiceBodySchema } from "@/lib/invoice-input";
+import { invoiceBodySchema, invoiceColumns } from "@/lib/invoice-input";
 import {
   DELETE_REFUSED_MESSAGE,
   INVOICE_STATUS_VALUES,
@@ -28,8 +27,8 @@ import {
   BANK_DETAILS_MESSAGE,
   hasBankDetails,
 } from "@/lib/profile-readiness";
+import { requireSession } from "@/lib/require-session";
 import { readJson } from "@/lib/route-error";
-import { parseDate } from "@/lib/utils";
 
 // What still changes on any invoice, including one whose billing is locked
 const invoicePatchSchema = z
@@ -50,13 +49,7 @@ export const PUT = async (req: NextRequest, context: RouteContext) => {
   // Kept outside the try so a duplicate-number failure can name it
   let invoiceNumber = "";
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const session = await requireSession();
 
     const params = await context.params;
     const { id } = params;
@@ -65,11 +58,6 @@ export const PUT = async (req: NextRequest, context: RouteContext) => {
     if (!hasBankDetails(parsed)) {
       return NextResponse.json({ error: BANK_DETAILS_MESSAGE }, { status: 400 });
     }
-
-    const pdfInput = {
-      ...parsed,
-      invoiceDate: parseDate(parsed.invoiceDate),
-    };
 
     // Verify ownership before touching anything — the child rows are keyed
     // only by invoiceId, so deleting first wiped other users' line items
@@ -138,55 +126,31 @@ export const PUT = async (req: NextRequest, context: RouteContext) => {
 
     // Replace the related records and update the invoice atomically, so a
     // failed update can't leave the invoice with its children deleted
-    const [, , , , updated] = await prisma.$transaction([
-      prisma.invoiceLineItem.deleteMany({ where: { invoiceId: id } }),
-      prisma.overtimeEntry.deleteMany({ where: { invoiceId: id } }),
-      prisma.customExpenseEntry.deleteMany({ where: { invoiceId: id } }),
-      prisma.invoiceDay.deleteMany({ where: { invoiceId: id } }),
-      prisma.invoice.update({
+    const updated = await prisma.$transaction(async (tx) => {
+      if (!(await lockDraft(tx, id, session.user.id))) return null;
+      await clearBilling(tx, id);
+      return tx.invoice.update({
         where: { id, userId: session.user.id },
         data: {
-          invoiceNumber: pdfInput.invoiceNumber,
-          invoiceDate: pdfInput.invoiceDate,
-          showName: pdfInput.showName,
-          fullName: pdfInput.fullName,
-          email: pdfInput.email,
-          addressLine1: pdfInput.addressLine1,
-          addressLine2: pdfInput.addressLine2,
-          city: pdfInput.city,
-          state: pdfInput.state,
-          postalCode: pdfInput.postalCode,
-          country: pdfInput.country,
+          ...invoiceColumns(parsed),
           clientId: parsed.clientId,
-          clientName: pdfInput.clientName,
-          clientAddress1: pdfInput.clientAddress1,
-          clientAddress2: pdfInput.clientAddress2,
-          clientCity: pdfInput.clientCity,
-          clientState: pdfInput.clientState,
-          clientPostalCode: pdfInput.clientPostalCode,
-          clientCountry: pdfInput.clientCountry,
-          attentionTo: pdfInput.attentionTo,
-          iban: pdfInput.iban ?? "",
-          swiftBic: pdfInput.swiftBic ?? "",
-          accountNumber: pdfInput.accountNumber,
-          sortCode: pdfInput.sortCode,
-          bankAddress: pdfInput.bankAddress,
-          dateOfBirth: pdfInput.dateOfBirth
-            ? parseDate(pdfInput.dateOfBirth as any)
-            : null,
-          currency: pdfInput.currency ?? "GBP",
           status: parsed.status || "draft",
           paidAt: paidAtAfter(
             existing.status,
             parsed.status || "draft",
             new Date(),
           ),
-          notes: pdfInput.notes,
           ...dayBilling,
         },
         select: { id: true, invoiceNumber: true },
-      }),
-    ]);
+      });
+    });
+    if (!updated) {
+      return NextResponse.json(
+        { error: LOCKED_BILLING_MESSAGE },
+        { status: 409 },
+      );
+    }
 
     return NextResponse.json(
       { id: updated.id, invoiceNumber: updated.invoiceNumber },
@@ -202,13 +166,7 @@ export const PUT = async (req: NextRequest, context: RouteContext) => {
 
 export const DELETE = async (req: NextRequest, context: RouteContext) => {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const session = await requireSession();
 
     const params = await context.params;
     const { id } = params;
@@ -235,13 +193,7 @@ export const DELETE = async (req: NextRequest, context: RouteContext) => {
 
 export const GET = async (req: NextRequest, context: RouteContext) => {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const session = await requireSession();
 
     const params = await context.params;
     const { id } = params;
@@ -273,13 +225,7 @@ export const GET = async (req: NextRequest, context: RouteContext) => {
 
 export const PATCH = async (req: NextRequest, context: RouteContext) => {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const session = await requireSession();
 
     const params = await context.params;
     const { id } = params;

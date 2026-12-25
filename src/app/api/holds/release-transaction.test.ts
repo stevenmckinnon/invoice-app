@@ -14,10 +14,8 @@ import { NextRequest } from "next/server";
 import assert from "node:assert/strict";
 import { after, afterEach, before, describe, it, mock } from "node:test";
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
-
-// Must be set before anything pulls in db.ts, which reads it at module load
-if (testDatabaseUrl) process.env.DATABASE_URL = testDatabaseUrl;
+import { needsDatabase } from "@/test-support/database";
+import { signUp } from "@/test-support/sign-up";
 
 let requestHeaders = new Headers();
 
@@ -38,7 +36,7 @@ type Method = (...args: unknown[]) => unknown;
 
 describe(
   "releasing a pencil in one transaction",
-  { skip: testDatabaseUrl ? false : "TEST_DATABASE_URL is not set" },
+  needsDatabase,
   () => {
     let mod: Awaited<ReturnType<typeof load>>;
     let userId: string;
@@ -102,19 +100,7 @@ describe(
 
     before(async () => {
       mod = await load();
-      const { headers, response } = await mod.auth.api.signUpEmail({
-        body: {
-          email: `release-tx-${Date.now()}@example.test`,
-          password: "test-password-123",
-          name: "release-tx",
-        },
-        returnHeaders: true,
-      });
-      userId = response.user.id;
-      cookie = headers
-        .getSetCookie()
-        .map((c) => c.split(";")[0])
-        .join("; ");
+      ({ userId, cookie } = await signUp(mod.auth, "release-tx"));
       clientId = (
         await mod.prisma.client.create({
           data: { userId, name: "WWE", dayRate: 500 },

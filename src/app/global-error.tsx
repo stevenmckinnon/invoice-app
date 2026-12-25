@@ -4,6 +4,8 @@ import { useEffect } from "react";
 
 import * as Sentry from "@sentry/nextjs";
 
+import { errorDigest } from "@/lib/error-digest";
+
 // Shown when the root layout itself fails, so it replaces the whole document:
 // no globals.css, fonts or theme reach it. The colours, radius and shadow are
 // copied from the design tokens in globals.css (canvas, card, ink,
@@ -58,12 +60,7 @@ export default function GlobalError({
     Sentry.captureException(error);
   }, [error]);
 
-  const digest =
-    error instanceof Error &&
-    "digest" in error &&
-    typeof error.digest === "string"
-      ? error.digest
-      : null;
+  const digest = errorDigest(error);
 
   return (
     <html lang="en-GB">

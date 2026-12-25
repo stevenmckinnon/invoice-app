@@ -1,27 +1,13 @@
 import { auth } from "@/lib/auth";
 
-// Better Auth expects a single handler for all HTTP methods
-
-export async function GET(request: Request) {
+// Better Auth takes every method through one handler
+const handler = async (request: Request) => {
   try {
     return await auth.handler(request);
   } catch (error) {
-    console.error("Better Auth GET error:", error);
-    return new Response(JSON.stringify({ error: "Internal server error" }), {
-      status: 500,
-      headers: { "Content-Type": "application/json" },
-    });
+    console.error(`Better Auth ${request.method} error:`, error);
+    return Response.json({ error: "Internal server error" }, { status: 500 });
   }
-}
+};
 
-export async function POST(request: Request) {
-  try {
-    return await auth.handler(request);
-  } catch (error) {
-    console.error("Better Auth POST error:", error);
-    return new Response(JSON.stringify({ error: "Internal server error" }), {
-      status: 500,
-      headers: { "Content-Type": "application/json" },
-    });
-  }
-}
+export { handler as GET, handler as POST };

@@ -1,5 +1,5 @@
 "use client";
-import { useRef, useState } from "react";
+import { useState } from "react";
 
 import {
   Camera01Icon,
@@ -16,6 +16,7 @@ import { toast } from "sonner";
 import { FormSection } from "@/components/FormSection";
 import { LoadError } from "@/components/LoadError";
 import { PageHeader } from "@/components/PageHeader";
+import { Segmented } from "@/components/Segmented";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -39,11 +40,13 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { useThemeTransition } from "@/components/ui/shadcn-io/theme-toggle-button";
+import {
+  injectThemeAnimation,
+  useThemeTransition,
+} from "@/components/ui/shadcn-io/theme-toggle-button";
 import { useRevokeSession, useSessions } from "@/hooks/use-sessions";
 import { changePassword, signOut, useSession } from "@/lib/auth-client";
 import { AVATAR_TINT_CLASS, avatarTintStyle } from "@/lib/avatar";
-import { radioKeyTarget } from "@/lib/day-keyboard";
 import { cn } from "@/lib/utils";
 
 import { ConnectedApps } from "./ConnectedApps";
@@ -70,7 +73,6 @@ const SettingsPage = () => {
     refetch: refetchSessions,
     isRefetching: refetchingSessions,
   } = useSessions();
-  const themeRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const revokeSessionMutation = useRevokeSession();
 
   // Password Change State
@@ -207,47 +209,7 @@ const SettingsPage = () => {
       setTheme(theme);
       return;
     }
-    // Inject animation styles for theme transitions
-    const styleId = "theme-transition";
-    document.getElementById(styleId)?.remove();
-    const style = document.createElement("style");
-    style.id = styleId;
-
-    // Circle blur animation from theme toggle button
-    const css = `
-      @supports (view-transition-name: root) {
-        ::view-transition-old(root) { 
-          animation: none;
-        }
-        ::view-transition-new(root) {
-          animation: circle-blur-expand 0.5s ease-out;
-          transform-origin: center center;
-          filter: blur(0);
-        }
-        @keyframes circle-blur-expand {
-          from {
-            clip-path: circle(0% at 50% 50%);
-            filter: blur(4px);
-          }
-          to {
-            clip-path: circle(150% at 50% 50%);
-            filter: blur(0);
-          }
-        }
-      }
-    `;
-
-    style.textContent = css;
-    document.head.appendChild(style);
-
-    // Clean up animation styles after transition
-    setTimeout(() => {
-      const styleEl = document.getElementById(styleId);
-      if (styleEl) {
-        styleEl.remove();
-      }
-    }, 3000);
-
+    injectThemeAnimation();
     startTransition(() => {
       setTheme(theme);
     });
@@ -335,51 +297,13 @@ const SettingsPage = () => {
       {/* You and this app: how it looks, your photo, how you sign in */}
       <Card className="gap-0 py-0">
         <FormSection title="Theme">
-          {/* A radio group is one Tab stop; the arrows choose within it */}
-          <div
-            role="radiogroup"
+          <Segmented
+            size="touch"
             aria-label="Theme"
-            className="bg-muted inset-ring-border inline-flex max-w-full gap-0.5 rounded-[10px] p-[3px] inset-ring"
-            onKeyDown={(e) => {
-              const index = THEMES.findIndex((t) => t.value === theme);
-              const next = radioKeyTarget(
-                THEMES.length,
-                Math.max(index, 0),
-                e.key,
-              );
-              if (next === null) return;
-              e.preventDefault();
-              handleThemeToggle(THEMES[next]!.value);
-              themeRefs.current[next]?.focus();
-            }}
-          >
-            {THEMES.map((option, index) => {
-              const checked =
-                theme === option.value || (!theme && option.value === "system");
-              return (
-                <button
-                  key={option.value}
-                  ref={(el) => {
-                    themeRefs.current[index] = el;
-                  }}
-                  type="button"
-                  role="radio"
-                  aria-checked={checked}
-                  tabIndex={checked ? 0 : -1}
-                  onClick={() => handleThemeToggle(option.value)}
-                  className={cn(
-                    // 38px, so the track makes a 44px target
-                    "focus-visible:ring-ring rounded-control h-[38px] px-3.5 text-sm font-medium whitespace-nowrap transition-[color,background-color,box-shadow] duration-120 outline-none focus-visible:ring-2 motion-reduce:transition-none",
-                    checked
-                      ? "bg-card dark:bg-tile text-foreground shadow-raised"
-                      : "text-foreground-2 hover:text-foreground",
-                  )}
-                >
-                  {option.label}
-                </button>
-              );
-            })}
-          </div>
+            options={THEMES}
+            value={(theme as ThemeChoice | undefined) ?? "system"}
+            onChange={handleThemeToggle}
+          />
         </FormSection>
 
         <FormSection
@@ -763,10 +687,7 @@ const SettingsPage = () => {
             <AlertDialogAction
               onClick={handleDeleteAccount}
               disabled={deletingAccount}
-              className={cn(
-                buttonVariants({ variant: "destructive" }),
-                "active:bg-destructive-hover",
-              )}
+              variant="destructive"
             >
               {deletingAccount ? (
                 <>

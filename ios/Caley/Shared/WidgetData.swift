@@ -8,7 +8,6 @@ struct WidgetSnapshot: Codable, Equatable {
         let id: String
         let number: String
         let showName: String
-        let clientName: String?
         let total: Decimal
         let status: InvoiceStatus
     }
@@ -38,7 +37,7 @@ struct WidgetSnapshot: Codable, Equatable {
             .filter { $0.currencyCode == code && $0.status.countsAsMoney }
             .sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }
             .prefix(3)
-            .map { Recent(id: $0.id, number: $0.invoiceNumber, showName: $0.showName, clientName: $0.clientName,
+            .map { Recent(id: $0.id, number: $0.invoiceNumber, showName: $0.showName,
                           total: $0.totalAmount.value, status: $0.status) }
         self.init(savedAt: now, fyLabel: DateOnly.fyLabel(summary.fy), currency: code, invoiced: summary.invoiced,
                   paid: summary.paid, outstanding: summary.outstanding,

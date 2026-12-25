@@ -7,11 +7,10 @@ import { termsFromClient } from "@/lib/billing";
 import {
   clientTermsSelect,
   dayBillingWrites,
-  invoiceDaysSchema,
   parseStoredTerms,
 } from "@/lib/day-invoice";
 import { prisma } from "@/lib/db";
-import { invoiceCreateSchema } from "@/lib/invoice-input";
+import { invoiceColumns, invoiceCreateSchema } from "@/lib/invoice-input";
 import {
   canCorrectInvoice,
   paidAtAfter,
@@ -22,20 +21,14 @@ import {
   BANK_DETAILS_MESSAGE,
   hasBankDetails,
 } from "@/lib/profile-readiness";
+import { requireSession } from "@/lib/require-session";
 import { readJson, routeError } from "@/lib/route-error";
-import { parseDate } from "@/lib/utils";
 
 export const POST = async (req: NextRequest) => {
   // Kept outside the try so a duplicate-number failure can name it
   let invoiceNumber = "";
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const session = await requireSession();
 
     const parsed = invoiceCreateSchema.parse(await readJson(req));
     invoiceNumber = parsed.invoiceNumber;
@@ -134,11 +127,6 @@ export const POST = async (req: NextRequest) => {
       parsed.customExpenseEntries,
     );
 
-    const pdfInput = {
-      ...parsed,
-      invoiceDate: parseDate(parsed.invoiceDate),
-    };
-
     // A correction always starts as a draft
     const createdStatus = original ? "draft" : parsed.status || "draft";
 
@@ -149,27 +137,7 @@ export const POST = async (req: NextRequest) => {
         userId: session.user.id,
         clientId: parsed.clientId,
         correctsId: original?.id,
-        invoiceNumber: pdfInput.invoiceNumber,
-        invoiceDate: pdfInput.invoiceDate,
-        showName: pdfInput.showName,
-        fullName: pdfInput.fullName,
-        email: pdfInput.email,
-        addressLine1: pdfInput.addressLine1,
-        addressLine2: pdfInput.addressLine2,
-        city: pdfInput.city,
-        state: pdfInput.state,
-        postalCode: pdfInput.postalCode,
-        country: pdfInput.country,
-        clientName: pdfInput.clientName,
-        clientAddress1: pdfInput.clientAddress1,
-        clientAddress2: pdfInput.clientAddress2,
-        clientCity: pdfInput.clientCity,
-        clientState: pdfInput.clientState,
-        clientPostalCode: pdfInput.clientPostalCode,
-        clientCountry: pdfInput.clientCountry,
-        attentionTo: pdfInput.attentionTo,
-        iban: pdfInput.iban ?? "",
-        swiftBic: pdfInput.swiftBic ?? "",
+        ...invoiceColumns(parsed),
         // legacy numeric fields required by schema
         regularHours: 0,
         overtimeHours: 0,
@@ -179,18 +147,10 @@ export const POST = async (req: NextRequest) => {
         overtimeRate: 0 as unknown as any,
         perDiemRate: 0 as unknown as any,
         travelDayRate: 0 as unknown as any,
-        accountNumber: pdfInput.accountNumber,
-        sortCode: pdfInput.sortCode,
-        bankAddress: pdfInput.bankAddress,
-        dateOfBirth: pdfInput.dateOfBirth
-          ? parseDate(pdfInput.dateOfBirth as any)
-          : null,
-        currency: pdfInput.currency ?? "GBP",
         status: createdStatus,
         // Stamped by the same rule as every other route, so an invoice
         // created as paid counts as paid in its month
         paidAt: paidAtAfter("draft", createdStatus, new Date()),
-        notes: pdfInput.notes,
         ...dayBilling,
       },
       select: { id: true, invoiceNumber: true },

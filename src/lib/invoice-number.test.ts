@@ -26,14 +26,6 @@ const invoice = {
       .filter((row) => row.userId === args.where.userId)
       .map((row) => ({ invoiceNumber: row.invoiceNumber }));
   },
-  findUnique: async (args: any) => {
-    calls.push({ method: "findUnique", args });
-    const { userId, invoiceNumber } = args.where.userId_invoiceNumber;
-    const found = rows.some(
-      (row) => row.userId === userId && row.invoiceNumber === invoiceNumber,
-    );
-    return found ? { id: "found" } : null;
-  },
 };
 
 /** Invoices for one user, oldest first */

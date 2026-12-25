@@ -5,11 +5,11 @@ import { join } from "node:path";
 import {
   TOUR,
   TOUR_DAYS,
-  gbp,
   tourSummary,
   tourTotal,
 } from "@/components/hero/walkthrough";
-import { toStripDays } from "@/lib/day-strip";
+import { toStripDays, weekdayShort } from "@/lib/day-strip";
+import { formatCurrency } from "@/lib/utils";
 
 // The link preview: the hero line on the stone canvas beside the editor's
 // bill for the home page's week on tour, in Instrument Sans, the app's face.
@@ -58,13 +58,8 @@ export default async function Image() {
     { label: "Per diems", how: "7 days", amount: sum(tourSummary.perDiems) },
     { label: "Expenses", how: "Taxi and parking", amount: sum(tourSummary.expenses) },
   ];
-  const total = gbp(tourTotal);
+  const total = formatCurrency(tourTotal);
   const strip = toStripDays(TOUR_DAYS);
-  const weekday = (iso: string) =>
-    new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-GB", {
-      weekday: "short",
-      timeZone: "UTC",
-    });
 
   return new ImageResponse(
     (
@@ -170,7 +165,7 @@ export default async function Image() {
             <div style={{ display: "flex", gap: 3, marginTop: 6 }}>
               {strip.map((day) => (
                 <span key={day.date} style={{ display: "flex", flex: 1, fontSize: 12, color: MUTED, gap: 3 }}>
-                  {weekday(day.date)}
+                  {weekdayShort(day.date)}
                   <span style={{ color: INK, fontWeight: 600 }}>{Number(day.date.slice(8))}</span>
                 </span>
               ))}
@@ -194,7 +189,7 @@ export default async function Image() {
                   <span style={{ fontSize: 13, color: MUTED, marginTop: 2 }}>{line.how}</span>
                 </div>
                 <span style={{ fontFamily: "Instrument Sans Narrow", fontSize: 18 }}>
-                  {gbp(line.amount)}
+                  {formatCurrency(line.amount)}
                 </span>
               </div>
             ))}

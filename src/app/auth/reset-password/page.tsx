@@ -1,8 +1,6 @@
 "use client";
 import { Suspense, useState } from "react";
 
-import { Loading02Icon } from "@hugeicons/core-free-icons";
-import { HugeiconsIcon } from "@hugeicons/react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 
@@ -11,7 +9,14 @@ import { Label } from "@/components/ui/label";
 import { resetPassword } from "@/lib/auth-client";
 import { MIN_PASSWORD_LENGTH } from "@/lib/password-policy";
 
-import { AuthFooter, AuthHeading, FieldError, PasswordInput } from "../auth-ui";
+import {
+  AuthFooter,
+  AuthHeading,
+  AuthLoading,
+  FieldError,
+  PasswordInput,
+  SubmitButton,
+} from "../auth-ui";
 
 type Errors = { password?: string; confirm?: string; form?: string };
 
@@ -142,24 +147,9 @@ const ResetPasswordForm = () => {
 
         <FieldError id="form-error">{errors.form}</FieldError>
 
-        <Button
-          type="submit"
-          className="h-11 w-full font-medium"
-          size="lg"
-          disabled={isLoading}
-        >
-          {isLoading ? (
-            <>
-              <HugeiconsIcon
-                icon={Loading02Icon}
-                className="animate-spin motion-reduce:animate-none"
-              />
-              Saving
-            </>
-          ) : (
-            "Save new password"
-          )}
-        </Button>
+        <SubmitButton loading={isLoading} loadingLabel="Saving">
+          Save new password
+        </SubmitButton>
       </form>
 
       <AuthFooter>
@@ -177,17 +167,7 @@ const ResetPasswordForm = () => {
 
 export default function ResetPasswordPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="flex justify-center py-12">
-          <HugeiconsIcon
-            icon={Loading02Icon}
-            className="text-muted-foreground size-6 animate-spin motion-reduce:animate-none"
-            aria-label="Loading"
-          />
-        </div>
-      }
-    >
+    <Suspense fallback={<AuthLoading />}>
       <ResetPasswordForm />
     </Suspense>
   );

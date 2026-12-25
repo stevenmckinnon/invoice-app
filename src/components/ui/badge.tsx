@@ -10,15 +10,7 @@ const badgeVariants = cva(
     variants: {
       variant: {
         default: "bg-primary text-primary-foreground [a&]:hover:bg-primary/90",
-        secondary:
-          "bg-muted text-foreground-2 [a&]:hover:bg-accent",
-        destructive:
-          "bg-destructive-tint text-destructive [a&]:hover:bg-destructive/15",
-        outline:
-          // The design's quiet tag (a currency code, a count): an inset edge
-          "text-muted-foreground inset-ring inset-ring-input [a&]:hover:bg-accent [a&]:hover:text-accent-foreground",
         ghost: "[a&]:hover:bg-accent [a&]:hover:text-accent-foreground",
-        link: "text-primary underline-offset-4 [a&]:hover:underline",
       },
     },
     defaultVariants: {

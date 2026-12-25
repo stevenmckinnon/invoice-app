@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The design language ("Ledger", approved 20 Dec 2026, the web's `src/app/globals.css`) in one place:
-/// colours for light and dark, radii, spacing, and the surface's edge and shadow. Type is in
+/// colours for light and dark, radii, and the surface's edge and shadow. Type is in
 /// `CaleyFont.swift`. Shared by the app and the widgets.
 ///
 ///     Text("Paid").foregroundStyle(.ink2)
@@ -24,18 +24,6 @@ enum Theme {
         static let tile: CGFloat = 5
         /// A day mark
         static let mark: CGFloat = 2
-    }
-
-    /// Spacing steps. Pad a surface's sections with `l` (16) on a phone.
-    enum Space {
-        static let xxs: CGFloat = 2
-        static let xs: CGFloat = 4
-        static let s: CGFloat = 8
-        static let m: CGFloat = 12
-        static let l: CGFloat = 16
-        static let xl: CGFloat = 20
-        static let xxl: CGFloat = 24
-        static let xxxl: CGFloat = 32
     }
 
     /// The hairline width: one device pixel would vanish on a 3x screen, so a point

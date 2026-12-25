@@ -8,28 +8,11 @@ import { NextRequest } from "next/server";
 import assert from "node:assert/strict";
 import { after, before, describe, it, mock } from "node:test";
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
-
-// Must be set before anything pulls in db.ts, which reads it at module load
-if (testDatabaseUrl) process.env.DATABASE_URL = testDatabaseUrl;
-
-/** Who the stubbed session says is signed in; null is signed out */
-let sessionUser: string | null = null;
+import { needsDatabase } from "@/test-support/database";
+import { session, stubSession } from "@/test-support/session";
 
 const load = async () => {
-  mock.module("next/headers", {
-    exports: { headers: async () => new Headers() },
-  });
-  mock.module("@/lib/auth", {
-    exports: {
-      auth: {
-        api: {
-          getSession: async () =>
-            sessionUser ? { user: { id: sessionUser } } : null,
-        },
-      },
-    },
-  });
+  stubSession();
   const [{ prisma }, list, one, { MAX_CONVERSATIONS }] = await Promise.all([
     import("@/lib/db"),
     import("@/app/api/chat/conversations/route"),
@@ -41,7 +24,7 @@ const load = async () => {
 
 describe(
   "chat conversation routes",
-  { skip: testDatabaseUrl ? false : "TEST_DATABASE_URL is not set" },
+  needsDatabase,
   () => {
     let mod: Awaited<ReturnType<typeof load>>;
     const userIds: string[] = [];
@@ -87,7 +70,7 @@ describe(
     });
 
     it("refuses everything when signed out", async () => {
-      sessionUser = null;
+      session.userId = null;
       assert.equal((await mod.list.GET()).status, 401);
       assert.equal((await get(id("a-chat"))).status, 401);
       assert.equal((await put(id("a-chat"), { messages: messages("hi") })).status, 401);
@@ -95,7 +78,7 @@ describe(
     });
 
     it("saves a chat under the client's id and names it by the first question", async () => {
-      sessionUser = mine;
+      session.userId = mine;
       const res = await put(id("first"), { messages: messages("Invoice WWE for Bad Blood") });
       assert.equal(res.status, 200);
       assert.equal(((await res.json()) as { title: string }).title, "Invoice WWE for Bad Blood");
@@ -106,7 +89,7 @@ describe(
     });
 
     it("keeps the messages exactly as sent, tool parts included", async () => {
-      sessionUser = mine;
+      session.userId = mine;
       const withTool = [
         ...messages("Add Thursday"),
         {
@@ -121,7 +104,7 @@ describe(
     });
 
     it("saving again replaces the messages and keeps one row", async () => {
-      sessionUser = mine;
+      session.userId = mine;
       await put(id("again"), { messages: messages("One") });
       await put(id("again"), { messages: [...messages("One"), ...messages("Two")] });
       const loaded = (await (await get(id("again"))).json()) as { messages: unknown[] };
@@ -130,22 +113,22 @@ describe(
     });
 
     it("lists only your own chats, newest first, without their messages", async () => {
-      sessionUser = theirs;
+      session.userId = theirs;
       await put(id("theirs"), { messages: messages("Their private question") });
 
-      sessionUser = mine;
+      session.userId = mine;
       const mineList = await list();
       assert.ok(mineList.length >= 3);
       assert.ok(mineList.every((c) => c.id !== id("theirs")));
       assert.ok(!JSON.stringify(mineList).includes("Their private question"));
       assert.ok(!("messages" in mineList[0]!));
 
-      sessionUser = theirs;
+      session.userId = theirs;
       assert.deepEqual((await list()).map((c) => c.id), [id("theirs")]);
     });
 
     it("answers 404 for someone else's chat, and won't overwrite or delete it", async () => {
-      sessionUser = mine;
+      session.userId = mine;
       assert.equal((await get(id("theirs"))).status, 404);
       assert.equal((await put(id("theirs"), { messages: messages("Overwritten") })).status, 404);
       assert.equal((await del(id("theirs"))).status, 204);
@@ -156,13 +139,13 @@ describe(
     });
 
     it("deletes your own chat", async () => {
-      sessionUser = mine;
+      session.userId = mine;
       assert.equal((await del(id("first"))).status, 204);
       assert.equal((await get(id("first"))).status, 404);
     });
 
     it("refuses an invalid id, malformed JSON, a bad shape and an oversized chat", async () => {
-      sessionUser = mine;
+      session.userId = mine;
       assert.equal((await put("../x", { messages: messages("hi") })).status, 400);
       assert.equal((await put(id("bad-json"), "{nope")).status, 400);
       assert.equal((await put(id("bad-shape"), { messages: [] })).status, 400);
@@ -172,7 +155,7 @@ describe(
     });
 
     it("drops the oldest chats beyond the limit when a new one is saved", async () => {
-      sessionUser = theirs;
+      session.userId = theirs;
       const now = Date.now();
       await mod.prisma.chatConversation.createMany({
         data: Array.from({ length: mod.MAX_CONVERSATIONS }, (_, n) => ({

@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import { request } from "@/hooks/request";
+
 export type AuthSession = {
   id: string;
   createdAt: string;
@@ -29,16 +31,11 @@ export const useRevokeSession = () => {
 
   return useMutation({
     mutationFn: async (sessionId: string): Promise<void> => {
-      const res = await fetch("/api/sessions", {
+      await request("/api/sessions", {
         method: "DELETE",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sessionId }),
+        failure: "Failed to revoke session",
       });
-
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({ error: "Request failed" }));
-        throw new Error(err.error ?? "Failed to revoke session");
-      }
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["sessions"] });

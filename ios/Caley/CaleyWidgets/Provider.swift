@@ -76,9 +76,9 @@ extension CaleyEntry {
             savedAt: .now, fyLabel: "2026/27", currency: "GBP", invoiced: 23_026, paid: 13_312.75,
             outstanding: 7_524.25, outstandingCount: 3, overdueCount: 1,
             recent: [
-                .init(id: "a", number: "INV-2609", showName: "Paper Moon, Pilot", clientName: "Harbour Street Productions", total: 2_189, status: .draft),
-                .init(id: "b", number: "INV-2608", showName: "The Salt Road, Series 2", clientName: "Northlight Pictures", total: 2_061.25, status: .sent),
-                .init(id: "c", number: "INV-2607", showName: "Brightwater Awards Night", clientName: "Brightwater Live", total: 2_501, status: .sent),
+                .init(id: "a", number: "INV-2609", showName: "Paper Moon, Pilot", total: 2_189, status: .draft),
+                .init(id: "b", number: "INV-2608", showName: "The Salt Road, Series 2", total: 2_061.25, status: .sent),
+                .init(id: "c", number: "INV-2607", showName: "Brightwater Awards Night", total: 2_501, status: .sent),
             ])
         return CaleyEntry(date: .now, state: .data(snapshot, stale: false), hideAmounts: false)
     }

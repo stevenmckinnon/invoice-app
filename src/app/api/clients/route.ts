@@ -1,20 +1,13 @@
-import { headers } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
 
-import { auth } from "@/lib/auth";
 import { clientData, clientInputSchema, clientSelect } from "@/lib/client-input";
 import { prisma } from "@/lib/db";
+import { requireSession } from "@/lib/require-session";
 import { readJson, routeError } from "@/lib/route-error";
 
 export const POST = async (req: NextRequest) => {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const session = await requireSession();
 
     const parsed = clientInputSchema.parse(await readJson(req));
 
@@ -31,13 +24,7 @@ export const POST = async (req: NextRequest) => {
 
 export const GET = async () => {
   try {
-    const session = await auth.api.getSession({
-      headers: await headers(),
-    });
-
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const session = await requireSession();
 
     const clients = await prisma.client.findMany({
       where: { userId: session.user.id },

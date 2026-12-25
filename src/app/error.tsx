@@ -6,16 +6,9 @@ import * as Sentry from "@sentry/nextjs";
 import Link from "next/link";
 
 import { Button } from "@/components/ui/button";
+import { errorDigest } from "@/lib/error-digest";
 
-/** Server errors arrive with a digest that matches the server's log */
-const errorDigest = (error: unknown) =>
-  error instanceof Error &&
-  "digest" in error &&
-  typeof error.digest === "string"
-    ? error.digest
-    : null;
-
-export default function Error({
+export default function ErrorPage({
   error,
   retry,
 }: {

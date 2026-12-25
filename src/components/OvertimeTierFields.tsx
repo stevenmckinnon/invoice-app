@@ -17,13 +17,54 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { OVERTIME_RATE_TYPES } from "@/lib/overtime";
+import { OVERTIME_RATE_TYPES, type OvertimeRateType } from "@/lib/overtime";
 
 /** Stored as "1.5x"; shown with a multiplication sign, as invoices show it */
 const RATE_ITEMS = OVERTIME_RATE_TYPES.map((rate) => ({
   value: rate,
   label: rate.replace("x", "×"),
 }));
+
+const RateField = <T extends FieldValues>({
+  control,
+  name,
+  label,
+  fallback,
+}: {
+  control: Control<T>;
+  name: "overtimeFirstRate" | "overtimeAfterRate";
+  label: string;
+  fallback: OvertimeRateType;
+}) => (
+  <FormField
+    control={control}
+    name={name as Path<T>}
+    render={({ field }) => (
+      <FormItem>
+        <FormLabel>{label}</FormLabel>
+        <Select
+          items={RATE_ITEMS}
+          onValueChange={field.onChange}
+          value={field.value || fallback}
+        >
+          <FormControl>
+            <SelectTrigger className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+          </FormControl>
+          <SelectContent>
+            {RATE_ITEMS.map(({ value, label }) => (
+              <SelectItem key={value} value={value}>
+                {label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        <FormMessage />
+      </FormItem>
+    )}
+  />
+);
 
 /**
  * The three fields behind a client's tiered overtime rule, shared by the create
@@ -65,62 +106,17 @@ export const OvertimeTierFields = <T extends FieldValues>({
         )}
       />
 
-      <FormField
+      <RateField
         control={control}
-        name={"overtimeFirstRate" as Path<T>}
-        render={({ field }) => (
-          <FormItem>
-            <FormLabel>Those hours at</FormLabel>
-            <Select
-              items={RATE_ITEMS}
-              onValueChange={field.onChange}
-              value={field.value || "1.5x"}
-            >
-              <FormControl>
-                <SelectTrigger className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-              </FormControl>
-              <SelectContent>
-                {RATE_ITEMS.map(({ value, label }) => (
-                  <SelectItem key={value} value={value}>
-                    {label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <FormMessage />
-          </FormItem>
-        )}
+        name="overtimeFirstRate"
+        label="Those hours at"
+        fallback="1.5x"
       />
-
-      <FormField
+      <RateField
         control={control}
-        name={"overtimeAfterRate" as Path<T>}
-        render={({ field }) => (
-          <FormItem>
-            <FormLabel>After that</FormLabel>
-            <Select
-              items={RATE_ITEMS}
-              onValueChange={field.onChange}
-              value={field.value || "2x"}
-            >
-              <FormControl>
-                <SelectTrigger className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-              </FormControl>
-              <SelectContent>
-                {RATE_ITEMS.map(({ value, label }) => (
-                  <SelectItem key={value} value={value}>
-                    {label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <FormMessage />
-          </FormItem>
-        )}
+        name="overtimeAfterRate"
+        label="After that"
+        fallback="2x"
       />
     </div>
 

@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { auth } from "@/lib/auth";
 import { contentDisposition } from "@/lib/content-disposition";
-import { parseStoredTerms } from "@/lib/day-invoice";
+import { parseStoredTerms, storedToBillable } from "@/lib/day-invoice";
 import { prisma } from "@/lib/db";
 import {
   generateInvoicePdf,
@@ -125,15 +125,9 @@ const renderPdf = async (req: NextRequest, context: RouteContext) => {
       cost: Number(entry.cost),
     })),
     notes: invoice.notes || undefined,
+    totalAmount: Number(invoice.totalAmount),
     terms: parseStoredTerms(invoice.terms),
-    days: invoice.days.map((day) => ({
-      date: day.date.toISOString().slice(0, 10),
-      type: day.type as "work" | "travel" | "dark",
-      alsoTravel: day.alsoTravel as "out" | "home" | null,
-      direction: day.direction as "out" | "home" | null,
-      overtimeHours:
-        day.overtimeHours == null ? null : Number(day.overtimeHours),
-    })),
+    days: storedToBillable(invoice.days),
   };
 
   // Generate PDF on-demand with selected template

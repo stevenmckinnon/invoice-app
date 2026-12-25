@@ -5,8 +5,12 @@ import { use, useEffect, useRef } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
-import { z } from "zod";
 
+import {
+  type ClientFormValues,
+  EMPTY_CLIENT,
+  clientSchema,
+} from "@/components/client-form";
 import { ClientFormFields } from "@/components/ClientFormFields";
 import { LoadError } from "@/components/LoadError";
 import { PageHeader } from "@/components/PageHeader";
@@ -15,7 +19,7 @@ import { Card, CardSection } from "@/components/ui/card";
 import { Form } from "@/components/ui/form";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useClients, useUpdateClient } from "@/hooks/use-clients";
-import { OVERTIME_RATE_TYPES, type OvertimeRateType } from "@/lib/overtime";
+import type { OvertimeRateType } from "@/lib/overtime";
 
 const rateType = (value: unknown): OvertimeRateType | null =>
   value === "1.5x" || value === "2x" ? value : null;
@@ -23,25 +27,6 @@ const rateType = (value: unknown): OvertimeRateType | null =>
 /** The column every state of this page shares, so nothing jumps on load */
 const COLUMN =
   "mx-auto grid w-full max-w-4xl grid-cols-1 gap-6 p-6 py-10 md:pb-8";
-
-const clientSchema = z.object({
-  name: z.string().min(1, "Name is required"),
-  addressLine1: z.string().optional(),
-  addressLine2: z.string().optional(),
-  city: z.string().optional(),
-  state: z.string().optional(),
-  postalCode: z.string().optional(),
-  country: z.string().optional(),
-  attentionTo: z.string().optional(),
-  dayRate: z.string().optional(),
-  perDiemWork: z.string().optional(),
-  perDiemTravel: z.string().optional(),
-  overtimeTierHours: z.string().optional(),
-  overtimeFirstRate: z.enum(OVERTIME_RATE_TYPES),
-  overtimeAfterRate: z.enum(OVERTIME_RATE_TYPES),
-  travelWorkBill: z.enum(["both", "work", "travel"]),
-  travelWorkPerDiem: z.enum(["travel", "work"]),
-});
 
 export default function EditClientPage({
   params,
@@ -60,26 +45,9 @@ export default function EditClientPage({
   const updateClient = useUpdateClient();
   const client = clients?.find((c) => c.id === clientId);
 
-  const form = useForm<z.infer<typeof clientSchema>>({
+  const form = useForm<ClientFormValues>({
     resolver: zodResolver(clientSchema),
-    defaultValues: {
-      name: "",
-      addressLine1: "",
-      addressLine2: "",
-      city: "",
-      state: "",
-      postalCode: "",
-      country: "",
-      attentionTo: "",
-      dayRate: "",
-      perDiemWork: "",
-      perDiemTravel: "",
-      overtimeTierHours: "",
-      overtimeFirstRate: "1.5x",
-      overtimeAfterRate: "2x",
-      travelWorkBill: "both",
-      travelWorkPerDiem: "travel",
-    },
+    defaultValues: EMPTY_CLIENT,
   });
 
   // Filled once from the loaded client; a background refetch never
@@ -112,7 +80,7 @@ export default function EditClientPage({
     });
   }, [client, form]);
 
-  const onSubmit = (values: z.infer<typeof clientSchema>) => {
+  const onSubmit = (values: ClientFormValues) => {
     // The cache is updated on success, so the next invoice for this client
     // prices at these rates without a reload (see useUpdateClient)
     updateClient.mutate(

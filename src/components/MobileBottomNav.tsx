@@ -66,14 +66,7 @@ export const navItems: NavItem[] = [
 export const MobileBottomNav = () => {
   const pathname = usePathname();
   const { data: session } = useSession();
-  const { prefetchInvoices, prefetchClients } = usePrefetchAppData();
-
-  // Warm the data cache as soon as a nav item is touched, before navigation
-  const prefetchByHref: Record<string, () => void> = {
-    "/dashboard": prefetchInvoices,
-    "/invoices": prefetchInvoices,
-    "/clients": prefetchClients,
-  };
+  const prefetchByHref = usePrefetchAppData();
 
   if (!session?.user) {
     return null;

@@ -78,9 +78,6 @@ export const MCP_SCOPES = [
   "invoices:write",
 ];
 
-/** Re-exported for server code; pages import it from password-policy.ts */
-export { MIN_PASSWORD_LENGTH };
-
 /**
  * A new account must confirm its email before it can sign in. Production
  * only (or `REQUIRE_EMAIL_VERIFICATION=1` to try it locally): the seed and
@@ -118,12 +115,6 @@ export const auth = betterAuth({
       // Send email via Resend if configured
       if (resend) {
         try {
-          // Construct base URL for assets
-          const baseUrl =
-            process.env.BETTER_AUTH_URL ||
-            process.env.NEXT_PUBLIC_APP_URL ||
-            "http://localhost:3000";
-
           const { data, error } = await resend.emails.send({
             from: process.env.EMAIL_FROM || "onboarding@resend.dev",
             to: user.email,
@@ -131,7 +122,7 @@ export const auth = betterAuth({
             html: getPasswordResetEmailHtml({
               resetUrl: url,
               userEmail: user.email,
-              logoUrl: `${baseUrl}/email-logo.png`,
+              logoUrl: `${baseURL}/email-logo.png`,
             }),
             text: getPasswordResetEmailText({
               resetUrl: url,
@@ -338,5 +329,3 @@ export const auth = betterAuth({
     cookiePrefix: "better-auth",
   },
 });
-
-export type Session = typeof auth.$Infer.Session;

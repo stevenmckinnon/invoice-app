@@ -169,11 +169,7 @@ struct SignInView: View {
                     }
 
                     if let error {
-                        Text(error)
-                            .caleyFont(.label)
-                            .foregroundStyle(.destructive)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                        FormError(error)
                             .transition(.opacity)
                             .accessibilityIdentifier("sign-in-error")
                     }

@@ -96,27 +96,11 @@ export const overtimeRuleData = (input: {
   overtimeFirstRate: OvertimeRateType | null;
   overtimeAfterRate: OvertimeRateType | null;
 } => {
-  const cleared = {
-    overtimeTierHours: null,
-    overtimeFirstRate: null,
-    overtimeAfterRate: null,
-  };
-
-  const tierHours = input.overtimeTierHours
-    ? Number(input.overtimeTierHours)
-    : null;
-  const firstRate = asRateType(input.overtimeFirstRate);
-  const afterRate = asRateType(input.overtimeAfterRate);
-
-  if (tierHours === null || !Number.isFinite(tierHours) || tierHours <= 0) {
-    return cleared;
-  }
-  if (!firstRate || !afterRate) return cleared;
-
+  const rule = clientOvertimeRule(input);
   return {
-    overtimeTierHours: tierHours,
-    overtimeFirstRate: firstRate,
-    overtimeAfterRate: afterRate,
+    overtimeTierHours: rule?.tierHours ?? null,
+    overtimeFirstRate: rule?.firstRate ?? null,
+    overtimeAfterRate: rule?.afterRate ?? null,
   };
 };
 

@@ -13,6 +13,7 @@ import { z } from "zod";
 import type { BillableDay } from "@/lib/billing";
 import type { Painted, PaintedDay } from "@/lib/day-editor";
 import { OT_MAX, OT_STEP } from "@/lib/day-keyboard";
+import { isCalendarDate } from "@/lib/input-limits";
 
 export const EDIT_OPEN_INVOICE_TOOL = "editOpenInvoice";
 
@@ -75,12 +76,6 @@ export const editorEditSchema = z.object({
 
 export type EditorEdit = z.infer<typeof editorEditSchema>;
 
-export interface EditorExpense {
-  description: string;
-  quantity: number;
-  unitPrice: number;
-}
-
 /** The parts of the editor the assistant may change */
 export interface EditorFields {
   painted: Painted;
@@ -93,20 +88,12 @@ export interface EditorFields {
 export interface EditorEditResult {
   fields: EditorFields;
   /** Expenses to append, already checked */
-  newExpenses: EditorExpense[];
+  newExpenses: NonNullable<EditorEdit["addExpenses"]>;
   /** What was done, in words the model can repeat */
   applied: string[];
   /** What was refused and why, so the model can say so or fix the call */
   rejected: string[];
 }
-
-const isRealDate = (date: string) => {
-  const parsed = new Date(`${date}T00:00:00Z`);
-  return (
-    !Number.isNaN(parsed.getTime()) &&
-    parsed.toISOString().slice(0, 10) === date
-  );
-};
 
 const snapOvertime = (hours: number) =>
   Math.min(OT_MAX, Math.max(0, Math.round(hours / OT_STEP) * OT_STEP));
@@ -144,7 +131,7 @@ export const applyEditorEdits = (
   }
 
   if (edit.invoiceDate !== undefined) {
-    if (isRealDate(edit.invoiceDate)) {
+    if (isCalendarDate(edit.invoiceDate)) {
       invoiceDate = edit.invoiceDate;
       applied.push(`Invoice dated ${invoiceDate}`);
     } else {
@@ -161,7 +148,7 @@ export const applyEditorEdits = (
   let clearing = 0;
   let overtimeSet = 0;
   for (const entry of edit.days ?? []) {
-    if (!isRealDate(entry.date)) {
+    if (!isCalendarDate(entry.date)) {
       rejected.push(`${entry.date} isn't a real date.`);
       continue;
     }
@@ -227,11 +214,7 @@ export const applyEditorEdits = (
     applied.push(`Set overtime on ${plural(overtimeSet, "day")}`);
   }
 
-  const newExpenses = (edit.addExpenses ?? []).map((e) => ({
-    description: e.description,
-    quantity: e.quantity,
-    unitPrice: e.unitPrice,
-  }));
+  const newExpenses = edit.addExpenses ?? [];
   if (newExpenses.length) {
     applied.push(`Added ${plural(newExpenses.length, "expense")}`);
   }

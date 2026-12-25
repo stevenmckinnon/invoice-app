@@ -79,9 +79,6 @@ export const metadata: Metadata = {
     title: "Caley",
     startupImage: ["/splash.png"],
   },
-  other: {
-    "apple-mobile-web-app-title": "Caley",
-  },
   formatDetection: {
     telephone: false,
   },

@@ -9,7 +9,7 @@ Core models in `prisma/schema.prisma`:
 - `InvoiceDay` — one billed date of a day-based invoice; see "Invoices built from days" below
 - `Client` — belongs to `User`, stores address and billing terms: `dayRate`, `perDiemWork`, `perDiemTravel`, the overtime tier (`overtimeTierHours`, `overtimeFirstRate`, `overtimeAfterRate`) and the travel + work rule (`travelWorkBill`, `travelWorkPerDiem`)
 
-Invoice totals (`subtotalLabor`, `subtotalPerDiem`, `subtotalTravel`, `totalAmount`) are calculated via `calculateInvoiceTotals()` before saving — they are stored denormalized in the DB.
+`totalAmount` is worked out by `billDays()` on every save and stored; pages, PDFs and exports read it back. `subtotalLabor`, `subtotalPerDiem` and `subtotalTravel` are legacy columns, always zero.
 
 ## Invoices built from days
 
@@ -23,6 +23,8 @@ The rules live in one place, `billDays`. Work, travel and dark days bill at the 
 `Invoice.terms` is a **snapshot** of the client's terms when the invoice was created. Editing an invoice keeps it; only switching client re-prices. A later change to a client's rates never re-prices a sent invoice.
 
 Pages read money from the **stored** rows (`summariseInvoice`, `src/lib/invoice-summary.ts`), never by re-billing in the browser, so they can't disagree with the PDF. INV-2605 (a real invoice, £3,748.13) is pinned in the tests: if a change moves it, the change is wrong.
+
+**`PUT` takes the whole invoice.** An optional field left out of the body is cleared, which is how both editors send an emptied one. `PUT` and the assistant's `updateInvoiceDraft` replace the billing rows inside a transaction that starts with `lockDraft` (`src/lib/day-invoice.ts`), so two edits at once can't bill a draft twice, and one that was waiting while the invoice was sent is refused.
 
 UI: the invoice page shows the paper document plus the day strip (`src/components/invoice/`); new and day-based invoices use the calendar editor (`src/components/invoice-editor/`), whose preview runs the same `billDays`. The invoice list draws each row's days with `DayMarks` (nothing for count-based invoices), lists the summary's currencies apart (`listSummary().totals`, never added) and tags an amount whose currency isn't the account's own (`mainCurrency`, both in `src/lib/invoice-list.ts`). A row's PDF action shows on hover or focus (always on touch); a void row has none. Phones get rows, not a table, and bulk changes there go through a Select mode.
 

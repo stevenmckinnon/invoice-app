@@ -51,6 +51,7 @@ import { type Painted, fromStoredDays, toBillableDays } from "@/lib/day-editor";
 import { toStripDays } from "@/lib/day-strip";
 import {
   type DraftFields,
+  countedExpenses,
   draftDiffers,
   draftKey,
   moneyInput,
@@ -361,13 +362,10 @@ const EditorBody = ({
           : null;
 
     const billable = toBillableDays(state.painted);
-    const parsedExpenses = state.expenses
-      .filter((e) => e.description.trim() || Number(e.unitPrice))
-      .map((e) => ({
-        description: e.description.trim() || "Expense",
-        quantity: e.quantity,
-        unitPrice: Number.parseFloat(e.unitPrice) || 0,
-      }));
+    const parsedExpenses = countedExpenses(state.expenses).map((e) => ({
+      ...e,
+      description: e.description || "Expense",
+    }));
 
     // The same billing the server runs, so the preview is what gets stored
     let bill: ReturnType<typeof billDays> | null = null;
@@ -1030,6 +1028,8 @@ const EditorBody = ({
           <div className="surface-section border-t-0! pt-0 max-md:px-0! max-md:pt-4! max-md:pb-0!">
             {selected ? (
               <DayDetails
+                // Its own state is one day's half-typed overtime
+                key={selected}
                 date={selected}
                 painted={painted}
                 setPainted={setPainted}

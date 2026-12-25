@@ -37,7 +37,7 @@ enum CalendarImport {
             var day = calendar.startOfDay(for: event.start)
             var steps = 0
             while day <= last, steps < longestSpan {
-                let key = isoDate(day, calendar)
+                let key = DateOnly.isoLocal(day, calendar: calendar)
                 let title = event.title.trimmingCharacters(in: .whitespaces)
                 if !title.isEmpty, !(byDate[key] ?? []).contains(title) { byDate[key, default: []].append(title) }
                 else if byDate[key] == nil { byDate[key] = [] }
@@ -80,11 +80,6 @@ enum CalendarImport {
         while let last = shared.last, last.lowercased() == "day" || Int(last) != nil { shared.removeLast() }
         let name = shared.joined(separator: " ")
         return name.count >= 4 ? name : nil
-    }
-
-    private static func isoDate(_ date: Date, _ calendar: Calendar) -> String {
-        let c = calendar.dateComponents([.year, .month, .day], from: date)
-        return String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!)
     }
 }
 

@@ -66,29 +66,3 @@ export const haptic = (type: HapticType = "medium") => {
  * Light haptic feedback (for subtle interactions)
  */
 export const hapticLight = () => haptic("light");
-
-/**
- * Medium haptic feedback (for standard interactions)
- */
-export const hapticMedium = () => haptic("medium");
-
-/**
- * Heavy haptic feedback (for important interactions)
- */
-export const hapticHeavy = () => haptic("heavy");
-
-/**
- * Success haptic feedback (for successful actions)
- */
-export const hapticSuccess = () => haptic("success");
-
-/**
- * Warning haptic feedback (for warnings)
- */
-export const hapticWarning = () => haptic("warning");
-
-/**
- * Error haptic feedback (for errors)
- */
-export const hapticError = () => haptic("error");
-

@@ -303,11 +303,7 @@ export const ChatProvider = ({ children }: { children: React.ReactNode }) => {
     leaveCurrentChat();
     setMessages([]);
     setConversationId(newConversationId());
-    try {
-      localStorage.removeItem(STORAGE_KEY);
-    } catch {
-      // Ignore storage errors
-    }
+    clearStoredChatSession();
   };
 
   const resetForSignOut = () => {

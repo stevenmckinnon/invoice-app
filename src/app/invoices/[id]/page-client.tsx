@@ -2,7 +2,6 @@
 import { useEffect, useMemo, useState } from "react";
 
 import {
-  ArrowLeft01Icon,
   CancelCircleIcon,
   Delete02Icon,
   FileEditIcon,
@@ -13,6 +12,7 @@ import { HugeiconsIcon } from "@hugeicons/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
+import { BackLink } from "@/components/BackLink";
 import {
   type ConfirmableStatus,
   ConfirmStatusDialog,
@@ -164,18 +164,7 @@ export default function InvoiceDetailPage({ params }: Props) {
   };
 
   const backLink = (
-    <Button
-      variant="ghost"
-      size="sm"
-      className="mb-3 -ml-2.5 h-11 md:h-8"
-      nativeButton={false}
-      render={
-        <Link href="/invoices" transitionTypes={["back"]}>
-          <HugeiconsIcon icon={ArrowLeft01Icon} />
-          Invoices
-        </Link>
-      }
-    />
+    <BackLink href="/invoices" label="Invoices" className="mb-3 h-11 md:h-8" />
   );
 
   if (error) {

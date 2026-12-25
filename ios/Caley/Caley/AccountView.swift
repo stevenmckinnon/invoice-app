@@ -2,7 +2,6 @@ import SwiftUI
 
 struct AccountView: View {
     @Environment(AuthStore.self) private var auth
-    @Environment(InvoiceStore.self) private var store
     @Environment(AppNavigation.self) private var navigation
     @Environment(AppLock.self) private var lock
     @Environment(\.horizontalSizeClass) private var sizeClass

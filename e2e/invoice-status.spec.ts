@@ -1,5 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
 
+import { openInvoice } from "./invoice-list";
+
 /**
  * Changing an invoice's status from the menu on its own page. INV-2603
  * ("Riverside Sessions") is seeded as sent, and this spec is the only one
@@ -7,23 +9,7 @@ import { expect, type Page, test } from "@playwright/test";
  * (`invoice-lifecycle`); this holds the menu to offering them.
  */
 const INVOICE = "INV-2603";
-
-/** The list shows ten to a page, so the invoice is searched for */
-const openInvoice = async (page: Page) => {
-  await page.goto("/invoices");
-  // The list has loaded, so the page is listening when the search is typed
-  await expect(page.getByRole("link", { name: /^INV-/ }).first()).toBeVisible();
-  await page.getByRole("searchbox", { name: /^Search by/ }).fill(INVOICE);
-  await page.getByRole("link", { name: INVOICE }).first().click();
-  await expect(page).toHaveURL(/\/invoices\/[^/]+$/);
-  await expect(
-    page.getByRole("heading", {
-      level: 1,
-      name: "Riverside Sessions",
-      exact: true,
-    }),
-  ).toBeVisible();
-};
+const JOB = "Riverside Sessions";
 
 const statusMenu = (page: Page) =>
   page.getByRole("combobox", { name: "Status" });
@@ -56,7 +42,7 @@ const expectAfterReload = async (page: Page, status: string) => {
 // A run that fails halfway would leave the invoice paid for the retry and
 // for every later spec, so it goes back to sent whatever happened
 test.afterEach(async ({ page }) => {
-  await openInvoice(page);
+  await openInvoice(page, INVOICE, JOB);
   if ((await statusMenu(page).innerText()).trim() !== "Sent") {
     await choose(page, "Sent");
   }
@@ -64,7 +50,7 @@ test.afterEach(async ({ page }) => {
 });
 
 test("a sent invoice is marked paid and put back to sent", async ({ page }) => {
-  await openInvoice(page);
+  await openInvoice(page, INVOICE, JOB);
   await expect(statusMenu(page)).toHaveText("Sent");
   expect(await offered(page)).toEqual(["Draft", "Sent", "Paid", "Overdue"]);
 

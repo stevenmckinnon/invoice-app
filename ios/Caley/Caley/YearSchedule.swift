@@ -199,12 +199,6 @@ enum YearSchedule {
         }
     }
 
-    /// "6 jobs, 23 days"; days left out when none are dated
-    static func laneSummary(_ lane: Lane) -> String {
-        let jobs = "\(lane.jobs.count) \(lane.jobs.count == 1 ? "job" : "jobs")"
-        return lane.dayCount > 0 ? "\(jobs), \(lane.dayCount) \(lane.dayCount == 1 ? "day" : "days")" : jobs
-    }
-
     /// The phone's month rows: each column's runs, in order across the month, with their job
     static func byColumn(_ lanes: [Lane], fy: Int) -> [[(job: Job, run: Run)]] {
         let all = lanes.flatMap(\.jobs).flatMap { job in job.runs.map { (job: job, run: $0) } }
@@ -249,7 +243,6 @@ enum YearSchedule {
         let gap: Double
 
         static let phone = PlaceOptions(minDay: 5, minRun: 8, gap: 2)
-        static let wide = PlaceOptions(minDay: 5, minRun: 8, gap: 3)
     }
 
     /// Lays one track's runs out without overlaps: each at least `minDay` a day and `minRun`

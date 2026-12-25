@@ -9,10 +9,7 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it } from "node:test";
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
-
-// Must be set before anything pulls in db.ts, which reads it at module load
-if (testDatabaseUrl) process.env.DATABASE_URL = testDatabaseUrl;
+import { needsDatabase } from "@/test-support/database";
 
 const load = async () => {
   const [{ createMcpHandler }, { createCaleyMcpServer }, { prisma }] =
@@ -109,7 +106,7 @@ describe("protected resource metadata", () => {
 
 describe(
   "MCP tools",
-  { skip: testDatabaseUrl ? false : "TEST_DATABASE_URL is not set" },
+  needsDatabase,
   () => {
     let mod: Awaited<ReturnType<typeof load>>;
     const userIds: string[] = [];

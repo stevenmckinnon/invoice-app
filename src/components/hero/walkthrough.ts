@@ -68,7 +68,7 @@ export const tourStoredTotal = bill.totalAmount;
  * terms and days), so the two never disagree. Asked to add a taxi, the draft
  * is billed again with the expense, as `updateInvoiceDraft` does.
  */
-const HERO_DAYS: BillableDay[] = [
+export const HERO_DAYS: BillableDay[] = [
   { date: "2026-10-12", type: "work" },
   { date: "2026-10-13", type: "work" },
   { date: "2026-10-14", type: "work" },
@@ -100,14 +100,3 @@ export const assistantDraft = {
     expenses: [{ description: "Taxi", quantity: 1, unitPrice: ASSISTANT_TAXI }],
   }).totalAmount,
 };
-
-export const gbp = (n: number) =>
-  `£${n.toLocaleString("en-GB", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-
-/** "12 Nov" for a yyyy-mm-dd */
-export const shortDate = (iso: string) =>
-  new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    timeZone: "UTC",
-  });

@@ -18,7 +18,7 @@ import { parseDate } from "@/lib/utils";
 
 const direction = z.enum(["out", "home"]);
 
-export const invoiceDaySchema = z.object({
+const invoiceDaySchema = z.object({
   // A real calendar day: 2026-02-31 would otherwise be stored as 3 March
   date: isoDate("Date"),
   type: z.enum(["work", "travel", "dark"]),
@@ -115,6 +115,35 @@ export const dayBillingWrites = (
       },
     },
   };
+};
+
+/**
+ * Holds a draft for the rest of a transaction, so two edits can't interleave
+ * and nothing can send it halfway through. False if it isn't this user's
+ * draft any more: the check earlier in the request can be out of date.
+ */
+export const lockDraft = async (
+  tx: Prisma.TransactionClient,
+  id: string,
+  userId: string,
+) => {
+  const { count } = await tx.invoice.updateMany({
+    where: { id, userId, status: "draft" },
+    data: { status: "draft" },
+  });
+  return count === 1;
+};
+
+/** Deletes the rows `dayBillingWrites` is about to write again */
+export const clearBilling = async (
+  tx: Prisma.TransactionClient,
+  invoiceId: string,
+) => {
+  const where = { invoiceId };
+  await tx.invoiceLineItem.deleteMany({ where });
+  await tx.overtimeEntry.deleteMany({ where });
+  await tx.customExpenseEntry.deleteMany({ where });
+  await tx.invoiceDay.deleteMany({ where });
 };
 
 /** Stored day rows (Prisma Decimals and Dates) back into billable days */

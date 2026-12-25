@@ -165,6 +165,29 @@ describe("billDays: pinned figures", () => {
   });
 });
 
+describe("the PDF's total", () => {
+  it("is the stored one, even where adding the lines rounds the other way", () => {
+    const bill = billDays({
+      days: [{ date: "2026-07-08", type: "work", overtimeHours: 1.5 }],
+      terms: {
+        dayRate: 209,
+        perDiem: { work: 0, travel: 0 },
+        overtimeTier: null,
+        travelWork: { bill: "both", perDiem: "travel" },
+      },
+    });
+    // 209 + 1.5h × 20.90 × 1.5 is 256.025, which a formatter prints as 256.03
+    assert.equal(bill.totalAmount, 256.02);
+    const totals = calculateInvoiceTotals({
+      items: bill.items,
+      overtimeEntries: bill.overtimeEntries,
+      customExpenseEntries: [],
+      totalAmount: bill.totalAmount,
+    } as never);
+    assert.equal(totals.totalAmount, 256.02);
+  });
+});
+
 describe("billDays: rules", () => {
   it("resets the overtime tier each day", () => {
     const bill = billDays({
@@ -239,7 +262,6 @@ describe("billDays: rules", () => {
       terms: mallard,
       expenses: longJobExpenses,
     });
-    assert.equal(bill.itemsTotal, 0);
     assert.equal(bill.totalAmount, 82.2);
   });
 

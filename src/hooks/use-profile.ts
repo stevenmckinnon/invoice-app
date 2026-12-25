@@ -3,14 +3,14 @@ import { useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import { request } from "@/hooks/request";
+
 export type Profile = {
-  id: string;
   name: string | null;
   firstName: string | null;
   lastName: string | null;
   email: string;
   fullName: string | null;
-  image: string | null;
   addressLine1: string | null;
   addressLine2: string | null;
   city: string | null;
@@ -26,7 +26,7 @@ export type Profile = {
   currency: string | null;
 };
 
-export type UpdateProfileInput = Partial<Omit<Profile, "id" | "image">> & {
+export type UpdateProfileInput = Partial<Profile> & {
   name?: string;
   fullName?: string;
 };
@@ -67,18 +67,11 @@ export const useUpdateProfile = () => {
 
   return useMutation({
     mutationFn: async (data: UpdateProfileInput): Promise<Profile> => {
-      const res = await fetch("/api/profile", {
+      return request("/api/profile", {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(data),
+        failure: "Failed to update profile",
       });
-
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({ error: "Request failed" }));
-        throw new Error(err.error ?? "Failed to update profile");
-      }
-
-      return res.json();
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["profile"] });

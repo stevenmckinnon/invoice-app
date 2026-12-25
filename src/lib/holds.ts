@@ -8,6 +8,9 @@
  */
 import { z } from "zod";
 
+import { dayParts, shiftDays } from "@/lib/calendar-date";
+import { isCalendarDate } from "@/lib/input-limits";
+
 export type HoldRank = 1 | 2;
 
 export interface HoldLike {
@@ -26,13 +29,7 @@ export const MAX_HOLD_DATES = 90;
 const isoDate = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
-  .refine((value) => {
-    const date = new Date(`${value}T00:00:00Z`);
-    return (
-      !Number.isNaN(date.getTime()) &&
-      date.toISOString().slice(0, 10) === value
-    );
-  }, "Not a calendar date");
+  .refine(isCalendarDate, "Not a calendar date");
 
 /** Dates as stored: valid, unique and in order, whatever order they came in */
 export const holdDatesSchema = z
@@ -123,22 +120,11 @@ export const followUpOf = (
   return invoiceStatus === "draft" ? "finished-unsent" : null;
 };
 
-const MONTHS = [
+/** Written out because the en-GB short month for September is "Sept" */
+export const MONTHS = [
   "Jan", "Feb", "Mar", "Apr", "May", "Jun",
   "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
 ];
-
-const parts = (date: string) => ({
-  year: Number(date.slice(0, 4)),
-  month: Number(date.slice(5, 7)) - 1,
-  day: Number(date.slice(8, 10)),
-});
-
-const nextDay = (date: string) => {
-  const d = new Date(`${date}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + 1);
-  return d.toISOString().slice(0, 10);
-};
 
 /**
  * "10–13 Dec", "2–4, 9 Dec", "29 Nov–2 Dec", "30 Dec 2026–2 Jan 2027": runs
@@ -154,25 +140,25 @@ export const holdRangeLabel = (
   const runs: Array<[string, string]> = [];
   for (const date of sorted) {
     const last = runs.at(-1);
-    if (last && nextDay(last[1]) === date) last[1] = date;
+    if (last && shiftDays(last[1], 1) === date) last[1] = date;
     else runs.push([date, date]);
   }
-  const years = new Set(sorted.map((date) => parts(date).year));
+  const years = new Set(sorted.map((date) => dayParts(date).year));
   const showYear = years.size > 1 || !years.has(currentYear);
   const label = (date: string, withMonth: boolean, withYear: boolean) => {
-    const { year, month, day } = parts(date);
+    const { year, month, day } = dayParts(date);
     return `${day}${withMonth ? ` ${MONTHS[month]}` : ""}${withYear ? ` ${year}` : ""}`;
   };
   const out: string[] = [];
   runs.forEach(([start, end], i) => {
-    const s = parts(start);
-    const e = parts(end);
+    const s = dayParts(start);
+    const e = dayParts(end);
     const nextRun = runs[i + 1];
     // The month is said at the end of each stretch of runs in that month
     const endMonthChanges =
       !nextRun ||
-      parts(nextRun[0]).month !== e.month ||
-      parts(nextRun[0]).year !== e.year;
+      dayParts(nextRun[0]).month !== e.month ||
+      dayParts(nextRun[0]).year !== e.year;
     const yearHere = showYear && (endMonthChanges || s.year !== e.year);
     if (start === end) {
       out.push(label(start, endMonthChanges, yearHere));

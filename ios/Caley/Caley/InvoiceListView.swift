@@ -11,10 +11,7 @@ struct InvoiceListView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     /// Lives in the navigation state so a `caley://invoices?filter=overdue` link can set it
-    private var filter: InvoiceStatus? {
-        get { navigation.invoiceFilter }
-        nonmutating set { navigation.invoiceFilter = newValue }
-    }
+    private var filter: InvoiceStatus? { navigation.invoiceFilter }
 
     private var rows: [InvoiceListItem] {
         store.invoices

@@ -13,8 +13,9 @@ import { HugeiconsIcon } from "@hugeicons/react";
 
 import { type Act, Collapse, Count, Stage } from "@/components/stageshow/kit";
 import { monthGrid } from "@/lib/day-editor";
+import { weekdayShort } from "@/lib/day-strip";
 import type { SummaryLine } from "@/lib/invoice-summary";
-import { cn } from "@/lib/utils";
+import { cn, formatCurrency } from "@/lib/utils";
 
 import {
   type Bill,
@@ -23,7 +24,6 @@ import {
   TERMS,
   billFor,
   hoursOf,
-  money,
   splitText,
 } from "./bill";
 import "./caley-demo.css";
@@ -101,14 +101,8 @@ const slots = (bill: Bill) => {
   ];
 };
 
-const whole = (n: number) => money(n).replace(/\.\d\d$/, "");
-const pence = (n: number) => money(n).slice(-3);
-
-const shortDay = (iso: string) =>
-  new Date(`${iso}T12:00:00Z`).toLocaleDateString("en-GB", {
-    weekday: "short",
-    timeZone: "UTC",
-  });
+const whole = (n: number) => formatCurrency(n).replace(/\.\d\d$/, "");
+const pence = (n: number) => formatCurrency(n).slice(-3);
 
 function Line({
   label,
@@ -130,10 +124,10 @@ function Line({
             value={line?.qty ?? 0}
             format={(n) => `${Math.round(n * 2) / 2}${unit ?? ""}`}
           />{" "}
-          × {money(rate)}
+          × {formatCurrency(rate)}
         </span>
         <span className="cd-line__amount figures">
-          <Count value={line?.amount ?? 0} format={money} />
+          <Count value={line?.amount ?? 0} format={formatCurrency} />
         </span>
       </div>
     </Collapse>
@@ -247,9 +241,6 @@ const Field = ({
   </div>
 );
 
-// No <p>, <label> or <button> in the scene: the kit resets those elements
-// to the browser's defaults (`all: revert`, stage.css) to keep host CSS out,
-// which would also undo their Tailwind classes. Divs and spans keep them.
 export function CaleyDemo() {
   return (
     <Stage<S>
@@ -275,7 +266,7 @@ export function CaleyDemo() {
         return (
           <div className="cd-scene text-foreground" data-compact={compact || undefined}>
             {/* The calendar surface */}
-            <section className="cd-surface cd-cal">
+            <section className="cd-surface">
               {!compact && (
                 <div className="cd-section grid grid-cols-[1fr_1fr_0.8fr] gap-3">
                   <Field label="Client" required value="Foxglove Pictures" icon={ArrowDown01Icon} />
@@ -339,7 +330,7 @@ export function CaleyDemo() {
                           className={cn(
                             "cd-day",
                             kind === "work" && "cd-day--work bg-primary text-primary-foreground",
-                            kind === "travel" && cn("cd-day--travel", TRAVEL_TILE),
+                            kind === "travel" && TRAVEL_TILE,
                             !kind && !out && "bg-tile shadow-raised",
                             !kind && out && "text-muted-foreground font-normal",
                             s.selected === iso && "cd-day--selected",
@@ -418,7 +409,7 @@ export function CaleyDemo() {
             </section>
 
             {/* The bill surface */}
-            <section className="cd-surface cd-bill">
+            <section className="cd-surface">
               <div className="cd-section pb-4">
                 <div className="flex items-baseline gap-3">
                   <div className="text-[15px] font-semibold tracking-[-0.008em]">Bill</div>
@@ -456,7 +447,7 @@ export function CaleyDemo() {
                 <div className="text-muted-foreground mt-1.5 grid grid-cols-5 gap-[3px] text-[12px]">
                   {JOB_DAYS.map((iso) => (
                     <span key={iso}>
-                      {shortDay(iso)}{" "}
+                      {weekdayShort(iso)}{" "}
                       <span className="text-foreground font-medium">
                         {Number(iso.slice(8))}
                       </span>
@@ -480,7 +471,6 @@ export function CaleyDemo() {
                 <span className="text-foreground-2 pb-1 text-[14px] font-medium">Total</span>
                 <span
                   className="figures-figure text-[26px] leading-none font-semibold tracking-[-0.025em]"
-                  data-target="total"
                 >
                   <Count value={bill.total} format={whole} />
                   <span className="text-muted-foreground font-medium">
@@ -489,7 +479,7 @@ export function CaleyDemo() {
                 </span>
               </div>
               {!compact && (
-                <div className="cd-section bg-surface-sub cd-action">
+                <div className="cd-section bg-surface-sub">
                   <span className="bg-primary text-primary-foreground shadow-button flex h-11 items-center justify-center rounded-[8px] text-[14px] font-medium">
                     Create invoice
                   </span>

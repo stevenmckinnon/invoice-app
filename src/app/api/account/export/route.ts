@@ -1,12 +1,11 @@
-import { headers } from "next/headers";
 import { NextResponse } from "next/server";
 
 import {
   accountExportFilename,
   buildAccountExport,
 } from "@/lib/account-export";
-import { auth } from "@/lib/auth";
 import { checkRateLimit, type RateLimitWindow } from "@/lib/rate-limit";
+import { requireSession } from "@/lib/require-session";
 import { routeError } from "@/lib/route-error";
 
 /** The heaviest read in the app: everything the user has, in one go */
@@ -23,10 +22,7 @@ const ACCOUNT_EXPORT_RATE_LIMITS: RateLimitWindow[] = [
  */
 export const GET = async () => {
   try {
-    const session = await auth.api.getSession({ headers: await headers() });
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const session = await requireSession();
 
     const limit = await checkRateLimit(
       session.user.id,

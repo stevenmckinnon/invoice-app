@@ -8,26 +8,11 @@
 import assert from "node:assert/strict";
 import { after, before, describe, it, mock } from "node:test";
 
-const testDatabaseUrl = process.env.TEST_DATABASE_URL;
-// Must be set before anything pulls in db.ts, which reads it at module load
-if (testDatabaseUrl) process.env.DATABASE_URL = testDatabaseUrl;
-
-let sessionUser: string | null = null;
+import { needsDatabase } from "@/test-support/database";
+import { session, stubSession } from "@/test-support/session";
 
 const load = async () => {
-  mock.module("next/headers", {
-    exports: { headers: async () => new Headers() },
-  });
-  mock.module("@/lib/auth", {
-    exports: {
-      auth: {
-        api: {
-          getSession: async () =>
-            sessionUser ? { user: { id: sessionUser } } : null,
-        },
-      },
-    },
-  });
+  stubSession();
   const [{ prisma }, route] = await Promise.all([
     import("@/lib/db"),
     import("@/app/api/account/export/route"),
@@ -49,7 +34,7 @@ const keysOf = (value: unknown, into: string[] = []): string[] => {
 
 describe(
   "account export",
-  { skip: testDatabaseUrl ? false : "TEST_DATABASE_URL is not set" },
+  needsDatabase,
   () => {
     let mod: Awaited<ReturnType<typeof load>>;
     const tag = Date.now().toString(36);
@@ -150,12 +135,12 @@ describe(
     });
 
     it("refuses when signed out", async () => {
-      sessionUser = null;
+      session.userId = null;
       assert.equal((await mod.route.GET()).status, 401);
     });
 
     it("downloads the caller's own data and none of anyone else's", async () => {
-      sessionUser = a.user;
+      session.userId = a.user;
       const res = await mod.route.GET();
       assert.equal(res.status, 200);
       assert.equal(res.headers.get("Cache-Control"), "private, no-store");
@@ -197,7 +182,7 @@ describe(
     });
 
     it("is limited to 5 downloads an hour", async () => {
-      sessionUser = b.user;
+      session.userId = b.user;
       for (let i = 0; i < 5; i++) assert.equal((await mod.route.GET()).status, 200);
       const refused = await mod.route.GET();
       assert.equal(refused.status, 429);

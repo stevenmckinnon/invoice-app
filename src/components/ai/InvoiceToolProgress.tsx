@@ -2,20 +2,16 @@
 
 import { useState } from "react";
 
-import {
-  Alert01Icon,
-  ArrowDown01Icon,
-  Tick02Icon,
-} from "@hugeicons/core-free-icons";
+import { ArrowDown01Icon } from "@hugeicons/core-free-icons";
 import { HugeiconsIcon } from "@hugeicons/react";
 
+import { StepIcon, type StepStatus } from "@/components/ai/StepIcon";
 import { Shimmer } from "@/components/ai-elements/shimmer";
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
-import { Spinner } from "@/components/ui/spinner";
 import { cn, formatDate } from "@/lib/utils";
 
 import type { ToolUIPart } from "ai";
@@ -31,8 +27,6 @@ export const isInvoiceToolPart = (
   part: ToolUIPart,
 ): part is ToolUIPart & { type: InvoiceToolType } =>
   (INVOICE_TOOL_TYPES as readonly string[]).includes(part.type);
-
-type StepStatus = "pending" | "active" | "done" | "error";
 
 interface Step {
   label: string;
@@ -165,32 +159,6 @@ const STEP_STATUS_TEXT: Record<StepStatus, string> = {
   error: "Failed",
 };
 
-const StepIcon = ({ status }: { status: StepStatus }) => (
-  <span className="flex size-5 shrink-0 items-center justify-center">
-    {status === "done" && (
-      <HugeiconsIcon
-        icon={Tick02Icon}
-        strokeWidth={2}
-        className="text-success size-4"
-      />
-    )}
-    {status === "active" && (
-      <Spinner
-        aria-hidden
-        role={undefined}
-        aria-label={undefined}
-        className="text-primary size-4"
-      />
-    )}
-    {status === "pending" && (
-      <span className="border-muted-foreground/40 size-3.5 rounded-full border border-dashed" />
-    )}
-    {status === "error" && (
-      <HugeiconsIcon icon={Alert01Icon} className="text-destructive size-4" />
-    )}
-  </span>
-);
-
 /**
  * Progress for the invoice tools, in place of the generic tool block and its
  * raw JSON. Open while the call runs; collapses to its summary line once it
@@ -255,29 +223,13 @@ export const InvoiceToolProgress = ({
       className={cn("rounded-panel w-full max-w-sm", className)}
     >
       <CollapsibleTrigger className="hover:bg-foreground/[0.03] rounded-panel flex w-full items-center gap-2 px-3 py-2.5 text-left text-sm transition-colors duration-120">
-        <span className="flex size-5 shrink-0 items-center justify-center">
-          {stopped ? (
+        {stopped ? (
+          <span className="flex size-5 shrink-0 items-center justify-center">
             <span className="border-muted-foreground size-3.5 rounded-full border-[1.5px]" />
-          ) : failed ? (
-            <HugeiconsIcon
-              icon={Alert01Icon}
-              className="text-destructive size-4"
-            />
-          ) : saved ? (
-            <HugeiconsIcon
-              icon={Tick02Icon}
-              strokeWidth={2}
-              className="text-success size-4"
-            />
-          ) : (
-            <Spinner
-              aria-hidden
-              role={undefined}
-              aria-label={undefined}
-              className="text-primary size-4"
-            />
-          )}
-        </span>
+          </span>
+        ) : (
+          <StepIcon status={failed ? "error" : saved ? "done" : "active"} />
+        )}
         <span
           className="min-w-0 flex-1 truncate font-medium"
           aria-live="polite"
