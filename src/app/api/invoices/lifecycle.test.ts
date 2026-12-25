@@ -346,6 +346,28 @@ describe(
       assert.equal((await stored(sent))?.status, "paid");
     });
 
+    it("confirms a pencil once when two invoices are sent together", async () => {
+      for (let round = 0; round < 3; round++) {
+        const showName = `Pencilled ${round}`;
+        const hold = await mod.prisma.hold.create({
+          data: { userId, clientId, showName, rank: 1 },
+        });
+        const results = await Promise.all([
+          post(body({ holdId: hold.id, showName })),
+          post(body({ holdId: hold.id, showName })),
+        ]);
+        assert.deepEqual(results.map((r) => r.status).sort(), [201, 409]);
+        const made = await mod.prisma.invoice.findMany({
+          where: { userId, showName },
+        });
+        assert.equal(made.length, 1);
+        const after = await mod.prisma.hold.findUnique({
+          where: { id: hold.id },
+        });
+        assert.equal(after?.invoiceId, made[0].id);
+      }
+    });
+
     describe("a corrected invoice", () => {
       it("voids the original and links back to it, as a draft", async () => {
         const original = await make("paid");
@@ -408,6 +430,30 @@ describe(
           (await post(body({ correctsId: original }))).status,
           409,
         );
+      });
+
+      it("takes one of two corrections sent together", async () => {
+        for (let round = 0; round < 3; round++) {
+          const original = await make("sent");
+          const results = await Promise.all([
+            post(body({ correctsId: original })),
+            post(body({ correctsId: original })),
+          ]);
+          assert.deepEqual(results.map((r) => r.status).sort(), [201, 409]);
+          const [first] = await mod.prisma.invoice.findMany({
+            where: { correctsId: original },
+          });
+          assert.equal(
+            (await results.find((r) => r.status === 409)!.json()).error,
+            `This invoice has already been replaced by ${first.invoiceNumber}.`,
+          );
+          assert.equal(
+            await mod.prisma.invoice.count({
+              where: { correctsId: original },
+            }),
+            1,
+          );
+        }
       });
 
       it("can follow a correction that was abandoned", async () => {
