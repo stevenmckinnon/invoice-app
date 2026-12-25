@@ -1,14 +1,9 @@
 import { flushSync } from 'react-dom'
 import type { Dispatch, SetStateAction } from 'react'
 import type { CursorKind } from './cursor'
-import { capsOf, type Keys } from './keys'
 import type { Layout } from './looks'
-import { EMPTY, drawnScale, nameOf, layoutRectOf, rectOf, thumb, type Point, type Rect, type Target } from './measure'
-import { bezier } from './ease'
+import { EMPTY, nameOf, layoutRectOf, rectOf, type Point, type Rect, type Target } from './measure'
 import { clamp, easeInOutCubic, hash, warn } from './util'
-
-// The touch dot lingers a beat after a lift, then goes
-const fingerGone = (el: HTMLElement | null | undefined) => { if (!el) return; window.setTimeout(() => el.removeAttribute('data-touching'), 240) }
 
 // The script API: the act a demo's script is handed each run. It drives the
 // scene state and the cursor, measures targets, and stops the moment its
@@ -26,15 +21,6 @@ export interface Act<S> {
    * still scaling or sliding in.
    */
   rect(name: string, opts?: { layout?: boolean }): Rect
-  /**
-   * The character offset a text selection reaches with the pointer at `at`,
-   * the way the OS works it out: above the text is its start, below is its
-   * end, beside a line clamps to that line, between lines takes the nearer.
-   * Call it in a drag's onMove and the highlight stays under the I-beam from
-   * the first pixel: `a.drag(end, (at) => a.put({ sel: a.caret('para', at) }))`.
-   */
-  caret(name: string, at: Point): number
-  center(name: string): Point
   /** Move the cursor in a hand-like arc. Hovering a target marks it data-hover. */
   /**
    * `path` sets the route in stage coordinates (eased 0 to 1 progress, the
@@ -51,27 +37,6 @@ export interface Act<S> {
    */
   click(to?: Target, opts?: { double?: boolean; right?: boolean }): Promise<void>
   /**
-   * Scroll a target that clips its content (give it the class ss-scroll), the
-   * way a trackpad does: the cursor stays put and the content moves. `to` is
-   * a scroll offset in px, or the name of a target inside it to bring to the
-   * top (less `offset`). Once scrolled, its edges fade over what's hidden.
-   * A visible cursor moves into the area first if it isn't over it already,
-   * and holds still while the content scrolls under it.
-   */
-  scroll(name: string, to: number | string, opts?: { duration?: number; offset?: number }): Promise<void>
-  cursor(kind: CursorKind): Promise<void>
-  /**
-   * Apply a patch with transitions off, for resets nothing on screen should
-   * explain. Pass a target name to switch transitions off only inside it.
-   */
-  snap(patch: Partial<S> | ((s: S) => Partial<S>), scope?: string): Promise<void>
-  /**
-   * Show a keystroke as keycaps: 'cmd+k', 'enter', 'shift+cmd+p'. Resolves
-   * as the key comes back up, the moment an app would react; the caps fade
-   * on their own.
-   */
-  key(combo: string): Promise<void>
-  /**
    * Start fn for each item, `gap` ms apart (60 by default), and wait for them all. Staggered
    * starts read as organic where a single block reads as mechanical.
    */
@@ -83,21 +48,13 @@ export interface Act<S> {
   /** Press, hold and move in the same shallow, hand-like arc as move(), reporting each frame. The cursor
    * dips as it presses and closes into the grab hand at the bottom of the dip, and opens on release by itself:
    * don't switch to 'grab' before a drag, a hovering cursor is never a fist.
-   * I-beam and crosshair selections keep their kind. Use cursor: 'preserve'
+   * I-beam selections keep their kind. Use cursor: 'preserve'
    * when the product keeps its current cursor during a drag, such as an arrow
    * creating a calendar event. This changes the cursor only, not the path.
    * For constrained mechanics, path receives eased progress (0..1) and returns
    * stage coordinates shared by the hand and onMove. Its endpoints must match
    * from and to. Use a circular path for a dial, or a straight path for a rail. */
   drag(to: Target, onMove?: (at: Point, from: Point, t: number) => void, opts?: { duration?: number; cursor?: 'preserve'; path?: (progress: number, from: Point, to: Point) => Point }): Promise<void>
-  /** Put the cursor there at once, with no travel. Only behind a cut, where nothing on screen has to explain it. */
-  place(to: Target): void
-  /**
-   * Bring the cursor in from outside the frame, already moving, and settle
-   * it on `to`: it starts past the frame edge nearest the target and never
-   * fades in mid-frame. The frame is the stage.
-   */
-  enter(to: Target, opts?: { duration?: number }): Promise<void>
   readonly signal: AbortSignal
   /** 'wide' or 'compact': which design is showing, so a script can aim or pace per layout. */
   readonly layout: Layout
@@ -116,29 +73,22 @@ export interface ActEnv<S> {
   pos: Ref<Point>
   hovered: Ref<Element | null>
   kindRef: Ref<CursorKind>
-  keysRef: Ref<Keys>
   dragging: Ref<boolean>
   autoUsed: Ref<boolean>
   autoRef: Ref<((p: Point) => void) | null>
   scaleRef: Ref<number>
   speed: number
   layout: Layout
-  cursor?: { ripple?: boolean; style?: string }
   resolve: (t: Target) => Point
   place: (p: Point) => void
-  remeasure: () => void
-  ripple: (at: Point) => void
   setState: Dispatch<SetStateAction<S>>
   setKind: Dispatch<SetStateAction<CursorKind>>
-  setKeys: Dispatch<SetStateAction<Keys>>
-  setLastKeys: Dispatch<SetStateAction<Keys | null>>
 }
 
 // Each run gets its own act, bound to its own signal, so a canceled run can
 // never pick up the next run's signal and keep going.
 export function createAct<S>(signal: AbortSignal, env: ActEnv<S>): Act<S> {
-  const { rootRef, cursorRef, pos, hovered, kindRef, keysRef, dragging, autoUsed, autoRef, scaleRef, speed, layout, cursor, resolve, place, remeasure, ripple, setState, setKind, setKeys, setLastKeys } = env
-  const entering = bezier('enter')
+  const { rootRef, cursorRef, pos, hovered, kindRef, dragging, autoUsed, autoRef, scaleRef, speed, layout, resolve, place, setState, setKind } = env
   const check = () => {
     if (signal.aborted) throw new Stopped()
   }
@@ -193,7 +143,7 @@ export function createAct<S>(signal: AbortSignal, env: ActEnv<S>): Act<S> {
     return out
   }
   // Kind from what's under the cursor, as a real one works: any element
-  // marked data-cursor="hand" | "ibeam" | ... sets the kind while the cursor
+  // marked data-cursor (only "ibeam" is drawn here) sets the kind while the cursor
   // is over it, switching the moment it crosses the edge. Stages that mark
   // nothing keep the kind the script sets.
   const auto = (p: Point) => {
@@ -222,7 +172,7 @@ export function createAct<S>(signal: AbortSignal, env: ActEnv<S>): Act<S> {
     const stack = document.elementsFromPoint(box.left + p.x * s, box.top + p.y * s)
     root.removeAttribute('data-hit')
     const top = stack.find((el) => {
-      if (!root.contains(el) || el.closest('.ss-cursor, .ss-keys, .ss-ripple')) return false
+      if (!root.contains(el) || el.closest('.ss-cursor')) return false
       // A layer that turned pointer-events off counts only where it is a
       // control or a target; a bare overlay (connectors, a flight layer)
       // must not cover what is under it
@@ -264,9 +214,6 @@ export function createAct<S>(signal: AbortSignal, env: ActEnv<S>): Act<S> {
     next.forEach((n) => n.setAttribute('data-hover', ''))
     hovered.current = el
   }
-  // Stage keeps the last key row through resets; a new Act must not reuse its identity.
-  let keyId = keysRef.current.id
-  let carets = 0
   const targetEl = (t: Target) => {
     const name = nameOf(t)
     return name === null ? null : rootRef.current?.querySelector(`[data-target="${name}"]`) ?? null
@@ -301,52 +248,6 @@ export function createAct<S>(signal: AbortSignal, env: ActEnv<S>): Act<S> {
         return EMPTY
       }
       return opts?.layout ? layoutRectOf(root, el) : rectOf(root, el, scaleRef.current)
-    },
-    center: (name) => resolve(name),
-    caret(name, at) {
-      carets++
-      const el = targetEl(name) as HTMLElement | null
-      const root = rootRef.current
-      if (!el || !root) return 0
-      const box = root.getBoundingClientRect()
-      const k = box.width / root.offsetWidth || 1
-      const x = box.left + at.x * k
-      const y = box.top + at.y * k
-      // Measure the element's own characters rather than hit-testing, so
-      // overlays (a rewrite, a highlight layer, the cursor) never get in the way
-      const chars: { left: number; right: number; mid: number; top: number; bottom: number; at: number }[] = []
-      const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
-      const r = document.createRange()
-      let offset = 0
-      // Text that can't be seen isn't selectable: a rewrite waiting at opacity 0
-      // over the original would otherwise pull the caret onto its own lines
-      const hidden = (node: Node) => {
-        for (let p = node.parentElement; p; p = p === el ? null : p.parentElement) {
-          const cs = getComputedStyle(p)
-          if (cs.opacity === '0' || cs.visibility === 'hidden' || cs.display === 'none') return true
-        }
-        return false
-      }
-      for (let n = walk.nextNode(); n; n = walk.nextNode()) {
-        const text = n.textContent ?? ''
-        if (hidden(n)) continue
-        for (let c = 0; c < text.length; c++) {
-          r.setStart(n, c)
-          r.setEnd(n, c + 1)
-          const b = r.getBoundingClientRect()
-          if (b.width || b.height) chars.push({ left: b.left, right: b.right, mid: (b.left + b.right) / 2, top: b.top, bottom: b.bottom, at: offset + c })
-        }
-        offset += text.length
-      }
-      if (!chars.length) return 0
-      if (y < chars[0].top) return 0
-      if (y > chars[chars.length - 1].bottom) return offset
-      // The visual line nearest the pointer, then the boundary nearest it on that line
-      let line = chars[0]
-      for (const ch of chars) if (Math.abs((ch.top + ch.bottom) / 2 - y) < Math.abs((line.top + line.bottom) / 2 - y)) line = ch
-      const row = chars.filter((ch) => Math.abs(ch.top - line.top) < (line.bottom - line.top) / 2)
-      const next = row.find((ch) => ch.mid > x)
-      return next ? next.at : row[row.length - 1].at + 1
     },
     async move(to, opts) {
       check()
@@ -384,20 +285,15 @@ export function createAct<S>(signal: AbortSignal, env: ActEnv<S>): Act<S> {
       check()
       const el = to !== undefined ? targetEl(to) : hovered.current
       const cursorEl = cursorRef.current
-      const finger = cursor?.style === 'touch'
       const release = own(() => {
         cursorEl?.removeAttribute('data-pressed')
         el?.removeAttribute('data-pressed')
-        if (finger) fingerGone(cursorEl)
       })
       try {
-        // A finger is only there when it touches: it shows just before, and goes after it lifts
-        if (finger) { cursorEl?.setAttribute('data-touching', ''); await wait(140); check() }
         for (let i = 0; i < (opts?.double ? 2 : 1); i++) {
           if (i) await wait(70)
           check()
           cursorEl?.setAttribute('data-pressed', 'true')
-          if (cursor?.ripple) ripple(pos.current)
           el?.setAttribute('data-pressed', opts?.right ? 'right' : '')
           await wait(opts?.double ? 80 : 100)
           check()
@@ -407,84 +303,6 @@ export function createAct<S>(signal: AbortSignal, env: ActEnv<S>): Act<S> {
       } finally {
         release()
       }
-    },
-    async scroll(name, to, opts) {
-      check()
-      const el = targetEl(name) as HTMLElement | null
-      if (!el) return
-      const from = el.scrollTop
-      let end = typeof to === 'number' ? to : from
-      if (typeof to === 'string') {
-        const t = targetEl(to) as HTMLElement | null
-        if (t) end = from + (t.getBoundingClientRect().top - el.getBoundingClientRect().top) / drawnScale(rootRef.current, scaleRef.current) - (opts?.offset ?? 0)
-      }
-      end = clamp(end, 0, el.scrollHeight - el.clientHeight)
-      // You can only scroll what the pointer is over: a visible cursor
-      // outside the area moves into it first, then holds still while the
-      // content moves under it
-      if (cursor) {
-        const box = rectOf(rootRef.current!, el, scaleRef.current || 1)
-        const p = pos.current
-        const inside = p.x >= box.x + 8 && p.x <= box.x + box.width - 8 && p.y >= box.y + 8 && p.y <= box.y + box.height - 8
-        if (!inside) {
-          await this.move({ x: box.x + box.width * 0.6, y: box.y + box.height * 0.55 })
-          await this.wait(120)
-        }
-      }
-      // A Scroll's overlay bar shows while it moves and fades once it rests
-      const wrap = el.parentElement?.classList.contains('ss-scroller') ? el.parentElement : null
-      wrap?.setAttribute('data-scrolling', '')
-      const release = own(() => wrap?.removeAttribute('data-scrolling'))
-      try {
-        await tween(opts?.duration ?? clamp(420 + Math.abs(end - from) * 1.2, 500, 1400), (t) => {
-          el.scrollTop = from + (end - from) * easeInOutCubic(t)
-          el.toggleAttribute('data-scrolled', el.scrollTop > 0.5)
-          thumb(el)
-        })
-        check()
-      } finally {
-        release()
-      }
-      remeasure()
-      autoRef.current?.(pos.current)
-    },
-    async snap(patch, scope) {
-      check()
-      const el = scope ? rootRef.current?.querySelector(`[data-target="${scope}"]`) : rootRef.current
-      el?.setAttribute('data-instant', '')
-      const release = own(() => el?.removeAttribute('data-instant'))
-      try {
-        a.put(patch)
-        await frame()
-        await frame()
-        check()
-      } finally {
-        release()
-      }
-    },
-    async key(combo) {
-      check()
-      const caps = capsOf(combo)
-      const id = ++keyId
-      const k = keysRef.current
-      setLastKeys(k.caps.length ? { ...k, show: false, down: false } : null)
-      setKeys({ id, caps, show: false, down: false })
-      await frame()
-      await frame()
-      check()
-      setKeys({ id, caps, show: true, down: false })
-      await wait(180)
-      check()
-      setKeys({ id, caps, show: true, down: true })
-      await wait(140)
-      check()
-      setKeys({ id, caps, show: true, down: false })
-      // The caps linger and fade without holding up the script.
-      void wait(600).then(() => {
-        if (keyId === id && !signal.aborted) setKeys({ id, caps, show: false, down: false })
-      }, (error) => {
-        if (!(error instanceof Stopped)) console.error('[stageshow] script error', error)
-      })
     },
     async stagger(items, fn, gap = 60) {
       await Promise.all(
@@ -498,11 +316,6 @@ export function createAct<S>(signal: AbortSignal, env: ActEnv<S>): Act<S> {
     mark(name) {
       if (!signal.aborted) rootRef.current?.setAttribute('data-mark', name)
     },
-    async cursor(k) {
-      check()
-      setKind(k)
-      await frame()
-    },
     async type(key, text, opts) {
       const interval = opts?.interval ?? 35
       for (let i = 0; i <= text.length; i++) {
@@ -512,34 +325,6 @@ export function createAct<S>(signal: AbortSignal, env: ActEnv<S>): Act<S> {
         await wait(interval * (0.7 + 0.6 * hash(i)))
       }
     },
-    place(to) {
-      if (signal.aborted) return
-      const p = resolve(to)
-      place(p)
-      autoRef.current?.(p)
-    },
-    async enter(to, opts) {
-      check()
-      const end = resolve(to)
-      // The frame: the stage, in stage px
-      const root = rootRef.current!
-      const f = { x: 0, y: 0, w: root.offsetWidth, h: root.offsetHeight }
-      // Out past the edge nearest the target, far enough that the hand is hidden
-      const out = 40
-      const gaps = [end.x - f.x, f.x + f.w - end.x, end.y - f.y, f.y + f.h - end.y]
-      const side = gaps.indexOf(Math.min(...gaps))
-      const from = side === 0 ? { x: f.x - out, y: end.y + f.h * 0.12 } : side === 1 ? { x: f.x + f.w + out * 0.4, y: end.y + f.h * 0.12 } : side === 2 ? { x: end.x - f.w * 0.06, y: f.y - out } : { x: end.x + f.w * 0.06, y: f.y + f.h + out * 0.4 }
-      place(from)
-      hover(null)
-      await tween(opts?.duration ?? 700, (t) => {
-        const e = entering(t)
-        const p = { x: from.x + (end.x - from.x) * e, y: from.y + (end.y - from.y) * e }
-        place(p)
-        auto(p)
-      })
-      check()
-      hover(targetEl(to))
-    },
     async drag(to, onMove, opts) {
       check()
       const from = { ...pos.current }
@@ -548,50 +333,24 @@ export function createAct<S>(signal: AbortSignal, env: ActEnv<S>): Act<S> {
       hover(null)
       // The hand closes only while the button is held, as a real cursor's
       // does: on press here, and back to what it was on release. Over text
-      // (I-beam) or a canvas (crosshair) a drag selects, so it keeps its kind.
+      // (I-beam) a drag selects, so it keeps its kind.
       const before = kindRef.current
-      const selects = before === 'ibeam' || before === 'crosshair'
+      const selects = before === 'ibeam'
       const closesHand = !selects && opts?.cursor !== 'preserve'
-      // A finger swipes in one motion: it lands and is already moving, fast
-      // first and slowing as it goes. A mouse presses, then carries.
-      const finger = cursor?.style === 'touch'
-      // Gathers speed over the first quarter, then one speed to the lift,
-      // still moving when it leaves so the throw carries straight on
-      const fingerEase = (t: number) => { const a = 0.25, k = 1 / (1 - a / 2); return t < a ? (t * t) / (2 * a) * k : (t - a / 2) * k }
-      if (finger) { cursorRef.current?.setAttribute('data-touching', ''); await wait(140); check() }
-      // The trail: one streak from where the finger was a few frames ago to
-      // where it is now, turned along the motion and fading toward its tail
-      const streak = finger ? cursorRef.current?.querySelector<HTMLElement>('.ss-cursor__streak') ?? null : null
-      const trail: Point[] = []
-      const drawTrail = (at: Point) => {
-        trail.unshift({ ...at })
-        if (trail.length > 9) trail.pop()
-        const h = trail[trail.length - 1]!
-        const dx = at.x - h.x, dy = at.y - h.y
-        const len = Math.min(Math.hypot(dx, dy), 100)
-        if (!streak) return
-        streak.style.width = `${len}px`
-        streak.style.left = `${-len}px`
-        streak.style.transform = `rotate(${Math.atan2(dy, dx)}rad)`
-      }
       dragging.current = true
       const cursorEl = cursorRef.current
       const release = own(() => {
         dragging.current = false
         cursorEl?.removeAttribute('data-pressed')
-        cursorEl?.removeAttribute('data-swiping')
-        if (finger) fingerGone(cursorEl)
       })
       try {
         // The press dips first and the hand closes at the bottom of it, so
         // the change of shape sits inside the press
         cursorEl?.setAttribute('data-pressed', 'true')
-        // A finger presses first, seen as a press, and then swipes
-        await wait(finger ? 170 : 60)
-        if (finger) { if (streak) streak.style.width = '0px'; cursorEl?.setAttribute('data-swiping', '') }
+        await wait(60)
         check()
-        if (closesHand && !finger) setKind('grab')
-        if (!finger) await wait(70)
+        if (closesHand) setKind('grab')
+        await wait(70)
         check()
         cursorEl?.removeAttribute('data-pressed')
         // Carried by a hand: the same shallow arc and ease as a move, a little
@@ -608,14 +367,8 @@ export function createAct<S>(signal: AbortSignal, env: ActEnv<S>): Act<S> {
         // Ending left of where it started, no path reads right: the beam runs
         // back along the first line or past the end on the last
         if (lines && end.y > from.y && end.x < from.x - 2) warn('a text selection that ends left of where it starts overshoots and shrinks back; select text that starts a line, or fits on one')
-        const caretsBefore = carets
-        // A flick is brief, about a quarter second; the throw does the rest
-        await tween(finger ? (opts?.duration ?? clamp(180 + dist * 0.5, 240, 300)) : (opts?.duration ?? clamp(360 + dist * 1.1, 450, 900)), (t) => {
-          // A finger gathers speed for a few frames and then runs at one
-          // speed until it lifts, still moving: what it threw carries on at
-          // that speed and eases off. A finger that slows before it lifts
-          // makes the throw jolt; one that eases out early reads as a pause
-          const e = finger ? fingerEase(t) : easeInOutCubic(t)
+        await tween(opts?.duration ?? clamp(360 + dist * 1.1, 450, 900), (t) => {
+          const e = easeInOutCubic(t)
           const lift = Math.sin(Math.PI * e) * bow
           // The drop: y arrives early, x mostly late (a curve through (from.x, end.y))
           const ey = lines ? 1 - (1 - e) * (1 - e) : e
@@ -625,13 +378,9 @@ export function createAct<S>(signal: AbortSignal, env: ActEnv<S>): Act<S> {
           // the same frame: render the scene now, not a frame behind
           flushSync(() => onMove?.(at, from, t))
           place(at)
-          if (finger) drawTrail(at)
         })
-        // A selection grown by time or a word count drifts off the I-beam,
-        // ahead of it on one line and behind on the next
-        if (selects && onMove && carets === caretsBefore) warn('selection drift: a text selection drag never read a.caret(), so the highlight is not under the I-beam; set it from a.caret(name, at) in onMove')
         check()
-        if (closesHand && !finger) setKind(before === 'grab' ? 'pointer' : before)
+        if (closesHand) setKind(before === 'grab' ? 'pointer' : before)
       } finally {
         release()
       }

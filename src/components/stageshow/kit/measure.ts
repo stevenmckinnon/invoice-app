@@ -1,6 +1,5 @@
 // Measuring: where things are, in stage pixels. Targets and rects for the
-// script API, the drawn scale that turns screen pixels into stage pixels,
-// and the rect helpers demos use to place overlays from measured targets.
+// script API.
 
 export type Point = { x: number; y: number }
 export type Rect = { x: number; y: number; width: number; height: number }
@@ -14,24 +13,6 @@ export type Target = string | Point | { at: string; x: number; y: number } | { w
 export const EMPTY: Rect = { x: 0, y: 0, width: 0, height: 0 }
 
 export const nameOf = (t: Target) => (typeof t === 'string' ? t : 'at' in t ? t.at : null)
-
-/** Rect helpers for positioning overlays from measured targets. */
-export const inset = (r: Rect, by: number): Rect => ({ x: r.x - by, y: r.y - by, width: r.width + by * 2, height: r.height + by * 2 })
-export const box = (r: Rect) => ({ left: r.x, top: r.y, width: r.width, height: r.height })
-export const between = (a: Point, b: Point): Rect => ({
-  x: Math.min(a.x, b.x),
-  y: Math.min(a.y, b.y),
-  width: Math.abs(b.x - a.x),
-  height: Math.abs(b.y - a.y),
-})
-export const contains = (outer: Rect, inner: Rect) =>
-  inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.width <= outer.x + outer.width && inner.y + inner.height <= outer.y + outer.height
-
-// Stage pixels from screen pixels. The scale is measured as the stage is drawn
-// now (its rendered width over its layout width), not the fit's own scale, so
-// a stage inside anything else that scales it (a camera, a zoomed card) still
-// aims true
-export const drawnScale = (root: HTMLElement | null, fallback: number) => (root?.offsetWidth && root.getBoundingClientRect().width / root.offsetWidth) || fallback || 1
 
 // Reuse one stage read while measuring a collection of targets. A fresh
 // snapshot on each pass still includes parent Camera/Phone transforms.
@@ -107,16 +88,4 @@ export function sameRects(a: Record<string, Rect>, b: Record<string, Rect>) {
     const y = b[k]
     return y && Math.abs(x.x - y.x) < 0.5 && Math.abs(x.y - y.y) < 0.5 && Math.abs(x.width - y.width) < 0.5 && Math.abs(x.height - y.height) < 0.5
   })
-}
-
-/** Places a Scroll's bar thumb for the element's current scroll position. */
-export function thumb(el: HTMLElement) {
-  const wrap = el.parentElement
-  if (!wrap?.classList.contains('ss-scroller')) return
-  const h = el.clientHeight
-  const total = el.scrollHeight
-  const size = total > h ? Math.max(24, (h / total) * h) : 0
-  const y = total > h ? (el.scrollTop / (total - h)) * (h - size) : 0
-  wrap.style.setProperty('--ss-thumb-h', `${size}px`)
-  wrap.style.setProperty('--ss-thumb-y', `${y}px`)
 }

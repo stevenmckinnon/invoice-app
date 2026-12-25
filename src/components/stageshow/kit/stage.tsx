@@ -1,24 +1,19 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import './stage.css'
 import { checkSeam, createAct, Stopped, type Script } from './act'
-import { Cursor, ripple as spawnRipple, type CursorKind, type CursorStyle } from './cursor'
-import { Keycaps, type Keys, type KeysAt } from './keys'
-import { LookContext, type Fidelity, type Layout, type Palette, type Theme } from './looks'
-import { EMPTY, nameOf, rectOf, sameRects, stageSpace, targetRectOf, thumb, type Point, type Rect, type Target } from './measure'
+import { Cursor, type CursorKind } from './cursor'
+import { type Layout, type Theme } from './looks'
+import { EMPTY, nameOf, rectOf, sameRects, stageSpace, targetRectOf, type Point, type Rect, type Target } from './measure'
 import { StillContext, useReducedMotion } from './reduced-motion'
 import { clock } from './clock'
 import { clamp, easeInOutCubic, isDev, warn } from './util'
 
 // The stage: fits a design-size scene into its container, runs the script
-// while it is on screen, and draws the cursor and keycaps over the scene.
-// The script API is act.ts, the cursor cursor.tsx, measuring measure.ts and
-// the look context looks.ts.
+// while it is on screen, and draws the cursor over the scene.
+// The script API is act.ts, the cursor cursor.tsx, and measuring measure.ts.
 
 /** loop: repeats while on screen. once: plays when first seen, then holds the end. hover: plays while the pointer is over it, settles back when it leaves; on a screen with no hover (a phone) it plays once. */
 export type Play = 'loop' | 'once' | 'hover'
-
-/** Design tokens for a look: `--ss-accent`, `--ss-radius-md`, `--ss-font` and the rest. */
-export type LookTokens = { [token: `--ss-${string}`]: string }
 
 export interface StageProps<S> {
   /** Design size. The stage scales down to fit its container, and only grows past it with `fill`. */
@@ -33,48 +28,28 @@ export interface StageProps<S> {
   /**
    * Where the cursor rests at the start of each loop, or where it sits in a
    * still. Leave out to hide it. Animated demos hide it in their reduced-motion
-   * poster unless `still` is true. `ripple` sends a soft ring out from each
-   * click, for demos where clicks need to read at a glance (small stages, the
-   * arrow and circle styles). `idle` is how long (ms) the cursor may rest
+   * poster unless `still` is true. `idle` is how long (ms) the cursor may rest
    * after it has acted before it fades out (4000 by default); it fades back
    * in as it next moves, and never fades while it presses or hovers. Before
    * its first move each loop it waits out of shot instead, coming back just
    * before it moves. false keeps it on screen throughout. `at` can differ by
    * layout: { wide: ..., compact: ... }, for a stage with a compact design.
    */
-  cursor?: { at: Target | { wide: Target; compact: Target }; kind?: CursorKind; style?: CursorStyle; still?: boolean; ripple?: boolean; idle?: number | false }
+  cursor?: { at: Target | { wide: Target; compact: Target }; kind?: CursorKind; still?: boolean; idle?: number | false }
   play?: Play
   /**
    * A second, smaller design for narrow containers. Below `below` px of
    * container width the stage uses this size, the render's `layout` argument
-   * (and `useLook().layout` inside the stage) and data-layout become 'compact', and the script restarts. Build the
+   * and data-layout become 'compact', and the script restarts. Build the
    * compact scene as a tighter crop around the story, never the wide scene
    * shrunk.
    */
   compact?: { below: number; width: number; height: number }
-  /** Where keycaps from act.key appear. */
-  keys?: KeysAt | { wide: KeysAt; compact: KeysAt }
   /** Targets shown hovered in a still, since no script is there to hover them. */
   hover?: string[]
   theme?: Theme
-  palette?: Palette
-  fidelity?: Fidelity
-  /** The grays' temperature. `warm` (the default) is a warm canvas and well;
-   * `cool` swaps them for cool ones, for a macOS scene or a blue ground, so
-   * every gray shares one temperature. Light theme only. */
-  greys?: 'warm' | 'cool'
-  /** A look as values: any `--ss-*` tokens (color, type, shape, density),
-   * set on the stage over its theme's. See `references/looks.md`. */
-  tokens?: LookTokens
   /** Grow past the design size to fill the container (up to 2x), for a hero or a docs plate. A host page can set data-ss-fill on any wrapper instead. */
   fill?: boolean
-  /** The accent color for this stage (any CSS color). Sets --ss-accent, its soft fill and the gradient's second stop together. */
-  accent?: string
-  /** What the scene sits on. `orbs`: a pale tile lit by a few huge, soft
-   * color orbs behind the UI, so glass has color to take and white cards
-   * lift off it. Pass two or three colors to choose them (lavender and
-   * orange by default). Leave it out for the plain ground. */
-  ground?: 'orbs' | [string, string] | [string, string, string]
   /** Plays the script faster (above 1) or slower (below 1). Waits and tweens divide by it. */
   speed?: number
   className?: string
@@ -82,7 +57,7 @@ export interface StageProps<S> {
   specimen?: boolean
   /** No framing, when the developer asks for it: no ground, and the product sits whole with room around it, floating on their page. Film's bleed and floating checks stand down; everything else still applies. */
   unframed?: boolean
-  /** `layout` is 'wide' or 'compact' (see `compact`); useLook() also has it, but only in components rendered inside the stage. */
+  /** `layout` is 'wide' or 'compact' (see `compact`). */
   children: (s: S, rect: (name: string) => Rect, layout: Layout) => ReactNode
 }
 
@@ -98,16 +73,9 @@ export function Stage<S extends object>({
   hover,
   play: playProp = 'loop',
   compact,
-  keys: keysAt = 'bottom',
-  palette = 'accent',
-  greys,
-  fidelity = 'standard',
   specimen,
   unframed,
   speed: speedProp = 1,
-  accent,
-  tokens,
-  ground,
   fill: fillProp = false,
   theme: themeProp = 'light',
   className,
@@ -145,18 +113,8 @@ export function Stage<S extends object>({
   const speed = speedProp / (film.slow ?? 1)
   const theme = film.theme ?? themeProp
   const [kind, setKind] = useState<CursorKind>(cursor?.kind ?? 'pointer')
-  // A ring that spreads from the click point and fades, drawn under the cursor
-  const ripple = (at: Point) => {
-    const root = rootRef.current
-    if (!root || reduced) return
-    spawnRipple(root, at)
-  }
   const kindRef = useRef(kind)
   kindRef.current = kind
-  const [keys, setKeys] = useState<Keys>({ id: 0, caps: [], show: false, down: false })
-  const [lastKeys, setLastKeys] = useState<Keys | null>(null)
-  const keysRef = useRef(keys)
-  keysRef.current = keys
   const pos = useRef<Point>({ x: 0, y: 0 })
   // The cursor's kind follows what's under it after every commit too, so a
   // hand doesn't linger when the link it was over slides away. Not mid-drag:
@@ -348,19 +306,11 @@ export function Stage<S extends object>({
     dragging.current = false
     setState(initial)
     setKind(cursor?.kind ?? 'pointer')
-    setKeys((k) => ({ ...k, show: false, down: false }))
-    setLastKeys(null)
     rootRef.current?.querySelectorAll('[data-hover],[data-pressed]').forEach((el) => {
       el.removeAttribute('data-hover')
       el.removeAttribute('data-pressed')
     })
     rootRef.current?.removeAttribute('data-mark')
-    rootRef.current?.querySelectorAll<HTMLElement>('[data-scrolled]').forEach((el) => {
-      el.scrollTop = 0
-      el.removeAttribute('data-scrolled')
-      thumb(el)
-    })
-    rootRef.current?.querySelectorAll('[data-scrolling]').forEach((el) => el.removeAttribute('data-scrolling'))
     cursorRef.current?.removeAttribute('data-pressed')
     hovered.current = null
     if (!cursor) return
@@ -399,8 +349,8 @@ export function Stage<S extends object>({
   const makeAct = useMemo(
     () => (signal: AbortSignal) =>
       createAct<S>(signal, {
-        rootRef, cursorRef, pos, hovered, kindRef, keysRef, dragging, autoUsed, autoRef, scaleRef,
-        speed, layout, cursor, resolve, place, remeasure, ripple, setState, setKind, setKeys, setLastKeys,
+        rootRef, cursorRef, pos, hovered, kindRef, dragging, autoUsed, autoRef, scaleRef,
+        speed, layout, resolve, place, setState, setKind,
       }),
     [resolve, place, speed, layout], // eslint-disable-line react-hooks/exhaustive-deps
   )
@@ -563,7 +513,6 @@ export function Stage<S extends object>({
     if (cursor && !still && !dragging.current) autoRef.current?.(pos.current)
   }, [state]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const look = useMemo(() => ({ theme, palette, fidelity, layout }), [theme, palette, fidelity, layout])
   const showCursor = cursor && (!script || !still || cursor.still)
 
   return (
@@ -576,35 +525,18 @@ export function Stage<S extends object>({
         data-still={still || undefined}
         data-placing={settling || undefined}
         data-theme={theme}
-        data-palette={palette}
-        data-greys={greys === 'cool' ? 'cool' : undefined}
-        data-fidelity={fidelity}
         data-layout={layout}
         style={{
           width: designW,
           height: designH,
           marginLeft: inset || undefined,
           transform: `scale(${scale})`,
-          ...tokens,
-          ...(accent ? { ['--ss-accent' as string]: accent, ['--ss-accent-2' as string]: accent, ['--ss-accent-soft' as string]: `color-mix(in srgb, ${accent} 14%, transparent)` } : null),
         }}
       >
-        {ground && (
-          <div
-            className="ss-ground"
-            aria-hidden
-            style={
-              Array.isArray(ground)
-                ? ({ ['--ss-orb-1' as string]: ground[0], ['--ss-orb-2' as string]: ground[1], ...(ground[2] ? { ['--ss-orb-3' as string]: ground[2] } : null) } as CSSProperties)
-                : undefined
-            }
-          />
-        )}
         <StillContext.Provider value={still}>
-          <LookContext.Provider value={look}>{children(state, rectFor, layout)}</LookContext.Provider>
+          {children(state, rectFor, layout)}
         </StillContext.Provider>
-        {script && <Keycaps rows={[lastKeys, keys]} at={typeof keysAt === 'string' ? keysAt : keysAt[layout]} />}
-        {showCursor && <Cursor cursorRef={cursorRef} style={cursor!.style} kind={kind} />}
+        {showCursor && <Cursor cursorRef={cursorRef} kind={kind} />}
       </div>
     </div>
   )

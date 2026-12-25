@@ -125,8 +125,6 @@ AlertDialogCancel.displayName = AlertDialogPrimitive.Close.displayName;
 
 export {
   AlertDialog,
-  AlertDialogPortal,
-  AlertDialogOverlay,
   AlertDialogTrigger,
   AlertDialogContent,
   AlertDialogHeader,
