@@ -81,9 +81,10 @@ export default function PrivacyPage() {
             a record of that connection and the access you approved.
           </li>
           <li>
-            <strong>Abuse limits:</strong> short-lived counters that stop too
-            many sign-ups from one IP address, or too many assistant messages
-            or password attempts from one account.
+            <strong>Abuse limits:</strong> counters that stop too many
+            sign-ups from one IP address, or too many assistant messages or
+            password attempts from one account, and that add up how much of
+            the assistant each account has used.
           </li>
         </ul>
       </section>
@@ -97,7 +98,8 @@ export default function PrivacyPage() {
           profile, clients, invoices, pencils and chats.
         </p>
         <p>
-          Sessions, abuse limits, error reports and page statistics are kept
+          Sessions, abuse limits, error and speed reports and page statistics
+          are kept
           because Caley has a legitimate interest in keeping accounts secure
           and the service working. Each is limited to what that needs, as set
           out below.
@@ -128,9 +130,12 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong>Sentry</strong> receives a report when something breaks:
-            the error and where in the code it happened. Caley turns off
-            everything else Sentry can collect, so a report carries no name,
-            email, IP address, cookies, request contents or invoice data, and
+            the error and where in the code it happened. For about one page
+            load or request in ten it also receives a speed report: the
+            address of the page, which can include an invoice&apos;s ID, how
+            long each step took, and the kind of browser and device. Caley turns off everything else Sentry
+            can collect, so neither carries your name, email, IP address,
+            cookies, request contents or what&apos;s on an invoice, and
             database error messages are removed because they can quote what
             was being saved.
           </li>
@@ -181,8 +186,8 @@ export default function PrivacyPage() {
       <section>
         <h2>Cookies and storage on your device</h2>
         <p>
-          Caley uses two cookies to keep you signed in, and remembers a few
-          preferences in your browser. The <Link href="/cookies">cookie page</Link>{" "}
+          Caley uses two cookies to keep you signed in, and keeps a few
+          preferences and unfinished work in your browser. The <Link href="/cookies">cookie page</Link>{" "}
           lists each one.
         </p>
       </section>
@@ -207,10 +212,11 @@ export default function PrivacyPage() {
           </li>
           <li>
             Abuse counters: they reset after their window, from ten minutes to
-            a day.
+            a day. The count of how much of the assistant you&apos;ve used
+            resets each month.
           </li>
           <li>
-            Error reports, server logs and backups: for the periods Sentry,
+            Error and speed reports, server logs and backups: for the periods Sentry,
             Vercel and Neon keep them, after which they are deleted.
           </li>
         </ul>
