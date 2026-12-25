@@ -4,6 +4,7 @@ import sharp from "sharp";
 
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { refreshSessionCookie } from "@/lib/refresh-session-cookie";
 import { requireSession } from "@/lib/require-session";
 import { RequestError, routeError } from "@/lib/route-error";
 
@@ -144,7 +145,7 @@ export const POST = async (req: NextRequest) => {
       }),
     ]);
 
-    return NextResponse.json(updatedUser);
+    return await refreshSessionCookie(NextResponse.json(updatedUser));
   } catch (err) {
     return await routeError(err, { fallback: "Failed to upload your photo" });
   }
@@ -163,7 +164,7 @@ export const DELETE = async () => {
       }),
     ]);
 
-    return NextResponse.json(updatedUser);
+    return await refreshSessionCookie(NextResponse.json(updatedUser));
   } catch (err) {
     return await routeError(err, { fallback: "Failed to remove your photo" });
   }
