@@ -7,10 +7,6 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react";
 import Link from "next/link";
 
-import {
-  clearStoredChatSession,
-  useChatSessionOptional,
-} from "@/components/ai/ChatProvider";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -22,6 +18,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useForgetPerson } from "@/hooks/use-forget-person";
 import { signOut } from "@/lib/auth-client";
 import { AVATAR_TINT_CLASS, avatarTintStyle } from "@/lib/avatar";
 import { cn } from "@/lib/utils";
@@ -50,23 +47,10 @@ export const UserMenu = ({
   const isRail = variant === "rail";
   const initial = (user.name?.[0] || user.email?.[0] || "U").toUpperCase();
 
-  const chatSession = useChatSessionOptional();
+  const forgetPerson = useForgetPerson();
 
   const handleSignOut = async () => {
-    // The open chat is this person's: the next one to sign in on this
-    // browser mustn't see it, or carry it into their own history
-    chatSession?.resetForSignOut();
-    clearStoredChatSession();
-    // The same goes for an invoice left half-made in the editor
-    try {
-      for (const key of Object.keys(sessionStorage)) {
-        if (key.startsWith("caley-invoice-draft:")) {
-          sessionStorage.removeItem(key);
-        }
-      }
-    } catch {
-      // Storage can be blocked; there is nothing kept to clear then
-    }
+    forgetPerson();
     try {
       await signOut();
       // Use window.location for a hard redirect to ensure session is cleared

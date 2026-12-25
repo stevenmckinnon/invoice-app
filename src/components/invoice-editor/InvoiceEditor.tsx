@@ -51,6 +51,7 @@ import { type Painted, fromStoredDays, toBillableDays } from "@/lib/day-editor";
 import { toStripDays } from "@/lib/day-strip";
 import {
   type DraftFields,
+  FORGET_DRAFTS_EVENT,
   countedExpenses,
   draftDiffers,
   draftKey,
@@ -663,6 +664,16 @@ const EditorBody = ({
       window.removeEventListener("pagehide", flush);
     };
   }, [kept, storageKey]);
+
+  // Signing out clears the tab's drafts, and the write as the page goes
+  // mustn't put this one back for the next person
+  useEffect(() => {
+    const stop = () => {
+      stopKeeping.current = true;
+    };
+    window.addEventListener(FORGET_DRAFTS_EVENT, stop);
+    return () => window.removeEventListener(FORGET_DRAFTS_EVENT, stop);
+  }, []);
 
   const forget = () => {
     stopKeeping.current = true;

@@ -44,6 +44,7 @@ import {
   injectThemeAnimation,
   useThemeTransition,
 } from "@/components/ui/shadcn-io/theme-toggle-button";
+import { useForgetPerson } from "@/hooks/use-forget-person";
 import { useRevokeSession, useSessions } from "@/hooks/use-sessions";
 import { changePassword, signOut, useSession } from "@/lib/auth-client";
 import { AVATAR_TINT_CLASS, avatarTintStyle } from "@/lib/avatar";
@@ -155,6 +156,8 @@ const SettingsPage = () => {
     revokeSessionMutation.mutate(sessionId);
   };
 
+  const forgetPerson = useForgetPerson();
+
   const handleDeleteAccount = async () => {
     if (deleteData.confirmation !== "DELETE MY ACCOUNT") {
       toast.error("Type DELETE MY ACCOUNT to confirm");
@@ -172,6 +175,7 @@ const SettingsPage = () => {
       if (response.ok) {
         toast.success("Your account has been deleted");
 
+        forgetPerson();
         // Sign out, drop the deleted account's cached queries, and leave
         // settings out of history so Back can't return to it
         await signOut();

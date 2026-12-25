@@ -1,8 +1,8 @@
 /**
  * The invoice editor's working state, as far as leaving and coming back are
  * concerned: whether it differs from what the editor opened with, and how a
- * tab keeps it across a reload. Pure, so the rules are tested here and the
- * editor only wires them up.
+ * tab keeps it across a reload. The rules are pure, so they are tested here and
+ * the editor only wires them up; `forgetKeptDrafts` is the one exception.
  */
 import {
   type Painted,
@@ -61,6 +61,27 @@ const comparable = (fields: DraftFields) =>
 export const draftDiffers = (baseline: DraftFields, current: DraftFields) =>
   comparable(baseline) !== comparable(current);
 
+const KEY_PREFIX = "caley-invoice-draft:";
+
+/** Tells an open editor to stop keeping its draft; see `forgetKeptDrafts` */
+export const FORGET_DRAFTS_EVENT = "caley:forget-drafts";
+
+/**
+ * Forgets every half-made invoice this tab holds, because the person is
+ * leaving. An open editor writes its draft once more as the page goes, so it
+ * is told to stop first.
+ */
+export const forgetKeptDrafts = () => {
+  window.dispatchEvent(new Event(FORGET_DRAFTS_EVENT));
+  try {
+    for (const key of Object.keys(sessionStorage)) {
+      if (key.startsWith(KEY_PREFIX)) sessionStorage.removeItem(key);
+    }
+  } catch {
+    // Storage can be blocked; there is nothing kept to clear then
+  }
+};
+
 /** Each kind of start keeps its own draft, so they never cross */
 export const draftKey = ({
   invoiceId,
@@ -71,7 +92,7 @@ export const draftKey = ({
   correctsId?: string;
   holdId?: string;
 }) =>
-  `caley-invoice-draft:${
+  `${KEY_PREFIX}${
     invoiceId
       ? `edit:${invoiceId}`
       : correctsId

@@ -81,3 +81,45 @@ describe("checkRateLimit", needsDatabase, () => {
     assert.equal(row?.count, 3);
   });
 });
+
+describe("clearRateLimits", needsDatabase, () => {
+  let mod: typeof import("@/lib/rate-limit");
+  let prisma: typeof import("@/lib/db").prisma;
+  const prefix = `test-${randomUUID()}`;
+
+  before(async () => {
+    mod = await import("@/lib/rate-limit");
+    ({ prisma } = await import("@/lib/db"));
+  });
+
+  after(async () => {
+    await prisma.rateLimit.deleteMany({ where: { key: { contains: prefix } } });
+    await prisma.$disconnect();
+  });
+
+  it("removes every counter for the subject, and nobody else's", async () => {
+    const hit = (subject: string) =>
+      mod.checkRateLimit(subject, [
+        { name: "a", limit: 1, windowMs: 1000 },
+        { name: "b:day", limit: 1, windowMs: 1000 },
+      ]);
+    // `_` and `%` are wildcards in a LIKE, and both are legal in an address
+    await hit(`${prefix}a_b`);
+    await hit(`${prefix}axb`);
+    await hit(`x${prefix}a_b`);
+    await mod.clearRateLimits(prisma, [`${prefix}a_b`]);
+    const left = await prisma.rateLimit.findMany({
+      where: { key: { contains: prefix } },
+      orderBy: { key: "asc" },
+    });
+    assert.deepEqual(
+      left.map((row) => row.key).sort(),
+      [
+        `a:${prefix}axb`,
+        `a:x${prefix}a_b`,
+        `b:day:${prefix}axb`,
+        `b:day:x${prefix}a_b`,
+      ].sort(),
+    );
+  });
+});

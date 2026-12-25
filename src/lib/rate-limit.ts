@@ -1,3 +1,4 @@
+import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/db";
 import { isGuardedAuthPath } from "@/lib/signup-guard";
 
@@ -62,6 +63,24 @@ export const checkRateLimit = async (
   }
 
   return refusal;
+};
+
+/**
+ * Deletes every counter kept for these subjects, whatever its window. Keys
+ * end in `:<subject>`. Compared exactly rather than with LIKE, where the `_`
+ * in an email address would match any character.
+ */
+export const clearRateLimits = async (
+  db: Prisma.TransactionClient,
+  subjects: string[],
+) => {
+  for (const subject of subjects) {
+    const ending = `:${subject}`;
+    await db.$executeRaw`
+      DELETE FROM "RateLimit"
+      WHERE right("key", length(${ending}::text)) = ${ending}
+    `;
+  }
 };
 
 /** The `RateLimit.count` column is a 32-bit integer */
