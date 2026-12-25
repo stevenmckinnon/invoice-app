@@ -48,10 +48,6 @@ export const inTaxYear = <T extends Dated>(list: T[], fyStart: number) =>
 export const inMonth = <T extends Dated>(list: T[], month: string) =>
   list.filter((inv) => invoiceMonthKey(inv.invoiceDate) === month);
 
-/** The invoices dated in a calendar month (0-based), whatever the year */
-export const inCalendarMonth = <T extends Dated>(list: T[], month: number) =>
-  list.filter((inv) => dayParts(invoiceDay(inv.invoiceDate)).month === month);
-
 /** Invoiced in each month of a tax year, April first */
 export const monthlyTotals = (list: Dated[], fyStart: number) => {
   const revenue = Array<number>(12).fill(0);
@@ -62,6 +58,24 @@ export const monthlyTotals = (list: Dated[], fyStart: number) => {
     count[i] += 1;
   }
   return { revenue, count };
+};
+
+/**
+ * The month of a tax year with the most invoiced: its column in the schedule
+ * (0 = April) and the calendar month that column is named after. It reads the
+ * schedule's own totals, so 1 to 5 April at the end of the year counts in the
+ * last column and never with the April the year began in.
+ */
+export const bestMonth = (list: Dated[], fyStart: number) => {
+  const { revenue } = monthlyTotals(list, fyStart);
+  const best = Math.max(...revenue);
+  const index = revenue.indexOf(best);
+  return {
+    index,
+    year: index < 9 ? fyStart : fyStart + 1,
+    month: (index + 3) % 12,
+    revenue: best,
+  };
 };
 
 /**

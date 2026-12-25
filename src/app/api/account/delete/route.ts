@@ -2,7 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { auth } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { checkRateLimit, type RateLimitWindow } from "@/lib/rate-limit";
+import {
+  checkRateLimit,
+  clearRateLimits,
+  type RateLimitWindow,
+} from "@/lib/rate-limit";
 import { requireSession } from "@/lib/require-session";
 import { readJson, routeError } from "@/lib/route-error";
 
@@ -72,8 +76,17 @@ export const POST = async (req: NextRequest) => {
     }
 
     // Delete user and all related data (cascading delete configured in Prisma schema)
-    await prisma.user.delete({
-      where: { id: session.user.id },
+    await prisma.$transaction(async (tx) => {
+      const { email } = await tx.user.delete({
+        where: { id: session.user.id },
+        select: { email: true },
+      });
+      // The abuse counters have no relation to cascade along, and their keys
+      // hold the person's id and, for sign-ins, their email address
+      await clearRateLimits(tx, [
+        session.user.id,
+        `email:${email.trim().toLowerCase()}`,
+      ]);
     });
 
     return NextResponse.json({

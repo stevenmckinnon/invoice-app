@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
+import { refreshInvoices } from "@/hooks/refresh-invoices";
 import { request } from "@/hooks/request";
 import type { BillableDay, InvoiceTerms } from "@/lib/billing";
 import type { StoredDay } from "@/lib/day-strip";
@@ -240,13 +241,12 @@ export const useCreateInvoice = () => {
         failure: "Failed to create invoice",
       });
     },
-    onSuccess: (data) => {
-      // A confirmed pencil now links to it
-      queryClient.invalidateQueries({ queryKey: ["holds"] });
-      // Invalidate and refetch invoices after successful creation
-      queryClient.invalidateQueries({ queryKey: ["invoices"] });
-      // Also invalidate the single invoice query if it exists
-      queryClient.invalidateQueries({ queryKey: ["invoice", data.id] });
+    onSuccess: (data, { correctsId }) => {
+      // A corrected invoice voids the one it replaces
+      refreshInvoices(
+        queryClient,
+        correctsId ? [data.id, correctsId] : [data.id],
+      );
       toast.success("Invoice created");
     },
     onError: (error: Error) => {
@@ -274,10 +274,7 @@ export const useUpdateInvoice = () => {
       });
     },
     onSuccess: (_, variables) => {
-      // Invalidate and refetch invoices after successful update
-      queryClient.invalidateQueries({ queryKey: ["invoices"] });
-      // Also invalidate the single invoice query
-      queryClient.invalidateQueries({ queryKey: ["invoice", variables.id] });
+      refreshInvoices(queryClient, [variables.id]);
       toast.success("Invoice saved");
     },
     onError: (error: Error) => {
@@ -298,8 +295,7 @@ export const useDeleteInvoice = () => {
       });
     },
     onSuccess: (_, id) => {
-      // Invalidate and refetch invoices after successful deletion
-      queryClient.invalidateQueries({ queryKey: ["invoices"] });
+      refreshInvoices(queryClient, []);
       // Remove the single invoice query from cache
       queryClient.removeQueries({ queryKey: ["invoice", id] });
       toast.success("Invoice deleted");
@@ -317,6 +313,10 @@ type StatusChange = {
   invoiceNumber?: string;
   /** The status it had, so the toast can offer to go back to it */
   from?: string;
+  /** The paid date it had, so Undo can put that back too */
+  fromPaidAt?: Date | string | null;
+  /** Sent only by Undo; otherwise the server stamps the day it's marked */
+  paidAt?: Date | string | null;
 };
 
 const statusWord = (status: string) =>
@@ -330,19 +330,17 @@ export const useUpdateInvoiceStatus = () => {
     mutationFn: async ({
       id,
       status,
+      paidAt,
     }: StatusChange): Promise<{ id: string; status: string }> => {
       return request(`/api/invoices/${id}`, {
         method: "PATCH",
-        body: JSON.stringify({ status }),
+        body: JSON.stringify({ status, paidAt }),
         failure: "Failed to update invoice status",
       });
     },
     onSuccess: (_, variables) => {
-      // Invalidate and refetch invoices after successful status update
-      queryClient.invalidateQueries({ queryKey: ["invoices"] });
-      // Also invalidate the single invoice query
-      queryClient.invalidateQueries({ queryKey: ["invoice", variables.id] });
-      const { invoiceNumber, from, status } = variables;
+      refreshInvoices(queryClient, [variables.id]);
+      const { invoiceNumber, from, fromPaidAt, status } = variables;
       const message = `${invoiceNumber ?? "Invoice"} marked as ${statusWord(status)}`;
       // Undo is itself a change, so it doesn't offer another
       const back = from ? undoStatus(from, status) : null;
@@ -354,6 +352,7 @@ export const useUpdateInvoiceStatus = () => {
                 mutation.mutate({
                   id: variables.id,
                   status: back as InvoiceStatus,
+                  paidAt: back === "paid" ? fromPaidAt : undefined,
                   invoiceNumber,
                 }),
             }
@@ -414,10 +413,7 @@ export const useBulkUpdateInvoiceStatus = () => {
       });
     },
     onSuccess: ({ count }, { ids, status }) => {
-      queryClient.invalidateQueries({ queryKey: ["invoices"] });
-      for (const id of ids) {
-        queryClient.invalidateQueries({ queryKey: ["invoice", id] });
-      }
+      refreshInvoices(queryClient, ids);
       toast.success(
         `${count} invoice${count !== 1 ? "s" : ""} marked as ${statusWord(status)}`,
       );

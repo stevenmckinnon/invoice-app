@@ -35,10 +35,18 @@ const invoicePatchSchema = z
   .object({
     status: z.enum(INVOICE_STATUS_VALUES),
     notes: text("Notes", MAX_NOTES_LENGTH).nullable(),
+    // The date an Undo puts back; without it, becoming paid stamps today
+    paidAt: z.iso.datetime().nullable(),
   })
   .partial()
   .refine((v) => v.status !== undefined || v.notes !== undefined, {
     message: "Send a status or notes to update.",
+  })
+  .refine((v) => v.paidAt === undefined || v.status === "paid", {
+    message: "A paid date only goes with marking an invoice paid.",
+  })
+  .refine((v) => !v.paidAt || new Date(v.paidAt) <= new Date(), {
+    message: "A paid date can't be in the future.",
   });
 
 type RouteContext = {
@@ -239,20 +247,24 @@ export const PATCH = async (req: NextRequest, context: RouteContext) => {
     }
 
     // Only the status and notes; billing goes through PUT
-    const { status, notes } = parsed.data;
+    const { status, notes, paidAt } = parsed.data;
     if (status && !canChangeStatus(invoice.status, status)) {
       return NextResponse.json(
         { error: statusChangeRefusal(invoice.status, status) },
         { status: 409 },
       );
     }
+    const becamePaid = status === "paid" && invoice.status !== "paid";
     const updated = await prisma.invoice.update({
       where: { id },
       data: {
         status,
-        paidAt: status
-          ? paidAtAfter(invoice.status, status, new Date())
-          : undefined,
+        paidAt:
+          becamePaid && paidAt !== undefined
+            ? paidAt
+            : status
+              ? paidAtAfter(invoice.status, status, new Date())
+              : undefined,
         // An emptied note clears it rather than storing whitespace
         notes: notes === undefined ? undefined : notes?.trim() || null,
       },

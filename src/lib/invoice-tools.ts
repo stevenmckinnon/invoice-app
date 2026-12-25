@@ -458,6 +458,7 @@ export const buildInvoiceTools = ({
           where: { id: invoiceId, userId },
           select: {
             status: true,
+            currency: true,
             terms: true,
             totalAmount: true,
             days: true,
@@ -490,7 +491,10 @@ export const buildInvoiceTools = ({
           return {
             success: true,
             invoiceId,
-            total: formatCurrency(Number(existing.totalAmount), currency),
+            total: formatCurrency(
+              Number(existing.totalAmount),
+              existing.currency,
+            ),
           };
         }
 
@@ -525,7 +529,7 @@ export const buildInvoiceTools = ({
           success: true,
           invoiceId,
           days: describeDays(nextDays),
-          total: formatCurrency(billing.totalAmount, currency),
+          total: formatCurrency(billing.totalAmount, existing.currency),
         };
       });
     },

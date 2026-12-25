@@ -10,6 +10,7 @@ import {
   isCalendarDate,
   text,
 } from "@/lib/input-limits";
+import { refreshSessionCookie } from "@/lib/refresh-session-cookie";
 import { requireSession } from "@/lib/require-session";
 import { readJson, routeError } from "@/lib/route-error";
 import { parseDate } from "@/lib/utils";
@@ -139,7 +140,7 @@ export const PUT = async (req: NextRequest) => {
       select: profileSelect,
     });
 
-    return NextResponse.json(updatedUser);
+    return await refreshSessionCookie(NextResponse.json(updatedUser));
   } catch (err) {
     return await routeError(err, { fallback: "Failed to save your details" });
   }

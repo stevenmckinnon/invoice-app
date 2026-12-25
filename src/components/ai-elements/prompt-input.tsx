@@ -172,6 +172,14 @@ export const PromptInput = ({
   const add = useCallback(
     (fileList: File[] | FileList) => {
       const incoming = [...fileList];
+      // No files at all: answered here, since reporting it from inside the
+      // state update below would set state in the middle of a render
+      if (maxFiles === 0) {
+        if (incoming.length) {
+          onError?.({ code: "max_files", message: "Files can't be added." });
+        }
+        return;
+      }
       const accepted = incoming.filter((f) => matchesAccept(f));
       if (incoming.length && accepted.length === 0) {
         onError?.({
@@ -449,12 +457,14 @@ export const PromptInputTextarea = ({
         }
         e.preventDefault();
 
-        // Check if the submit button is disabled before submitting
+        // Check there is a submit button to press before submitting: while a
+        // reply is coming it is a Stop button, and Enter would start a second
+        // request beside the first
         const { form } = e.currentTarget;
         const submitButton = form?.querySelector(
           'button[type="submit"]'
         ) as HTMLButtonElement | null;
-        if (submitButton?.disabled) {
+        if (!submitButton || submitButton.disabled) {
           return;
         }
 
@@ -496,7 +506,8 @@ export const PromptInputTextarea = ({
         }
       }
 
-      if (files.length > 0) {
+      // Spreadsheet cells come as text with a picture of them: the text wins
+      if (files.length > 0 && !event.clipboardData.getData("text/plain")) {
         event.preventDefault();
         attachments.add(files);
       }

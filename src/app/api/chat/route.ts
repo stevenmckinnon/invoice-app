@@ -331,7 +331,12 @@ ${
   const result = streamText({
     model: anthropic("claude-haiku-5-5"),
     instructions: systemPrompt,
-    messages: await convertToModelMessages(messages),
+    // A reply stopped in the middle of a tool call is saved with the call and
+    // no result, which the model refuses. Leaving the call out keeps the rest
+    // of the chat usable.
+    messages: await convertToModelMessages(messages, {
+      ignoreIncompleteToolCalls: true,
+    }),
     stopWhen: isStepCount(5),
     maxOutputTokens: MAX_OUTPUT_TOKENS,
     // Closing the chat or pressing Stop ends the reply here too, so nothing

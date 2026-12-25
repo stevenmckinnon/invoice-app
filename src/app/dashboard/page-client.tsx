@@ -38,8 +38,8 @@ import {
 import {
   amountsUpTo,
   averageOf,
+  bestMonth,
   daysSinceInvoiced,
-  inCalendarMonth,
   inMonth,
   inTaxYear,
   issued,
@@ -50,7 +50,12 @@ import {
   sumOf,
 } from "@/lib/dashboard-figures";
 import { mainCurrency } from "@/lib/invoice-list";
-import { formatFy, getFyStart, taxYearsOf } from "@/lib/tax-year";
+import {
+  formatFy,
+  fyMonthIndexOfInvoice,
+  getFyStart,
+  taxYearsOf,
+} from "@/lib/tax-year";
 import { getGreeting } from "@/lib/utils";
 import { buildSchedule } from "@/lib/year-schedule";
 
@@ -188,15 +193,11 @@ export default function Home() {
   // the invoice: that's why this reads all of them, not just this year's
   const paidThisMonth = paidInMonth(invoices, now);
 
-  // Best month for past years, by calendar month
-  const calendarMonthRevenue = Array.from({ length: 12 }, (_, i) =>
-    sumOf(inCalendarMonth(fyIssued, i)),
+  // Best month for past years, by the schedule's columns
+  const best = bestMonth(issuedInvoices, selectedFy);
+  const bestMonthInvoices = fyInvoices.filter(
+    (inv) => fyMonthIndexOfInvoice(inv.invoiceDate) === best.index,
   );
-  const bestMonthRevenue = Math.max(0, ...calendarMonthRevenue);
-  const bestMonthIndex = calendarMonthRevenue.indexOf(bestMonthRevenue);
-  const bestMonthInvoices = inCalendarMonth(fyInvoices, bestMonthIndex);
-  const bestMonthCalendarYear =
-    bestMonthIndex < 3 ? selectedFy + 1 : selectedFy;
 
   // Status breakdown, scoped to the selected year
   const statusCounts = {
@@ -444,8 +445,8 @@ export default function Home() {
                     }
                   : {
                       title: `Best month ${formatFy(selectedFy)}`,
-                      subtitle: `${formatMonth(bestMonthCalendarYear, bestMonthIndex)} ${bestMonthCalendarYear}`,
-                      revenue: bestMonthRevenue,
+                      subtitle: `${formatMonth(best.year, best.month)} ${best.year}`,
+                      revenue: best.revenue,
                       change: null,
                       created: bestMonthInvoices.length,
                       paid: bestMonthInvoices.filter(
