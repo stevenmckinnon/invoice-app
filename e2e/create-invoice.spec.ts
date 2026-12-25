@@ -103,3 +103,36 @@ test("an invoice with no client is not created, and the client field says so", a
   await expect(page.getByText("No invoices match your filters")).toBeVisible();
   await expect(page.getByRole("row", { name: new RegExp(job) })).toHaveCount(0);
 });
+
+test("overtime typed for one day stays on that day when another is clicked", async ({
+  page,
+}) => {
+  await page.goto("/invoices/new");
+  await clientPicker(page).click();
+  await page.getByRole("option", { name: "Mallard Productions" }).click();
+  await paintWorkDays(page, 2);
+
+  const calendar = page.getByRole("group", { name: "Calendar days" });
+  const days = calendar.getByRole("button", { name: /work day/ });
+  const hours = page.getByRole("spinbutton", { name: "Overtime hours" });
+
+  await days.nth(0).click();
+  await hours.fill("5");
+  await days.nth(1).click();
+  await expect(hours).toHaveValue("0");
+  // Leaving the box is what used to write the first day's hours to the second
+  await hours.focus();
+  await hours.blur();
+  await expect(calendar.getByRole("button", { name: /overtime/ })).toHaveCount(
+    1,
+  );
+
+  // Emptying the box counts as none, on the day it was emptied for
+  await days.nth(0).click();
+  await expect(hours).toHaveValue("5");
+  await hours.fill("");
+  await days.nth(1).click();
+  await expect(calendar.getByRole("button", { name: /overtime/ })).toHaveCount(
+    0,
+  );
+});

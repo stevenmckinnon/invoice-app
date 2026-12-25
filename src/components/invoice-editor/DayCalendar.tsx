@@ -410,6 +410,11 @@ export const DayCalendar = ({
                 onPointerDown={(e) => {
                   // Keeps the focus ring off for pointer use; click handles keys
                   e.preventDefault();
+                  // …which also keeps focus in the overtime box, so leave it
+                  // here: it saves what was typed when it loses focus
+                  if (document.activeElement instanceof HTMLInputElement) {
+                    document.activeElement.blur();
+                  }
                   painting.current = true;
                   const matches = matchesBrush(entry, brush);
                   strokeErases.current = matches;

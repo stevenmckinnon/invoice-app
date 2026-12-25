@@ -1030,6 +1030,8 @@ const EditorBody = ({
           <div className="surface-section border-t-0! pt-0 max-md:px-0! max-md:pt-4! max-md:pb-0!">
             {selected ? (
               <DayDetails
+                // Its own state is one day's half-typed overtime
+                key={selected}
                 date={selected}
                 painted={painted}
                 setPainted={setPainted}
