@@ -4,12 +4,9 @@
  * A caller's mistake (input that doesn't validate, a body that isn't JSON,
  * days that can't be billed, a number already used) answers 400 with one
  * readable sentence naming the field. Anything else is a fault of ours: it
- * answers 500 with a fixed message, is logged, and is sent to Sentry by hand,
- * because a caught error never reaches `onRequestError`
- * (`src/instrumentation.ts`). The report is flushed before answering, since a
- * serverless function can be frozen as soon as it responds.
+ * answers 500 with a fixed message, and is logged and sent to Sentry
+ * (`reportFault`).
  */
-import * as Sentry from "@sentry/nextjs";
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 
@@ -18,6 +15,7 @@ import {
   duplicateInvoiceNumberMessage,
   isDuplicateInvoiceNumberError,
 } from "@/lib/invoice-number";
+import { reportFault } from "@/lib/report-fault";
 
 export const INVALID_JSON_MESSAGE = "The request body isn't valid JSON.";
 
@@ -299,15 +297,6 @@ export const routeError = async (
       { status: mistake.status },
     );
   }
-  // A Prisma error is logged by name and code only: its message can quote the
-  // row, and the row can carry bank details
-  const isPrisma = err instanceof Error && err.name.startsWith("PrismaClient");
-  const code =
-    isPrisma && "code" in err
-      ? ` ${String((err as { code: unknown }).code)}`
-      : "";
-  console.error(fallback, isPrisma ? `${err.name}${code}` : err);
-  Sentry.captureException(err);
-  await Sentry.flush(2000);
+  await reportFault(fallback, err);
   return NextResponse.json({ error: fallback }, { status: 500 });
 };

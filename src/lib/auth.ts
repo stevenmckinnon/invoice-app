@@ -13,6 +13,7 @@ import { revokeAllConnections } from "@/lib/connections";
 import { prisma } from "@/lib/db";
 import { MIN_PASSWORD_LENGTH } from "@/lib/password-policy";
 import { authRateLimitStorage, checkRateLimit } from "@/lib/rate-limit";
+import { reportFault } from "@/lib/report-fault";
 import {
   SIGNIN_EMAIL_RATE_LIMITS,
   SIGNUP_RATE_LIMITS,
@@ -203,6 +204,15 @@ export const auth = betterAuth({
         console.error("Failed to send verification email:", error);
         throw new Error("Failed to send verification email");
       }
+    },
+  },
+  // better-auth catches what goes wrong inside sign-in, sign-up and the rest
+  // and answers 500 itself, so a fault of ours is reported from here. A
+  // refusal (a wrong password, a used email) is an APIError below 500.
+  onAPIError: {
+    onError: async (error) => {
+      if (error instanceof APIError && error.statusCode < 500) return;
+      await reportFault("Better Auth error:", error);
     },
   },
   hooks: {
