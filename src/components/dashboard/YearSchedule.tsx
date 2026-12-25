@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import Link from "next/link";
 
@@ -61,20 +61,23 @@ const DESKTOP = { minDayPx: 5, minRunPx: 8, gapPx: 3 };
 const PHONE = { minDayPx: 5, minRunPx: 8, gapPx: 2 };
 const TAG_PX_PER_CHAR = 6.2;
 
-/** Watches an element's width; 0 until it has been measured */
+/**
+ * Watches an element's width; 0 until it has been measured. The element is
+ * kept in state, not a ref, so that one drawn in its place is watched instead:
+ * the phone's April row is a different element in a year with no April job.
+ */
 const useWidth = <T extends HTMLElement>() => {
-  const ref = useRef<T>(null);
+  const [el, setEl] = useState<T | null>(null);
   const [width, setWidth] = useState(0);
   useEffect(() => {
-    const el = ref.current;
     if (!el) return;
     const observer = new ResizeObserver(([entry]) =>
       setWidth(entry.contentRect.width),
     );
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
-  return [ref, width] as const;
+  }, [el]);
+  return [setEl, width] as const;
 };
 
 const HATCH = {

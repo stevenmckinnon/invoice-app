@@ -354,6 +354,27 @@ describe(
       assert.equal((await stored(invoiceId!)).showName, "Renamed");
     });
 
+    it("answers in the invoice's own currency after the profile's changes", async () => {
+      const { invoiceId } = await createDraft(inv2605());
+      const inDollars = mod.buildInvoiceTools({
+        userId,
+        email: "",
+        user: profile,
+        profileComplete: true,
+        currency: "USD",
+      });
+      const update = async (input: object) =>
+        (await inDollars.updateInvoiceDraft.execute!(
+          mod.updateInvoiceDraftInput.parse({ invoiceId, ...input }),
+          { toolCallId: "test", messages: [], context: undefined as never },
+        )) as ToolResult;
+      assert.equal((await update({ showName: "Renamed" })).total, "£3,748.13");
+      assert.equal(
+        (await update({ days: inv2605().days })).total,
+        "£3,748.13",
+      );
+    });
+
     it("leaves a draft untouched when an update can't be billed", async () => {
       const { invoiceId } = await createDraft(inv2605());
       const result = await updateDraft({

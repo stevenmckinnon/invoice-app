@@ -8,6 +8,7 @@ import { describe, it } from "node:test";
 import {
   amountsUpTo,
   averageOf,
+  bestMonth,
   countsAsInvoiced,
   inMonth,
   inTaxYear,
@@ -146,5 +147,33 @@ describe("drafts never count as invoiced", () => {
       inTaxYear(withDraft, 2026).filter((inv) => inv.status === "draft"),
     );
     assert.equal(drafts, 5000);
+  });
+});
+
+describe("bestMonth", () => {
+  const inv = (invoiceDate: string, totalAmount: number) => ({
+    invoiceDate,
+    totalAmount,
+  });
+
+  it("doesn't add the two Aprils of a tax year together", () => {
+    const list = [
+      inv("2026-04-10", 1000),
+      inv("2027-04-03", 900),
+      inv("2026-09-12", 1500),
+    ];
+    assert.deepEqual(bestMonth(list, 2026), {
+      index: 5,
+      year: 2026,
+      month: 8,
+      revenue: 1500,
+    });
+  });
+
+  it("puts 1 to 5 April in the year's last column, as the schedule does", () => {
+    const list = [inv("2026-04-10", 100), inv("2027-04-03", 900)];
+    const best = bestMonth(list, 2026);
+    assert.deepEqual(best, { index: 11, year: 2027, month: 2, revenue: 900 });
+    assert.equal(monthlyTotals(list, 2026).revenue[best.index], best.revenue);
   });
 });
