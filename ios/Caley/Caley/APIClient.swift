@@ -167,18 +167,19 @@ struct APIClient {
 
     // MARK: Invoices
 
+    /// For calls that only need to have worked
+    private struct Ignored: Decodable {}
+
     func invoices() async throws -> [InvoiceListItem] { try await send("api/invoices") }
 
     func invoice(id: String) async throws -> InvoiceDetail { try await send("api/invoices/\(id)") }
 
     func setStatus(_ status: InvoiceStatus, id: String) async throws {
         struct Body: Encodable { let status: InvoiceStatus }
-        struct Ignored: Decodable {}
         let _: Ignored = try await send("api/invoices/\(id)", method: "PATCH", body: Body(status: status))
     }
 
     func deleteInvoice(id: String) async throws {
-        struct Ignored: Decodable {}
         let _: Ignored = try await send("api/invoices/\(id)", method: "DELETE")
     }
 
@@ -195,22 +196,18 @@ struct APIClient {
     }
 
     func createClient(_ payload: ClientPayload) async throws {
-        struct Ignored: Decodable {}
         let _: Ignored = try await send("api/clients", method: "POST", body: payload)
     }
 
     func updateClient(id: String, _ payload: ClientPayload) async throws {
-        struct Ignored: Decodable {}
         let _: Ignored = try await send("api/clients/\(id)", method: "PUT", body: payload)
     }
 
     func deleteClient(id: String) async throws {
-        struct Ignored: Decodable {}
         let _: Ignored = try await send("api/clients/\(id)", method: "DELETE")
     }
 
     func updateProfile(_ payload: ProfilePayload) async throws {
-        struct Ignored: Decodable {}
         let _: Ignored = try await send("api/profile", method: "PUT", body: payload)
     }
 
@@ -226,7 +223,6 @@ struct APIClient {
     }
 
     func updateInvoice(id: String, _ payload: InvoicePayload) async throws {
-        struct Ignored: Decodable {}
         let _: Ignored = try await send("api/invoices/\(id)", method: "PUT", body: payload)
     }
 
@@ -243,7 +239,6 @@ struct APIClient {
     }
 
     func releaseHold(id: String) async throws {
-        struct Ignored: Decodable {}
         let _: Ignored = try await send("api/holds/\(id)", method: "DELETE")
     }
 
@@ -317,7 +312,6 @@ struct APIClient {
 
     /// Creates the chat under an id the app chose, or replaces it; the server names it
     func saveChatConversation(id: String, messages: [ChatMessage]) async throws {
-        struct Ignored: Decodable {}
         let body = JSONValue.object(["messages": .array(messages.map(\.wire))])
         let _: Ignored = try await send("api/chat/conversations/\(id)", method: "PUT", body: body)
     }

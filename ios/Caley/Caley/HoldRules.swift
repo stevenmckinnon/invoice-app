@@ -45,18 +45,13 @@ enum HoldRules {
         return Parts(year: n[0], month: n[1] - 1, day: n[2])
     }
 
-    private static func nextDay(_ date: String) -> String {
-        guard let d = DateOnly.parse(date), let next = DateOnly.calendar.date(byAdding: .day, value: 1, to: d) else { return date }
-        return DateOnly.iso(next)
-    }
-
     /// "10–13 Dec", "2–4, 9 Dec", "29 Nov–2 Dec", "30 Dec 2026–2 Jan 2027"
     static func rangeLabel(_ dates: [String], currentYear: Int = Calendar.current.component(.year, from: .now)) -> String {
         let sorted = Array(Set(dates)).sorted()
         guard !sorted.isEmpty else { return "" }
         var runs: [(String, String)] = []
         for date in sorted {
-            if let last = runs.last, nextDay(last.1) == date { runs[runs.count - 1].1 = date } else { runs.append((date, date)) }
+            if let last = runs.last, DateOnly.addDays(last.1, 1) == date { runs[runs.count - 1].1 = date } else { runs.append((date, date)) }
         }
         let years = Set(sorted.map { parts($0).year })
         let showYear = years.count > 1 || !years.contains(currentYear)

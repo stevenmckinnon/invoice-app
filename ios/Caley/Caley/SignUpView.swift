@@ -107,11 +107,7 @@ struct SignUpView: View {
                         }
 
                         if let error {
-                            Text(error)
-                                .caleyFont(.label)
-                                .foregroundStyle(.destructive)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .frame(maxWidth: .infinity, alignment: .leading)
+                            FormError(error)
                                 .accessibilityIdentifier("sign-up-error")
                         }
 

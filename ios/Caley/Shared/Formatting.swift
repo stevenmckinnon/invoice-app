@@ -88,8 +88,8 @@ extension DateOnly {
     }
 
     /// The day the user picked in their own calendar, as yyyy-mm-dd
-    static func isoLocal(_ date: Date) -> String {
-        let c = Calendar.current.dateComponents([.year, .month, .day], from: date)
+    static func isoLocal(_ date: Date, calendar: Calendar = .current) -> String {
+        let c = calendar.dateComponents([.year, .month, .day], from: date)
         return String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!)
     }
 

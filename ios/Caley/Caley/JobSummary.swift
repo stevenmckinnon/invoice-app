@@ -34,10 +34,6 @@ struct JobSummary: Equatable {
     /// the two together.
     var total: Decimal { items.reduce(0) { $0 + $1.amount } }
 
-    private static let standard: Set<String> = [
-        "Travel Days", "Work Days", "Dark days", "Per Diems Travel Days", "Per Diems Work Days",
-    ]
-
     static func make(items: [LineItem], overtime: [OvertimeEntry], expenses: [LineItem], days: [InvoiceDay]) -> JobSummary {
         func named(_ name: String) -> LineItem? { items.first { $0.description == name && $0.quantity > 0 } }
         func daysWord(_ n: Int) -> String { "\(n) \(n == 1 ? "day" : "days")" }
@@ -74,7 +70,7 @@ struct JobSummary: Equatable {
             out.append(Item(kind: .perDiems, amount: perDiemTotal, detail: daysWord(perDiems.reduce(0) { $0 + $1.quantity })))
         }
 
-        let other = items.filter { !standard.contains($0.description) && $0.quantity > 0 }
+        let other = items.filter { !Names.standard.contains($0.description) && $0.quantity > 0 }
         let extras = (other + expenses).reduce(Decimal(0)) { $0 + $1.cost.value }
         if extras > 0 {
             out.append(Item(kind: .expenses, amount: extras, detail: "Receipts and fees"))

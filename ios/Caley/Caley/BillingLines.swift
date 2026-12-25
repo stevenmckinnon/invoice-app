@@ -1,6 +1,7 @@
 import SwiftUI
 
-private enum Names {
+/// The lines the server writes for days; anything else on a bill is an extra
+enum Names {
     static let travel = "Travel Days", work = "Work Days", dark = "Dark days"
     static let perDiemTravel = "Per Diems Travel Days", perDiemWork = "Per Diems Work Days"
     static let standard: Set<String> = [travel, work, dark, perDiemTravel, perDiemWork]

@@ -31,17 +31,15 @@ final class InvoiceStore {
             loaded = true
             // Only a live answer goes to the widgets: a saved copy would just show them old numbers again
             if !Connectivity.shared.showingSavedCopy {
-                WidgetSync.publish(invoices)
-                Reminders.sync(invoices)
-                Spotlight.sync(invoices)
+                publish()
                 // The finished-job reminders need the Diary, which no other screen may have opened
                 if Reminders.wrapUpsEnabled {
                     let api = auth.api
                     Task { if let holds = try? await api.holds() { Reminders.syncHolds(holds) } }
                 }
+                // A saved list would just re-fetch what is already saved
+                prefetchRecent(auth: auth)
             }
-            // Only from a live answer: a saved list would just re-fetch what is already saved
-            if !Connectivity.shared.showingSavedCopy { prefetchRecent(auth: auth) }
         } catch APIError.unauthorized {
             auth.sessionExpired()
         } catch {
@@ -73,15 +71,11 @@ final class InvoiceStore {
         do {
             try await auth.api.deleteInvoice(id: id)
             invoices.removeAll { $0.id == id }
-            WidgetSync.publish(invoices)
-            Reminders.sync(invoices)
-            Spotlight.sync(invoices)
+            publish()
             Haptics.success()
             return true
         } catch {
-            Haptics.failure()
-            if case APIError.unauthorized = error { auth.sessionExpired() }
-            self.error = error.localizedDescription
+            fail(error, unauthorized: { auth.sessionExpired() })
             return false
         }
     }
