@@ -32,12 +32,10 @@ export const e2eEnv: Record<string, string> = {
   BETTER_AUTH_URL: E2E_BASE_URL,
   // Only ever signs sessions in the throwaway database
   BETTER_AUTH_SECRET: "e2e-only-secret-never-used-anywhere-else",
-  // Blank on purpose: these switch off email, the assistant, Google sign-in,
-  // error reporting and the source map upload
+  // Blank on purpose: these switch off email, the assistant, error
+  // reporting and the source map upload
   RESEND_API_KEY: "",
   ANTHROPIC_API_KEY: "",
-  GOOGLE_CLIENT_ID: "",
-  GOOGLE_CLIENT_SECRET: "",
   NEXT_PUBLIC_SENTRY_DSN: "",
   SENTRY_AUTH_TOKEN: "",
 };

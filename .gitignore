@@ -52,10 +52,6 @@ next-env.d.ts
 
 # Prisma
 /src/generated/prisma
-*.db
-*.db-journal
-/prisma/dev.db*
-/prisma/prisma/
 
 .agents
 # Claude Code: share the project's settings, skills and agents; keep worktrees,
